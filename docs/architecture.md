@@ -1,0 +1,205 @@
+# Vitrine — architecture & contract
+
+Self-hosted, open-source take on Claude Artifacts for companies. A single Go binary serves
+the API, the web app (React SPA embedded with `go:embed`), the sandboxed artifact content,
+and an MCP server so any LLM client can publish and iterate on pages.
+
+## Layout
+
+```
+cmd/vitrine/            CLI: serve, user (create/passwd), version
+internal/config         env configuration (VITRINE_*)
+internal/db             SQLite (default) / Postgres, migrations, rebind
+internal/store          data access
+internal/auth           passwords (argon2id), sessions, OIDC, tokens
+internal/server         HTTP routes, JSON API, content origin, SSE
+internal/render         entry detection, React (esbuild) and Markdown wrappers
+internal/mcp            MCP Streamable HTTP server + tools
+internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
+internal/oauth          OAuth 2.1 authorization server for MCP clients
+internal/kit/assets     kit.css, runtime.js, fonts (served under /_kit/)
+internal/templates      seed templates (one folder per template)
+web/                    React + Vite SPA, built into web/dist, embedded by web/embed.go
+skills/vitrine          Agent skill (SKILL.md) for Claude Code & co
+deploy/                 docker-compose, Helm chart
+```
+
+## Origins and sandboxing
+
+- **App origin** `VITRINE_PUBLIC_URL`: SPA, `/api`, `/auth`, `/oauth`, `/mcp`, `/embed`.
+- **Content origin** `VITRINE_CONTENT_URL` (defaults to the app origin): `/c/{token}/...` and `/_kit/...`.
+- Every artifact response carries `Content-Security-Policy: sandbox allow-scripts allow-forms
+  allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads` so content always
+  runs in an opaque origin, even when opened top-level or served from the app host.
+- The viewer iframes `/c/{token}/` with the same sandbox flags (never `allow-same-origin`).
+- `token` = `base64url(json payload) "." base64url(hmac)`; payload `{a: artifactId, v: versionId,
+  u: userId|"" , e: unixExpiry, m: embed?}`. Relative URLs inside a multi-file artifact keep the token.
+- HTML files get the boot config + runtime injected right after `<head>`.
+
+## Data model (SQL, portable SQLite/Postgres)
+
+users, sessions, api_tokens, oauth_clients, oauth_codes, artifacts, artifact_shares,
+versions, version_files, blobs (content-addressed sha256, stored in DB), comments, kv,
+favorites, artifact_views, audit_log, settings.
+
+Timestamps are unix ms in DB and RFC 3339 strings in JSON.
+
+## JSON API (app origin, `/api`)
+
+Auth: session cookie `vitrine_session` (HttpOnly, SameSite=Lax) or `Authorization: Bearer vt_…`.
+Mutations with a cookie must send `Content-Type: application/json` (or multipart for imports)
+and a same-origin `Origin` header. Errors: `{"error": {"code": "not_found", "message": "…"}}`.
+Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too_large`, `internal`.
+
+### Shapes
+
+```ts
+type UserRef = { id: string; name: string; email: string; avatar_url: string };
+type User = UserRef & {
+  role: "admin" | "member"; groups: string[]; auth: "password" | "oidc";
+  disabled: boolean; created_at: string; last_login_at: string | null;
+};
+type VersionSummary = {
+  id: string; number: number; label: string; message: string;
+  author: UserRef; via: "web" | "mcp" | "api" | "cli"; client: string; // e.g. "Claude Code"
+  size: number; file_count: number; created_at: string;
+};
+type Artifact = {
+  id: string; title: string; description: string; icon: string; // emoji or ""
+  tags: string[]; visibility: "private" | "org" | "public"; is_template: boolean;
+  kind: "html" | "react" | "markdown" | "svg" | "files"; // detected entry type
+  owner: UserRef; role: "owner" | "editor" | "viewer";
+  version: VersionSummary; version_count: number;
+  forked_from: { id: string; title: string } | null;
+  favorite: boolean; comment_count: number; // open threads
+  created_at: string; updated_at: string; deleted_at: string | null;
+  url: string; // absolute viewer URL
+};
+type FileEntry = { path: string; size: number; content_type: string };
+type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
+type Anchor = { selector: string; text: string; x?: number; y?: number };
+type Comment = {
+  id: string; parent_id: string | null; body: string; anchor: Anchor | null;
+  version: { id: string; number: number } | null; author: UserRef;
+  resolved: boolean; resolved_at: string | null; resolved_by: UserRef | null;
+  created_at: string; updated_at: string; replies: Comment[];
+};
+type KVEntry = { scope: "shared" | string /* "user:<id>" */; key: string; value: unknown;
+  updated_at: string; updated_by: UserRef | null };
+type Token = { id: string; name: string; prefix: string; kind: "pat" | "oauth";
+  client_name: string; created_at: string; last_used_at: string | null; expires_at: string | null };
+type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" };
+```
+
+### Endpoints
+
+Public / auth
+- `GET  /api/instance` → `{name, version, public_url, content_url, mcp_url, accent_color, logo_url,
+  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public}`
+- `POST /api/auth/login {email, password}` → `User` (sets cookie)
+- `POST /api/auth/signup {email, name, password}` → `User` (when enabled)
+- `POST /api/auth/logout` → 204
+- `GET  /auth/oidc/login?next=/path` → 302 to IdP; `GET /auth/oidc/callback` → 302 to `next`
+- `GET  /api/me` → `User` | 401; `PATCH /api/me {name?, avatar_url?}`; `POST /api/me/password {current_password, new_password}`
+
+Tokens & connected apps
+- `GET /api/tokens` → `Token[]`; `POST /api/tokens {name, expires_in_days?}` → `{token: Token, secret}`;
+  `DELETE /api/tokens/{id}`
+
+Artifacts
+- `GET /api/artifacts?filter=all|mine|shared|org|favorites|recent|templates|trash&q=&tag=&sort=updated|created|title&limit=&cursor=`
+  → `{items: Artifact[], next_cursor: string|null}`. `all` = everything the caller can open.
+- `POST /api/artifacts {title, description?, icon?, tags?, visibility?, files: FileInput[], message?}` → 201 `Artifact`
+- `POST /api/artifacts/import` multipart (`file`: .zip/.html/.md/.jsx/.tsx/.svg, `title?`) → 201 `Artifact`
+- `GET /api/artifacts/{id}` → `Artifact & {files: FileEntry[]}`
+- `PATCH /api/artifacts/{id} {title?, description?, icon?, tags?, visibility?, is_template?}` → `Artifact`
+- `DELETE /api/artifacts/{id}` → 204 (moves to trash); `POST /api/artifacts/{id}/restore` → `Artifact`;
+  `DELETE /api/artifacts/{id}?purge=true` → 204 (owner, from trash)
+- `POST /api/artifacts/{id}/versions {base_version, files?: FileInput[], remove?: string[], mode?: "patch"|"replace", message?, label?}`
+  → `{artifact, version}`; 409 `{error:{code:"conflict", current_version}}`
+- `POST /api/artifacts/{id}/import` multipart (`file`, `base_version`) → `{artifact, version}`
+- `POST /api/artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?}` → `{artifact, version}`
+- `GET /api/artifacts/{id}/versions` → `VersionSummary[]` (newest first)
+- `GET /api/artifacts/{id}/versions/{n}` → `VersionSummary & {files: FileEntry[]}` (`n` = number or id)
+- `GET /api/artifacts/{id}/versions/{n}/files/{path...}` → raw bytes
+- `POST /api/artifacts/{id}/versions/{n}/restore` → `{artifact, version}`
+- `POST /api/artifacts/{id}/fork {title?}` → 201 `Artifact`
+- `GET /api/artifacts/{id}/download?version=n` → zip
+- `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean}` → `{url, expires_at}`
+  (`url` is the iframe src on the content origin, ends with `/`)
+- `PUT|DELETE /api/artifacts/{id}/favorite` → 204
+- `GET /api/artifacts/{id}/shares` → `Share[]`; `POST /api/artifacts/{id}/shares {type, principal, role}`
+  (`principal` = email for users, name for groups) → `Share`; `DELETE /api/artifacts/{id}/shares/{type}/{principal}` → 204
+- `GET /api/artifacts/{id}/events` → SSE: `version` (`{artifact, version}`), `meta` (`Artifact`),
+  `comment` (`Comment`), `kv` (`{scope, key}`)
+- `GET /api/artifacts/{id}/comments?resolved=true` → `Comment[]` (threads, replies nested)
+- `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
+- `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
+- `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
+- `GET /api/tags` → `{tag, count}[]`; `GET /api/users/search?q=` → `UserRef[]`; `GET /api/groups` → `string[]`
+
+OAuth consent (used by the SPA route `/oauth/consent`)
+- `GET /api/oauth/authorize?{query of /oauth/authorize}` → `{client_name, redirect_uri, scope}`
+- `POST /api/oauth/authorize {query: string, approve: boolean}` → `{redirect}`
+
+Admin (role admin)
+- `GET /api/admin/users?q=` → `(User & {artifact_count})[]`; `POST /api/admin/users {email, name, password?, role}`;
+  `PATCH /api/admin/users/{id} {name?, role?, disabled?, groups?, password?}`; `DELETE /api/admin/users/{id}`
+- `GET /api/admin/audit?limit=&cursor=&action=&actor=` → `{items: {id, at, actor: UserRef|null, action, target_type, target_id, target_label, ip, details}[], next_cursor}`
+- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup}`
+- `GET /api/admin/stats` → `{users, artifacts, versions, comments, storage_bytes}`
+
+Other
+- `GET /api/skill.zip` → agent skill bundle with this instance's URLs filled in
+- `GET /embed/{id}` → minimal frameable page for `org`/`public` artifacts
+
+## Content origin
+
+- `GET /c/{token}/{path...}` → file of the pinned version (`/` → entry document).
+- `GET|PUT|DELETE /c/{token}/_api/kv/{scope}/{key}`, `GET /c/{token}/_api/kv/{scope}?prefix=`
+  (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
+- `GET /c/{token}/_api/events` → SSE `kv` events for this artifact.
+- `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?}` → `{text}` (if AI configured).
+- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
+
+## Runtime (`window.vitrine`, injected in every HTML page)
+
+```js
+vitrine.artifact            // {id, title, version}
+vitrine.user()              // Promise<{id, name, email} | null>
+vitrine.storage.get(key, {shared})          // Promise<value | null>
+vitrine.storage.set(key, value, {shared})
+vitrine.storage.delete(key, {shared})
+vitrine.storage.list(prefix, {shared})      // Promise<{key, value, updated_at}[]>
+vitrine.storage.subscribe(cb)               // shared changes, returns unsubscribe
+vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens}) // Promise<string>
+vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
+```
+Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`,
+and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
+
+### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`
+
+iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`
+parent → iframe: `theme {theme}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+
+The parent must check `event.source === iframe.contentWindow`.
+
+## MCP
+
+`POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
+Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
+Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
+`edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`,
+`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_templates`,
+`create_from_template`.
+
+## Visual identity (shared by app and kit)
+
+- Fonts: Inter Variable (UI/body), Instrument Serif (display headings), JetBrains Mono (code).
+  All bundled locally, no external font calls.
+- Warm neutrals. Light: bg `#FBFAF8`, surface `#FFFFFF`, ink `#1B1A17`, muted `#6B6760`, border `#E8E5DF`.
+  Dark: bg `#111110`, surface `#1A1918`, ink `#EDEBE7`, muted `#9A968F`, border `#2A2826`.
+- Accent default `#E2553A` (vermilion), overridable by admins (`accent_color`).
+- Radii 6/10/14/20, soft layered shadows, motion 160–240ms `cubic-bezier(.2,.8,.2,1)`.
+- The app chrome stays quiet so artifacts are the hero.

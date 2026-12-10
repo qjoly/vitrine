@@ -1,0 +1,9 @@
+.git
+**/node_modules
+web/dist
+bin
+data
+*.db
+*.db-*
+deploy
+docs

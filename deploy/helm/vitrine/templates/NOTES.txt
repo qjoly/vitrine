@@ -1,0 +1,10 @@
+Vitrine is starting at {{ .Values.publicUrl }}
+
+{{- if include "vitrine.sqlite" . }}
+Storage: SQLite on the /data volume (keep replicaCount at 1).
+{{- end }}
+{{- if not .Values.contentUrl }}
+Tip: set contentUrl to a separate host (e.g. https://usercontent.example.com) for stronger isolation.
+{{- end }}
+
+MCP endpoint for AI clients: {{ trimSuffix "/" .Values.publicUrl }}/mcp

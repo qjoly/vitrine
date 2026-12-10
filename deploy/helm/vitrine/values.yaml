@@ -1,0 +1,113 @@
+image:
+  repository: ghcr.io/qjoly/vitrine
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Public URL of the app (required). Content defaults to the same origin;
+# a separate host (e.g. https://usercontent.example.com) is recommended in production.
+publicUrl: https://vitrine.example.com
+contentUrl: ""
+
+auth:
+  passwordLogin: true
+  signup: false
+  allowPublic: true
+  # Bootstrap admin (password read from the secret key `admin-password`).
+  adminEmail: ""
+
+oidc:
+  issuer: ""
+  clientId: ""
+  name: ""
+  scopes: openid profile email
+  groupsClaim: groups
+  adminGroups: ""
+  allowedGroups: ""
+  autoRedirect: false
+
+artifacts:
+  # cdn | open | none
+  network: cdn
+  allowedHosts: ""
+  esmCdn: https://esm.sh
+  maxFileSize: 10MB
+  maxArtifactSize: 50MB
+
+ai:
+  # anthropic | openai (any OpenAI-compatible endpoint); empty disables window.vitrine.ai.
+  provider: ""
+  baseUrl: ""
+  model: ""
+  rateLimit: 20
+
+# Secret holding sensitive values. Keys: secret, database-url, oidc-client-secret,
+# admin-password, ai-api-key (all but `secret` optional).
+existingSecret: ""
+# Used only when existingSecret is empty; `secret` is generated when left blank.
+secrets:
+  secret: ""
+  databaseUrl: ""
+  oidcClientSecret: ""
+  adminPassword: ""
+  aiApiKey: ""
+
+# Extra plain environment variables.
+extraEnv: []
+#  - name: VITRINE_LOG_FORMAT
+#    value: json
+
+# SQLite volume, used when no database-url is set. SQLite means a single replica.
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+
+# More than one replica requires Postgres (database-url).
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Defaults to the hosts of publicUrl / contentUrl.
+  host: ""
+  contentHost: ""
+  tls: []
+  #  - secretName: vitrine-tls
+  #    hosts: [vitrine.example.com, usercontent.example.com]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 512Mi
+
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platform · Q3 review</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    body { overflow: hidden; }
+    .progress { position: fixed; inset: 0 0 auto; height: 3px; z-index: 10; background: transparent; }
+    .progress > span { display: block; height: 100%; width: 0; background: var(--vt-accent); transition: width var(--vt-dur-slow) var(--vt-ease); }
+    .hint { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; z-index: 10; font-size: var(--vt-text-xs); color: var(--vt-faint); display: flex; gap: .35rem; align-items: center; transition: opacity .6s; }
+    .agenda { list-style: none; padding: 0; counter-reset: a; display: grid; gap: 0 !important; border-top: 1px solid var(--vt-border); }
+    .agenda li { counter-increment: a; display: flex; align-items: baseline; gap: 1.5rem; padding: .9em 0; border-bottom: 1px solid var(--vt-border); color: var(--vt-ink) !important; }
+    .agenda li::before { content: counter(a, decimal-leading-zero); font: 500 .6em/1 var(--vt-font-mono); color: var(--vt-accent-text); }
+    .huge { font-family: var(--vt-font-display); font-size: clamp(6rem, 22cqi, 16rem); line-height: .9; letter-spacing: -0.04em; color: var(--vt-accent-text); }
+    .bars { display: flex; align-items: flex-end; gap: clamp(.5rem, 2cqi, 1.5rem); height: clamp(200px, 32cqi, 380px); border-bottom: 1px solid var(--vt-border-strong); }
+    .bars > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .5rem; height: 100%; }
+    .bars i { display: block; width: 100%; height: calc(var(--v) * 1%); border-radius: 6px 6px 0 0; background: var(--vt-border-strong); }
+    .bars .key i { background: var(--vt-accent); }
+    .bars b { font: 600 clamp(.85rem, 1.3cqi, 1.2rem)/1 var(--vt-font-sans); font-variant-numeric: tabular-nums; color: var(--vt-ink); }
+    .bars-labels { display: flex; gap: clamp(.5rem, 2cqi, 1.5rem); margin-top: .75rem; }
+    .bars-labels span { flex: 1; text-align: center; font-size: clamp(.75rem, 1.1cqi, 1rem); color: var(--vt-muted); }
+    .col h3 { font-size: clamp(1rem, 1.5cqi, 1.35rem); margin-bottom: 1rem; display: flex; align-items: center; gap: .6rem; }
+    .col ul { padding-left: 1.2em; }
+  </style>
+</head>
+<body>
+  <div class="progress vt-no-print"><span id="bar"></span></div>
+
+  <main class="vt-deck" id="deck">
+    <section class="vt-slide">
+      <span class="vt-eyebrow">Platform team · Q3 2026 review</span>
+      <h1>Fewer things,<br><em>done well</em>.</h1>
+      <p class="vt-slide__footer">Platform team · October 2026 · Sample content</p>
+    </section>
+
+    <section class="vt-slide">
+      <h2>Today</h2>
+      <ol class="agenda">
+        <li>What changed this quarter</li>
+        <li>The numbers that matter</li>
+        <li>What we stopped doing</li>
+        <li>Next quarter, and one ask</li>
+      </ol>
+    </section>
+
+    <section class="vt-slide vt-slide--center">
+      <span class="vt-eyebrow">p95 API latency</span>
+      <div class="huge">−56%</div>
+      <p>From 412 ms to 180 ms, without adding a single server.</p>
+    </section>
+
+    <section class="vt-slide">
+      <h2>Three numbers that matter</h2>
+      <div class="vt-grid vt-grid--3" style="--vt-gap: 3rem">
+        <div class="vt-stat"><span class="vt-stat__value">31</span><span class="vt-stat__label">deploys a day, up from 9</span></div>
+        <div class="vt-stat"><span class="vt-stat__value">99.97%</span><span class="vt-stat__label">availability, above the 99.9% target</span></div>
+        <div class="vt-stat"><span class="vt-stat__value">−38%</span><span class="vt-stat__label">pages to on-call outside office hours</span></div>
+      </div>
+    </section>
+
+    <section class="vt-slide">
+      <h2>Deploys per day doubled twice</h2>
+      <div>
+        <div class="bars" role="img" aria-label="Deploys per day by month, from 9 in January to 31 in September">
+          <div><b>9</b><i style="--v:29"></i></div>
+          <div><b>11</b><i style="--v:35"></i></div>
+          <div><b>12</b><i style="--v:39"></i></div>
+          <div><b>15</b><i style="--v:48"></i></div>
+          <div><b>18</b><i style="--v:58"></i></div>
+          <div><b>21</b><i style="--v:68"></i></div>
+          <div><b>24</b><i style="--v:77"></i></div>
+          <div><b>27</b><i style="--v:87"></i></div>
+          <div class="key"><b>31</b><i style="--v:100"></i></div>
+        </div>
+        <div class="bars-labels"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span></div>
+      </div>
+    </section>
+
+    <section class="vt-slide">
+      <h2>Focus came from saying no</h2>
+      <div class="vt-split vt-split--top">
+        <div class="col">
+          <h3><span class="vt-badge vt-badge--danger">Stopped</span></h3>
+          <ul><li>Custom deploy scripts per team</li><li>Weekly release train</li><li>Self-hosted log stack</li></ul>
+        </div>
+        <div class="col">
+          <h3><span class="vt-badge vt-badge--success">Doubled down</span></h3>
+          <ul><li>One paved road for services</li><li>Progressive delivery by default</li><li>Error budgets per team</li></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="vt-slide">
+      <h2>Next quarter</h2>
+      <ol class="vt-steps">
+        <li class="is-done">Ephemeral CI runners</li>
+        <li class="is-current">Multi-region database</li>
+        <li>Self-service environments</li>
+        <li>Cost dashboards per team</li>
+      </ol>
+    </section>
+
+    <section class="vt-slide vt-slide--accent">
+      <span class="vt-eyebrow">One ask</span>
+      <h2>Two more SREs to keep on-call sustainable.</h2>
+      <p>Today six people cover 24/7. Eight gets every engineer back to one week in six.</p>
+    </section>
+
+    <section class="vt-slide vt-slide--dark vt-slide--center">
+      <h1>Questions</h1>
+      <p>platform@example.com</p>
+    </section>
+  </main>
+
+  <div class="hint vt-no-print" id="hint"><span class="vt-kbd">←</span><span class="vt-kbd">→</span> to navigate</div>
+
+  <script>
+    const deck = document.getElementById("deck");
+    const slides = [...deck.querySelectorAll(".vt-slide")];
+    const bar = document.getElementById("bar");
+    const current = () => {
+      const i = slides.findIndex((s) => Math.abs(s.getBoundingClientRect().top) < innerHeight / 2);
+      return i < 0 ? 0 : i;
+    };
+    const go = (i) => slides[Math.max(0, Math.min(slides.length - 1, i))].scrollIntoView({ behavior: "smooth" });
+    addEventListener("keydown", (e) => {
+      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(current() + 1); }
+      else if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); go(current() - 1); }
+      else if (e.key === "Home") go(0);
+      else if (e.key === "End") go(slides.length - 1);
+      else return;
+      document.getElementById("hint").style.opacity = 0;
+    });
+    const update = () => { bar.style.width = ((current() + 1) / slides.length) * 100 + "%"; };
+    deck.addEventListener("scroll", () => requestAnimationFrame(update), { passive: true });
+    update();
+    deck.tabIndex = -1;
+    deck.focus();
+  </script>
+</body>
+</html>

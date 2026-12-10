@@ -1,0 +1,311 @@
+/* Vitrine runtime: injected into every artifact page. */
+(function () {
+  "use strict";
+  var boot = window.__VITRINE__ || {};
+  if (window.vitrine && window.vitrine.__runtime) return;
+  var api = boot.api || "";
+  var appOrigin = boot.app || "*";
+  var root = document.documentElement;
+  var inFrame = window.parent && window.parent !== window;
+
+  function post(type, data) {
+    if (!inFrame) return;
+    var msg = Object.assign({ vitrine: 1, type: type }, data || {});
+    try { window.parent.postMessage(msg, appOrigin); } catch (e) { /* parent gone */ }
+  }
+
+  function request(method, path, body) {
+    if (!api) return Promise.reject(new Error("Vitrine storage is unavailable outside Vitrine"));
+    var init = { method: method, headers: {} };
+    if (body !== undefined) {
+      init.headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    return fetch(api + path, init).then(function (r) {
+      if (r.status === 404 && method === "GET") return null;
+      if (r.status === 204) return null;
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || "Request failed (" + r.status + ")");
+        return j;
+      });
+    });
+  }
+
+  function scopeOf(opts) {
+    if (opts === true) return "shared";
+    return opts && opts.shared ? "shared" : "user";
+  }
+  function keyPath(scope, key) { return "/kv/" + scope + "/" + encodeURIComponent(String(key)); }
+
+  var storage = {
+    get: function (key, opts) {
+      return request("GET", keyPath(scopeOf(opts), key)).then(function (j) { return j ? j.value : null; });
+    },
+    set: function (key, value, opts) {
+      return request("PUT", keyPath(scopeOf(opts), key), value === undefined ? null : value).then(function () { return value; });
+    },
+    delete: function (key, opts) {
+      return request("DELETE", keyPath(scopeOf(opts), key)).then(function () { return true; });
+    },
+    list: function (prefix, opts) {
+      if (typeof prefix === "object" && prefix !== null) { opts = prefix; prefix = ""; }
+      var q = prefix ? "?prefix=" + encodeURIComponent(prefix) : "";
+      return request("GET", "/kv/" + scopeOf(opts) + q).then(function (j) { return (j && j.items) || []; });
+    },
+    subscribe: function (cb) {
+      listeners.push(cb);
+      openEvents();
+      return function () { listeners = listeners.filter(function (l) { return l !== cb; }); };
+    }
+  };
+
+  var listeners = [];
+  var es = null;
+  function openEvents() {
+    if (es || !api || typeof EventSource === "undefined") return;
+    es = new EventSource(api + "/events");
+    es.addEventListener("kv", function (e) {
+      var d;
+      try { d = JSON.parse(e.data); } catch (_) { return; }
+      if (d.key === "__localStorage") return;
+      var ev = { key: d.key, value: d.value, deleted: !!d.deleted, shared: d.scope === "shared", scope: d.scope === "shared" ? "shared" : "user" };
+      listeners.slice().forEach(function (l) { try { l(ev); } catch (err) { console.error(err); } });
+    });
+  }
+
+  var ai = {
+    available: !!boot.ai,
+    complete: function (input, opts) {
+      opts = opts || {};
+      var body = { system: opts.system, max_tokens: opts.max_tokens || opts.maxTokens };
+      if (typeof input === "string") body.prompt = input; else body.messages = input;
+      return request("POST", "/ai", body).then(function (j) { return j.text; });
+    }
+  };
+
+  var themeListeners = [];
+  function systemTheme() {
+    return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  var vitrine = {
+    __runtime: 1,
+    artifact: boot.artifact || null,
+    theme: boot.theme || systemTheme(),
+    user: function () { return Promise.resolve(boot.user || null); },
+    storage: storage,
+    ai: ai,
+    onTheme: function (cb) {
+      themeListeners.push(cb);
+      return function () { themeListeners = themeListeners.filter(function (l) { return l !== cb; }); };
+    }
+  };
+  window.vitrine = vitrine;
+
+  // Claude artifact compatibility: window.storage and window.claude.complete.
+  if (!("storage" in window)) {
+    window.storage = {
+      get: function (key, shared) {
+        return storage.get(key, !!shared).then(function (v) { return v === null ? null : { key: key, value: v, shared: !!shared }; });
+      },
+      set: function (key, value, shared) {
+        return storage.set(key, value, !!shared).then(function () { return { key: key, value: value, shared: !!shared }; });
+      },
+      delete: function (key, shared) {
+        return storage.delete(key, !!shared).then(function () { return { key: key, deleted: true, shared: !!shared }; });
+      },
+      list: function (prefix, shared) {
+        return storage.list(prefix || "", !!shared).then(function (items) {
+          return { keys: items.map(function (i) { return i.key; }), prefix: prefix || "", shared: !!shared };
+        });
+      }
+    };
+  }
+  if (!window.claude) {
+    window.claude = { complete: function (prompt) { return ai.complete(prompt); } };
+  }
+
+  // Sandboxed pages have no real localStorage: provide one persisted per viewer.
+  function memoryStorage(initial, persist) {
+    var m = new Map(Object.entries(initial || {}));
+    var base = {
+      get length() { return m.size; },
+      key: function (i) { return Array.from(m.keys())[i] === undefined ? null : Array.from(m.keys())[i]; },
+      getItem: function (k) { k = String(k); return m.has(k) ? m.get(k) : null; },
+      setItem: function (k, v) { m.set(String(k), String(v)); persist(m); },
+      removeItem: function (k) { m.delete(String(k)); persist(m); },
+      clear: function () { m.clear(); persist(m); }
+    };
+    return new Proxy(base, {
+      get: function (t, p) { if (p in t) return t[p]; return typeof p === "string" && m.has(p) ? m.get(p) : undefined; },
+      set: function (t, p, v) { t.setItem(p, v); return true; },
+      deleteProperty: function (t, p) { t.removeItem(p); return true; },
+      has: function (t, p) { return p in t || m.has(p); },
+      ownKeys: function () { return Array.from(m.keys()); },
+      getOwnPropertyDescriptor: function (t, p) {
+        if (m.has(p)) return { value: m.get(p), enumerable: true, configurable: true, writable: true };
+        return undefined;
+      }
+    });
+  }
+  var lsTimer = null;
+  function persistLocal(m) {
+    if (!boot.user || !api) return;
+    clearTimeout(lsTimer);
+    lsTimer = setTimeout(function () {
+      request("PUT", keyPath("user", "__localStorage"), Object.fromEntries(m)).catch(function (e) {
+        console.warn("[vitrine] localStorage not saved:", e.message);
+      });
+    }, 400);
+  }
+  function install(name, value) {
+    try { Object.defineProperty(window, name, { configurable: true, enumerable: true, get: function () { return value; } }); } catch (e) { /* keep native */ }
+  }
+  install("localStorage", memoryStorage(boot.ls, persistLocal));
+  install("sessionStorage", memoryStorage({}, function () {}));
+  try {
+    var jar = "";
+    Object.defineProperty(document, "cookie", { configurable: true, get: function () { return jar; }, set: function (v) { jar = String(v).split(";")[0]; } });
+  } catch (e) { /* ignore */ }
+
+  function applyTheme(t) {
+    if (t !== "dark" && t !== "light") return;
+    vitrine.theme = t;
+    root.setAttribute("data-theme", t);
+    root.style.colorScheme = t;
+    themeListeners.slice().forEach(function (l) { try { l(t); } catch (err) { console.error(err); } });
+  }
+  if (boot.theme) applyTheme(boot.theme);
+
+  // External links open in a new tab instead of navigating the frame.
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || picking) return;
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (!a || a.target) return;
+    var href = a.getAttribute("href") || "";
+    if (/^https?:\/\//i.test(href) && href.indexOf(location.origin) !== 0) {
+      e.preventDefault();
+      window.open(href, "_blank", "noopener");
+    }
+  });
+
+  // Comment pinning: pick an element, highlight anchors.
+  var picking = false;
+  var box = null;
+  function ensureBox() {
+    if (box) return box;
+    box = document.createElement("div");
+    box.setAttribute("data-vitrine-overlay", "");
+    box.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #E2553A;border-radius:6px;" +
+      "background:rgba(226,85,58,.08);transition:all .08s ease-out;display:none";
+    document.documentElement.appendChild(box);
+    return box;
+  }
+  function frame(el) {
+    var r = el.getBoundingClientRect();
+    var b = ensureBox();
+    b.style.display = "block";
+    b.style.left = r.left - 3 + "px"; b.style.top = r.top - 3 + "px";
+    b.style.width = r.width + 6 + "px"; b.style.height = r.height + 6 + "px";
+  }
+  function selectorOf(el) {
+    if (el.id && document.querySelectorAll("#" + CSS.escape(el.id)).length === 1) return "#" + CSS.escape(el.id);
+    var parts = [];
+    while (el && el.nodeType === 1 && el !== document.body && el !== root && parts.length < 10) {
+      if (el.id && document.querySelectorAll("#" + CSS.escape(el.id)).length === 1) { parts.unshift("#" + CSS.escape(el.id)); break; }
+      var tag = el.tagName.toLowerCase();
+      var idx = 1, sib = el;
+      while ((sib = sib.previousElementSibling)) if (sib.tagName === el.tagName) idx++;
+      parts.unshift(tag + ":nth-of-type(" + idx + ")");
+      el = el.parentElement;
+    }
+    if (parts.length && parts[0].charAt(0) !== "#") parts.unshift("body");
+    return parts.join(" > ");
+  }
+  function onMove(e) { if (e.target && e.target !== box) frame(e.target); }
+  function onPick(e) {
+    e.preventDefault(); e.stopPropagation();
+    var el = e.target;
+    var r = el.getBoundingClientRect();
+    var text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    stopPick();
+    post("pick:result", { anchor: {
+      selector: selectorOf(el), text: text,
+      x: r.width ? Math.round(((e.clientX - r.left) / r.width) * 1000) / 1000 : 0,
+      y: r.height ? Math.round(((e.clientY - r.top) / r.height) * 1000) / 1000 : 0
+    } });
+  }
+  function onKey(e) { if (e.key === "Escape") { stopPick(); post("pick:cancel"); } }
+  function startPick() {
+    if (picking) return;
+    picking = true;
+    root.style.cursor = "crosshair";
+    document.addEventListener("mousemove", onMove, true);
+    document.addEventListener("click", onPick, true);
+    document.addEventListener("keydown", onKey, true);
+  }
+  function stopPick() {
+    picking = false;
+    root.style.cursor = "";
+    if (box) box.style.display = "none";
+    document.removeEventListener("mousemove", onMove, true);
+    document.removeEventListener("click", onPick, true);
+    document.removeEventListener("keydown", onKey, true);
+  }
+  function findAnchor(a) {
+    var el = null;
+    try { el = a.selector ? document.querySelector(a.selector) : null; } catch (e) { el = null; }
+    if (el || !a.text) return el;
+    var needle = a.text.slice(0, 60);
+    var all = document.body ? document.body.querySelectorAll("*") : [];
+    for (var i = all.length - 1; i >= 0; i--) {
+      var t = (all[i].innerText || "").replace(/\s+/g, " ").trim();
+      if (t && t.indexOf(needle) === 0 && t.length < needle.length + 400) return all[i];
+    }
+    return null;
+  }
+  function highlight(a) {
+    var el = a && findAnchor(a);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(function () {
+      frame(el);
+      var b = ensureBox();
+      b.style.boxShadow = "0 0 0 6px rgba(226,85,58,.18)";
+      setTimeout(function () { b.style.display = "none"; b.style.boxShadow = ""; }, 1600);
+    }, 350);
+  }
+
+  window.addEventListener("message", function (e) {
+    if (e.source !== window.parent) return;
+    if (appOrigin !== "*" && e.origin !== appOrigin) return;
+    var d = e.data;
+    if (!d || d.vitrine !== 1) return;
+    switch (d.type) {
+      case "theme": applyTheme(d.theme); break;
+      case "pick:start": startPick(); break;
+      case "pick:stop": stopPick(); break;
+      case "highlight": highlight(d.anchor); break;
+      case "reload": location.reload(); break;
+    }
+  });
+
+  window.addEventListener("error", function (e) { post("error", { message: String(e.message || "Script error") }); });
+  window.addEventListener("unhandledrejection", function (e) {
+    post("error", { message: String((e.reason && e.reason.message) || e.reason || "Unhandled rejection") });
+  });
+
+  function ready() {
+    post("ready", { title: document.title });
+    if (typeof ResizeObserver !== "undefined" && document.body) {
+      var last = 0, t = null;
+      new ResizeObserver(function () {
+        clearTimeout(t);
+        t = setTimeout(function () {
+          var h = Math.ceil(document.documentElement.scrollHeight);
+          if (Math.abs(h - last) > 2) { last = h; post("resize", { height: h }); }
+        }, 50);
+      }).observe(document.body);
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
+})();

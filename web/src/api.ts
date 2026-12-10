@@ -1,0 +1,279 @@
+// Typed client for the Vitrine JSON API (see docs/architecture.md).
+
+export type UserRef = { id: string; name: string; email: string; avatar_url: string };
+export type User = UserRef & {
+  role: "admin" | "member";
+  groups: string[];
+  auth: "password" | "oidc";
+  disabled: boolean;
+  created_at: string;
+  last_login_at: string | null;
+};
+export type Via = "web" | "mcp" | "api" | "cli";
+export type VersionSummary = {
+  id: string;
+  number: number;
+  label: string;
+  message: string;
+  author: UserRef;
+  via: Via;
+  client: string;
+  size: number;
+  file_count: number;
+  created_at: string;
+};
+export type Visibility = "private" | "org" | "public";
+export type Role = "owner" | "editor" | "viewer";
+export type ArtifactKind = "html" | "react" | "markdown" | "svg" | "files";
+export type Artifact = {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  tags: string[];
+  visibility: Visibility;
+  is_template: boolean;
+  kind: ArtifactKind;
+  owner: UserRef;
+  role: Role;
+  version: VersionSummary;
+  version_count: number;
+  forked_from: { id: string; title: string } | null;
+  favorite: boolean;
+  comment_count: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  url: string;
+};
+export type FileEntry = { path: string; size: number; content_type: string };
+export type ArtifactDetail = Artifact & { files: FileEntry[] };
+export type VersionDetail = VersionSummary & { files: FileEntry[] };
+export type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
+export type Anchor = { selector: string; text: string; x?: number; y?: number };
+export type Comment = {
+  id: string;
+  parent_id: string | null;
+  body: string;
+  anchor: Anchor | null;
+  version: { id: string; number: number } | null;
+  author: UserRef;
+  resolved: boolean;
+  resolved_at: string | null;
+  resolved_by: UserRef | null;
+  created_at: string;
+  updated_at: string;
+  replies: Comment[];
+};
+export type KVEntry = {
+  scope: string;
+  key: string;
+  value: unknown;
+  updated_at: string;
+  updated_by: UserRef | null;
+};
+export type Token = {
+  id: string;
+  name: string;
+  prefix: string;
+  kind: "pat" | "oauth";
+  client_name: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+};
+export type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" };
+export type Instance = {
+  name: string;
+  version: string;
+  public_url: string;
+  content_url: string;
+  mcp_url: string;
+  accent_color: string;
+  logo_url: string;
+  password_login: boolean;
+  signup: boolean;
+  oidc: { enabled: boolean; name: string; auto_redirect: boolean };
+  ai_enabled: boolean;
+  allow_public: boolean;
+};
+export type AdminUser = User & { artifact_count: number };
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actor: UserRef | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  ip: string;
+  details: Record<string, unknown> | null;
+};
+export type AdminSettings = {
+  instance_name: string;
+  accent_color: string;
+  logo_url: string;
+  allow_public: boolean;
+  signup: boolean;
+};
+export type Stats = { users: number; artifacts: number; versions: number; comments: number; storage_bytes: number };
+export type Page<T> = { items: T[]; next_cursor: string | null };
+export type ListFilter = "all" | "mine" | "shared" | "org" | "favorites" | "recent" | "templates" | "trash";
+export type ListSort = "updated" | "created" | "title";
+export type PublishResult = { artifact: Artifact; version: VersionSummary };
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  data: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, data: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
+type Opts = { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal; raw?: boolean; quiet401?: boolean };
+
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  let body: BodyInit | undefined;
+  if (opts.form) body = opts.form;
+  else if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(path, {
+    method: opts.method ?? (body ? "POST" : "GET"),
+    headers,
+    body,
+    credentials: "same-origin",
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    let code = "internal";
+    let message = res.statusText || "Request failed";
+    let data: Record<string, unknown> = {};
+    try {
+      const j = await res.json();
+      if (j?.error) {
+        code = j.error.code ?? code;
+        message = j.error.message ?? message;
+        data = j.error;
+      }
+    } catch {
+      /* non-JSON error body */
+    }
+    if (res.status === 401 && !opts.quiet401 && onUnauthorized) onUnauthorized();
+    throw new ApiError(res.status, code, message, data);
+  }
+  if (res.status === 204) return undefined as T;
+  if (opts.raw) return (await res.text()) as T;
+  const ct = res.headers.get("content-type") ?? "";
+  if (!ct.includes("json")) return (await res.text()) as T;
+  return (await res.json()) as T;
+}
+
+const enc = encodeURIComponent;
+const qs = (o: Record<string, string | number | boolean | undefined | null>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
+export const api = {
+  instance: () => request<Instance>("/api/instance", { quiet401: true }),
+  me: () => request<User>("/api/me", { quiet401: true }),
+  updateMe: (b: { name?: string; avatar_url?: string }) => request<User>("/api/me", { method: "PATCH", body: b }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>("/api/me/password", { body: { current_password, new_password } }),
+  login: (email: string, password: string) => request<User>("/api/auth/login", { body: { email, password }, quiet401: true }),
+  signup: (email: string, name: string, password: string) =>
+    request<User>("/api/auth/signup", { body: { email, name, password }, quiet401: true }),
+  logout: () => request<void>("/api/auth/logout", { method: "POST", body: {} }),
+
+  tokens: () => request<Token[]>("/api/tokens"),
+  createToken: (name: string, expires_in_days?: number) =>
+    request<{ token: Token; secret: string }>("/api/tokens", { body: { name, expires_in_days } }),
+  revokeToken: (id: string) => request<void>(`/api/tokens/${enc(id)}`, { method: "DELETE" }),
+
+  list: (p: { filter?: ListFilter; q?: string; tag?: string; sort?: ListSort; limit?: number; cursor?: string; signal?: AbortSignal }) =>
+    request<Page<Artifact>>(
+      `/api/artifacts${qs({ filter: p.filter, q: p.q, tag: p.tag, sort: p.sort, limit: p.limit, cursor: p.cursor })}`,
+      { signal: p.signal },
+    ),
+  create: (b: { title: string; description?: string; icon?: string; tags?: string[]; visibility?: Visibility; files: FileInput[]; message?: string }) =>
+    request<Artifact>("/api/artifacts", { body: b }),
+  importFile: (file: File, title?: string) => {
+    const f = new FormData();
+    f.set("file", file);
+    if (title) f.set("title", title);
+    return request<Artifact>("/api/artifacts/import", { form: f, method: "POST" });
+  },
+  get: (id: string) => request<ArtifactDetail>(`/api/artifacts/${enc(id)}`),
+  update: (id: string, b: Partial<Pick<Artifact, "title" | "description" | "icon" | "tags" | "visibility" | "is_template">>) =>
+    request<Artifact>(`/api/artifacts/${enc(id)}`, { method: "PATCH", body: b }),
+  trash: (id: string) => request<void>(`/api/artifacts/${enc(id)}`, { method: "DELETE" }),
+  purge: (id: string) => request<void>(`/api/artifacts/${enc(id)}?purge=true`, { method: "DELETE" }),
+  restore: (id: string) => request<Artifact>(`/api/artifacts/${enc(id)}/restore`, { body: {} }),
+  publish: (id: string, b: { base_version: string; files?: FileInput[]; remove?: string[]; mode?: "patch" | "replace"; message?: string; label?: string }) =>
+    request<PublishResult>(`/api/artifacts/${enc(id)}/versions`, { body: b }),
+  versions: (id: string) => request<VersionSummary[]>(`/api/artifacts/${enc(id)}/versions`),
+  version: (id: string, n: number | string) => request<VersionDetail>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}`),
+  fileText: (id: string, n: number | string, path: string) =>
+    request<string>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { raw: true }),
+  restoreVersion: (id: string, n: number | string) =>
+    request<PublishResult>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/restore`, { body: {} }),
+  fork: (id: string, title?: string) => request<Artifact>(`/api/artifacts/${enc(id)}/fork`, { body: { title } }),
+  downloadUrl: (id: string, version?: number) => `/api/artifacts/${enc(id)}/download${qs({ version })}`,
+  viewToken: (id: string, b: { version?: number; embed?: boolean } = {}) =>
+    request<{ url: string; expires_at: string }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
+  favorite: (id: string, on: boolean) => request<void>(`/api/artifacts/${enc(id)}/favorite`, { method: on ? "PUT" : "DELETE" }),
+  shares: (id: string) => request<Share[]>(`/api/artifacts/${enc(id)}/shares`),
+  addShare: (id: string, b: { type: "user" | "group"; principal: string; role: "viewer" | "editor" }) =>
+    request<Share>(`/api/artifacts/${enc(id)}/shares`, { body: b }),
+  removeShare: (id: string, type: string, principal: string) =>
+    request<void>(`/api/artifacts/${enc(id)}/shares/${enc(type)}/${enc(principal)}`, { method: "DELETE" }),
+  comments: (id: string, resolved: boolean) => request<Comment[]>(`/api/artifacts/${enc(id)}/comments${qs({ resolved: resolved || undefined })}`),
+  addComment: (id: string, b: { body: string; parent_id?: string; anchor?: Anchor; version?: number }) =>
+    request<Comment>(`/api/artifacts/${enc(id)}/comments`, { body: b }),
+  updateComment: (cid: string, b: { body?: string; resolved?: boolean }) =>
+    request<Comment>(`/api/comments/${enc(cid)}`, { method: "PATCH", body: b }),
+  deleteComment: (cid: string) => request<void>(`/api/comments/${enc(cid)}`, { method: "DELETE" }),
+  data: (id: string, scope: "shared" | "mine" | "all") => request<KVEntry[]>(`/api/artifacts/${enc(id)}/data${qs({ scope })}`),
+  deleteData: (id: string, scope: string, key: string) =>
+    request<void>(`/api/artifacts/${enc(id)}/data${qs({ scope, key })}`, { method: "DELETE" }),
+  tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
+  searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
+  groups: () => request<string[]>("/api/groups"),
+
+  oauthInfo: (query: string) => request<{ client_name: string; redirect_uri: string; scope: string }>(`/api/oauth/authorize?${query}`, { quiet401: true }),
+  oauthDecide: (query: string, approve: boolean) => request<{ redirect: string }>("/api/oauth/authorize", { body: { query, approve } }),
+
+  admin: {
+    users: (q?: string) => request<AdminUser[]>(`/api/admin/users${qs({ q })}`),
+    createUser: (b: { email: string; name: string; password?: string; role: "admin" | "member" }) =>
+      request<User>("/api/admin/users", { body: b }),
+    updateUser: (id: string, b: { name?: string; role?: "admin" | "member"; disabled?: boolean; groups?: string[]; password?: string }) =>
+      request<User>(`/api/admin/users/${enc(id)}`, { method: "PATCH", body: b }),
+    deleteUser: (id: string) => request<void>(`/api/admin/users/${enc(id)}`, { method: "DELETE" }),
+    audit: (p: { limit?: number; cursor?: string; action?: string; actor?: string }) =>
+      request<Page<AuditEntry>>(`/api/admin/audit${qs(p)}`),
+    settings: () => request<AdminSettings>("/api/admin/settings"),
+    saveSettings: (b: AdminSettings) => request<AdminSettings>("/api/admin/settings", { method: "PUT", body: b }),
+    stats: () => request<Stats>("/api/admin/stats"),
+  },
+};
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error) return e.message;
+  return "Something went wrong";
+}

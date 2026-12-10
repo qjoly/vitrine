@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vitrine kit</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <script>
+    const t = new URLSearchParams(location.search).get("theme");
+    if (t) document.documentElement.dataset.theme = t;
+  </script>
+  <style>
+    .demo-label { font-size: var(--vt-text-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--vt-faint); margin-bottom: var(--vt-space-4); }
+    .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+    .swatches > div { height: 40px; border-radius: 8px; background: var(--c); }
+    .ramp { display: grid; grid-template-columns: repeat(7, 1fr); height: 18px; border-radius: 6px; overflow: hidden; }
+    .ramp > div { background: var(--c); }
+    .slide-frame { aspect-ratio: 16 / 9; border-radius: var(--vt-radius-lg); overflow: hidden; border: 1px solid var(--vt-border); box-shadow: var(--vt-shadow); }
+    .slide-frame .vt-slide { height: 100%; min-height: 0; padding: 3rem 4rem; }
+  </style>
+</head>
+<body>
+  <header class="vt-topbar">
+    <a class="vt-topbar__brand" href="#"><span class="vt-avatar vt-avatar--sm" style="border-radius:7px">V</span> Vitrine kit</a>
+    <nav class="vt-nav"><a href="#" aria-current="page">Components</a><a href="#">Docs</a><a href="#">Dataviz</a></nav>
+    <span class="vt-spacer"></span>
+    <button class="vt-btn vt-btn--ghost vt-btn--sm" onclick="const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">Toggle theme</button>
+  </header>
+
+  <main class="vt-container">
+    <section class="vt-hero vt-hero--wash">
+      <span class="vt-eyebrow">Design kit · v1</span>
+      <h1 class="vt-hero__title">Pages that look <em>crafted</em>, not generated.</h1>
+      <p class="vt-lead">One stylesheet, warm neutrals, a single accent. Semantic HTML looks right by default; <code>.vt-*</code> components cover dashboards, documents and decks.</p>
+      <div class="vt-hero__actions">
+        <a class="vt-btn vt-btn--primary vt-btn--lg" href="#">Get started</a>
+        <a class="vt-btn vt-btn--lg" href="#">Read the guide</a>
+      </div>
+    </section>
+
+    <section class="vt-section">
+      <p class="demo-label">Stats</p>
+      <div class="vt-stat-row">
+        <div class="vt-stat"><span class="vt-stat__label">Revenue</span><span class="vt-stat__value">€1.42<small>M</small></span><span class="vt-stat__meta"><span class="vt-delta vt-delta--up">12.4%</span> vs last quarter</span></div>
+        <div class="vt-stat"><span class="vt-stat__label">Active users</span><span class="vt-stat__value">18,204</span><span class="vt-stat__meta"><span class="vt-delta vt-delta--up">3.1%</span> vs last month</span></div>
+        <div class="vt-stat"><span class="vt-stat__label">Churn</span><span class="vt-stat__value">2.8<small>%</small></span><span class="vt-stat__meta"><span class="vt-delta vt-delta--down">0.4 pt</span> needs attention</span></div>
+        <div class="vt-stat"><span class="vt-stat__label">NPS</span><span class="vt-stat__value">47</span><span class="vt-stat__meta"><span class="vt-delta vt-delta--flat">0</span> stable</span></div>
+      </div>
+    </section>
+
+    <section class="vt-section vt-grid vt-grid--3">
+      <article class="vt-card">
+        <div class="vt-card__header"><div><h3 class="vt-card__title">Pipeline health</h3><p class="vt-card__meta">Updated 2 hours ago</p></div><span class="vt-badge vt-badge--success vt-badge--dot">On track</span></div>
+        <ul class="vt-bar-list">
+          <li style="--value:82"><span>Qualified</span><b>82</b></li>
+          <li style="--value:64"><span>Proposal</span><b>64</b></li>
+          <li style="--value:37"><span>Negotiation</span><b>37</b></li>
+          <li style="--value:18"><span>Closed won</span><b>18</b></li>
+        </ul>
+      </article>
+      <article class="vt-card">
+        <div class="vt-card__header"><h3 class="vt-card__title">Quarter goals</h3><span class="vt-badge vt-badge--warning">At risk</span></div>
+        <div class="vt-stack vt-stack--md">
+          <div class="vt-stack vt-stack--sm"><div class="vt-cluster vt-cluster--between vt-text-sm"><span>Ship SSO</span><span class="vt-num vt-muted">80%</span></div><div class="vt-progress" style="--value:80"><span></span></div></div>
+          <div class="vt-stack vt-stack--sm"><div class="vt-cluster vt-cluster--between vt-text-sm"><span>Halve p95 latency</span><span class="vt-num vt-muted">45%</span></div><div class="vt-progress vt-progress--warning" style="--value:45"><span></span></div></div>
+          <div class="vt-stack vt-stack--sm"><div class="vt-cluster vt-cluster--between vt-text-sm"><span>Confidence</span><span class="vt-num vt-muted">3 / 5</span></div><div class="vt-meter" style="--value:3;--max:5"></div></div>
+        </div>
+        <div class="vt-card__footer"><div class="vt-avatar-group"><span class="vt-avatar vt-avatar--sm">AL</span><span class="vt-avatar vt-avatar--sm">MB</span><span class="vt-avatar vt-avatar--sm">JD</span></div><span class="vt-text-sm vt-muted">3 owners</span></div>
+      </article>
+      <article class="vt-card vt-card--accent">
+        <span class="vt-eyebrow">Recommendation</span>
+        <h3 class="vt-h2" style="margin-top:.5rem">Move launch to <em>March 12</em></h3>
+        <p class="vt-text-sm vt-muted" style="margin-top:.75rem">Two blockers remain on the billing migration. A one-week slip keeps the quality bar without moving the quarter.</p>
+        <div class="vt-cluster vt-mt-4"><button class="vt-btn vt-btn--primary vt-btn--sm">Approve</button><button class="vt-btn vt-btn--ghost vt-btn--sm">Discuss</button></div>
+      </article>
+    </section>
+
+    <section class="vt-section vt-split vt-split--top">
+      <div class="vt-stack vt-stack--md">
+        <p class="demo-label">Buttons</p>
+        <div class="vt-cluster">
+          <button class="vt-btn vt-btn--primary">Primary</button>
+          <button class="vt-btn">Secondary</button>
+          <button class="vt-btn vt-btn--soft">Soft</button>
+          <button class="vt-btn vt-btn--ghost">Ghost</button>
+          <button class="vt-btn vt-btn--dark">Dark</button>
+          <button class="vt-btn vt-btn--danger">Delete</button>
+          <button class="vt-btn vt-btn--link">Link →</button>
+        </div>
+        <div class="vt-cluster">
+          <button class="vt-btn vt-btn--sm">Small</button>
+          <button class="vt-btn vt-btn--lg vt-btn--primary">Large</button>
+          <div class="vt-btn-group"><button class="vt-btn">Day</button><button class="vt-btn">Week</button><button class="vt-btn">Month</button></div>
+          <div class="vt-segmented"><label><input type="radio" name="seg" checked>Overview</label><label><input type="radio" name="seg">Trends</label><label><input type="radio" name="seg">Raw</label></div>
+        </div>
+        <p class="demo-label vt-mt-4">Badges, tags, avatars</p>
+        <div class="vt-cluster">
+          <span class="vt-badge">Draft</span><span class="vt-badge vt-badge--accent">New</span><span class="vt-badge vt-badge--success vt-badge--dot">Live</span><span class="vt-badge vt-badge--warning">Review</span><span class="vt-badge vt-badge--danger">Blocked</span><span class="vt-badge vt-badge--info">Info</span><span class="vt-badge vt-badge--solid">12</span><span class="vt-badge vt-badge--outline">Outline</span>
+        </div>
+        <div class="vt-cluster"><a class="vt-tag" href="#">design</a><a class="vt-tag" href="#">q3-planning</a><span class="vt-tag vt-tag--plain">Plain tag</span><span class="vt-kbd">⌘</span><span class="vt-kbd">K</span></div>
+        <div class="vt-cluster"><span class="vt-avatar vt-avatar--sm">QJ</span><span class="vt-avatar">AL</span><span class="vt-avatar vt-avatar--lg">MB</span><span class="vt-avatar vt-avatar--xl">JD</span></div>
+      </div>
+      <form class="vt-card vt-stack" onsubmit="return false">
+        <p class="demo-label" style="margin:0">Form</p>
+        <div class="vt-field"><label class="vt-label" for="n">Project name</label><input class="vt-input" id="n" placeholder="e.g. Atlas"><span class="vt-hint">Shown on the dashboard header.</span></div>
+        <div class="vt-grid vt-grid--2">
+          <div class="vt-field"><label class="vt-label" for="o">Owner</label><select class="vt-select" id="o"><option>Alice Laurent</option><option>Marc Blanc</option></select></div>
+          <div class="vt-field vt-field--error"><label class="vt-label" for="b">Budget <small>(€)</small></label><input class="vt-input" id="b" value="-200"><span class="vt-hint">Must be positive.</span></div>
+        </div>
+        <div class="vt-field"><label class="vt-label" for="d">Description <span class="vt-optional">optional</span></label><textarea class="vt-textarea" id="d" placeholder="What does success look like?"></textarea></div>
+        <div class="vt-cluster vt-cluster--lg">
+          <label class="vt-check"><input type="checkbox" checked> Notify owners</label>
+          <label class="vt-check"><input type="radio" name="r" checked> Public</label>
+          <label class="vt-check"><input type="radio" name="r"> Private</label>
+          <label class="vt-check"><input class="vt-switch" type="checkbox" checked> Auto-sync</label>
+        </div>
+        <div class="vt-cluster vt-cluster--end"><button class="vt-btn vt-btn--ghost">Cancel</button><button class="vt-btn vt-btn--primary">Create project</button></div>
+      </form>
+    </section>
+
+    <section class="vt-section vt-stack vt-stack--md">
+      <p class="demo-label">Callouts</p>
+      <div class="vt-grid vt-grid--2">
+        <div class="vt-callout vt-callout--note"><p class="vt-callout__title">Note</p><p>Figures are pulled from the finance export of March 3.</p></div>
+        <div class="vt-callout vt-callout--tip"><p class="vt-callout__title">Tip</p><p>Press <span class="vt-kbd">→</span> to advance slides.</p></div>
+        <div class="vt-callout vt-callout--warning"><p class="vt-callout__title">Warning</p><p>Two vendors have not confirmed pricing yet.</p></div>
+        <div class="vt-callout vt-callout--danger"><p class="vt-callout__title">Decision needed</p><p>The contract renews automatically on April 1.</p></div>
+      </div>
+    </section>
+
+    <section class="vt-section vt-stack vt-stack--md">
+      <p class="demo-label">Table & tabs</p>
+      <div class="vt-tabs">
+        <input type="radio" name="tabs" id="tab1" checked><label for="tab1">Accounts</label>
+        <input type="radio" name="tabs" id="tab2"><label for="tab2">Regions</label>
+        <input type="radio" name="tabs" id="tab3"><label for="tab3">Notes</label>
+        <div class="vt-tab-panel">
+          <div class="vt-table-wrap">
+            <table class="vt-table">
+              <thead><tr><th>Account</th><th>Owner</th><th>Status</th><th class="vt-num">ARR</th><th class="vt-num">Δ QoQ</th></tr></thead>
+              <tbody>
+                <tr><td>Northwind</td><td>Alice Laurent</td><td><span class="vt-badge vt-badge--success vt-badge--dot">Healthy</span></td><td class="vt-num">€284,000</td><td class="vt-num">+12%</td></tr>
+                <tr><td>Globex</td><td>Marc Blanc</td><td><span class="vt-badge vt-badge--warning vt-badge--dot">Watch</span></td><td class="vt-num">€197,500</td><td class="vt-num">−3%</td></tr>
+                <tr><td>Initech</td><td>Julie Durand</td><td><span class="vt-badge vt-badge--danger vt-badge--dot">At risk</span></td><td class="vt-num">€88,200</td><td class="vt-num">−18%</td></tr>
+                <tr><td>Umbrella</td><td>Alice Laurent</td><td><span class="vt-badge vt-badge--success vt-badge--dot">Healthy</span></td><td class="vt-num">€61,900</td><td class="vt-num">+4%</td></tr>
+              </tbody>
+              <tfoot><tr><td>Total</td><td></td><td></td><td class="vt-num">€631,600</td><td class="vt-num">+3%</td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+        <div class="vt-tab-panel"><div class="vt-empty"><div class="vt-empty__icon">◎</div><p class="vt-empty__title">No regions yet</p><p>Regions appear once accounts have a billing country.</p><button class="vt-btn vt-btn--sm">Import accounts</button></div></div>
+        <div class="vt-tab-panel"><p>Notes panel.</p></div>
+      </div>
+    </section>
+
+    <section class="vt-section vt-grid vt-grid--2">
+      <div class="vt-card vt-stack">
+        <p class="demo-label" style="margin:0">Dataviz palette</p>
+        <div class="swatches">
+          <div style="--c:var(--vt-chart-1)"></div><div style="--c:var(--vt-chart-2)"></div><div style="--c:var(--vt-chart-3)"></div><div style="--c:var(--vt-chart-4)"></div><div style="--c:var(--vt-chart-5)"></div><div style="--c:var(--vt-chart-6)"></div><div style="--c:var(--vt-chart-7)"></div><div style="--c:var(--vt-chart-8)"></div>
+        </div>
+        <div class="ramp"><div style="--c:var(--vt-seq-1)"></div><div style="--c:var(--vt-seq-2)"></div><div style="--c:var(--vt-seq-3)"></div><div style="--c:var(--vt-seq-4)"></div><div style="--c:var(--vt-seq-5)"></div><div style="--c:var(--vt-seq-6)"></div><div style="--c:var(--vt-seq-7)"></div></div>
+        <div class="ramp"><div style="--c:var(--vt-div-1)"></div><div style="--c:var(--vt-div-2)"></div><div style="--c:var(--vt-div-3)"></div><div style="--c:var(--vt-div-4)"></div><div style="--c:var(--vt-div-5)"></div><div style="--c:var(--vt-div-6)"></div><div style="--c:var(--vt-div-7)"></div></div>
+        <ul class="vt-legend"><li style="--c:var(--vt-chart-1)">Product</li><li style="--c:var(--vt-chart-2)">Services</li><li style="--c:var(--vt-chart-3)">Support</li><li style="--c:var(--vt-chart-4)">Other</li></ul>
+      </div>
+      <div class="vt-card vt-stack vt-stack--md">
+        <p class="demo-label" style="margin:0">Steps & timeline</p>
+        <ol class="vt-steps"><li class="is-done">Draft</li><li class="is-done">Review</li><li class="is-current">Decision</li><li>Rollout</li></ol>
+        <ol class="vt-timeline">
+          <li class="is-done"><div class="vt-timeline__date">Jan 14</div><div class="vt-timeline__title">RFC published</div><div class="vt-timeline__body">Shared with platform and security.</div></li>
+          <li class="is-current"><div class="vt-timeline__date">Feb 02</div><div class="vt-timeline__title">Pilot with two teams</div></li>
+          <li><div class="vt-timeline__date">Mar 12</div><div class="vt-timeline__title">General availability</div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="vt-section vt-sidebar">
+      <nav class="vt-sticky"><p class="demo-label">On this page</p><ul class="vt-toc"><li><a class="is-active" href="#">Context</a></li><li><a href="#">Options</a></li><li><a href="#">Decision</a></li></ul></nav>
+      <article class="vt-prose">
+        <h1>Moving builds to ephemeral runners</h1>
+        <p>A short decision record on replacing our long-lived CI machines with autoscaled, disposable runners.</p>
+        <div class="vt-doc-meta"><span class="vt-avatar vt-avatar--sm">QJ</span> Quentin J. · March 3 · <span class="vt-badge vt-badge--accent">Proposed</span></div>
+        <h2>Context</h2>
+        <p>Our runners drift. Caches go stale, disks fill up, and a broken job on Friday means a <strong>manual cleanup</strong> on Monday. See the <a href="#">incident log</a> for the last quarter.</p>
+        <blockquote>Reproducible builds are a property of the machine as much as of the code.</blockquote>
+        <div class="markdown-alert markdown-alert-tip"><p class="markdown-alert-title">Tip</p><p>Ephemeral runners also remove a whole class of secret-leak risks.</p></div>
+        <h3>Options considered</h3>
+        <ul><li>Keep static runners and add a nightly reset</li><li>Autoscaled VMs, one job per VM</li><li>Kubernetes pods with a shared build cache</li></ul>
+        <ul><li><input type="checkbox" checked disabled> Cost estimate validated</li><li><input type="checkbox" disabled> Security review</li></ul>
+        <table><thead><tr><th>Option</th><th>Cost / month</th><th>Cold start</th></tr></thead><tbody><tr><td>Static + reset</td><td>€4,100</td><td>0 s</td></tr><tr><td>VM per job</td><td>€3,250</td><td>45 s</td></tr><tr><td>Pods + cache</td><td>€2,700</td><td>12 s</td></tr></tbody></table>
+        <pre><code>kubectl apply -f runners/scale-set.yaml</code></pre>
+      </article>
+    </section>
+
+    <section class="vt-section vt-stack vt-stack--md">
+      <p class="demo-label">Slide</p>
+      <div class="vt-grid vt-grid--2">
+        <div class="slide-frame"><section class="vt-slide"><span class="vt-eyebrow">Q3 review</span><h1>Fewer things, <em>done well</em>.</h1></section></div>
+        <div class="slide-frame"><section class="vt-slide vt-slide--dark"><h2>Three numbers</h2><div class="vt-grid vt-grid--3"><div class="vt-stat"><span class="vt-stat__value">47</span><span class="vt-stat__label">NPS</span></div><div class="vt-stat"><span class="vt-stat__value">2.8%</span><span class="vt-stat__label">Churn</span></div><div class="vt-stat"><span class="vt-stat__value">€1.4M</span><span class="vt-stat__label">Revenue</span></div></div></section></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="vt-toast-region"><div class="vt-toast vt-toast--success">Saved · v4 published</div></div>
+</body>
+</html>

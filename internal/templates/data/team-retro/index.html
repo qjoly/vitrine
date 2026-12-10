@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprint retro</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--vt-space-5); align-items: start; }
+    @media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+    .column { display: flex; flex-direction: column; gap: var(--vt-space-3); padding: var(--vt-space-4); background: var(--vt-bg-subtle); border: 1px solid var(--vt-border); border-radius: var(--vt-radius-lg); min-height: 240px; }
+    .column__head { display: flex; align-items: center; gap: var(--vt-space-2); padding: var(--vt-space-1) var(--vt-space-1) var(--vt-space-2); }
+    .column__head h2 { font-family: var(--vt-font-sans); font-size: var(--vt-text-base); font-weight: 600; letter-spacing: -0.01em; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+    .add { display: flex; flex-direction: column; gap: var(--vt-space-2); }
+    .add textarea { min-height: 64px; resize: none; }
+    .add .vt-cluster { justify-content: space-between; }
+    .card { display: flex; flex-direction: column; gap: var(--vt-space-3); padding: var(--vt-space-4); background: var(--vt-surface); border: 1px solid var(--vt-border); border-radius: var(--vt-radius); box-shadow: var(--vt-shadow-sm); animation: in var(--vt-dur-slow) var(--vt-ease); }
+    .card p { font-size: var(--vt-text-sm); line-height: 1.55; color: var(--vt-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .card footer { display: flex; align-items: center; gap: var(--vt-space-2); font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .vote { display: inline-flex; align-items: center; gap: .3rem; height: 26px; padding: 0 .55rem; font-size: var(--vt-text-xs); font-weight: 600; color: var(--vt-muted); background: var(--vt-surface-2); border: 1px solid var(--vt-border); border-radius: var(--vt-radius-full); box-shadow: none; font-variant-numeric: tabular-nums; }
+    .vote:hover { color: var(--vt-ink); border-color: var(--vt-border-strong); background: var(--vt-surface-2); }
+    .vote[aria-pressed="true"] { color: var(--vt-accent-text); background: var(--vt-accent-soft); border-color: var(--vt-accent-border); }
+    .remove { height: 26px; width: 26px; padding: 0; color: var(--vt-faint); background: none; border: 0; box-shadow: none; font-size: 16px; line-height: 1; }
+    .remove:hover { color: var(--vt-danger-text); background: none; }
+    .live { display: inline-flex; align-items: center; gap: .4rem; }
+    .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--vt-success); box-shadow: 0 0 0 3px var(--vt-success-soft); }
+    @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container vt-container--wide vt-stack vt-stack--lg">
+      <header class="vt-cluster vt-cluster--between vt-cluster--start" style="--vt-gap: var(--vt-space-6)">
+        <div class="vt-stack vt-stack--sm">
+          <span class="vt-eyebrow">Retrospective</span>
+          <h1>Sprint retro</h1>
+          <p class="vt-lead">Add what you noticed, vote on what matters. Everything updates live for the whole team.</p>
+        </div>
+        <div class="vt-stack vt-stack--sm" style="align-items:flex-end">
+          <span class="vt-badge vt-badge--success live" id="status">Live</span>
+          <div class="vt-cluster vt-cluster--sm"><div class="vt-avatar-group" id="people"></div><span class="vt-text-sm vt-muted" id="people-count"></span></div>
+        </div>
+      </header>
+
+      <div class="vt-cluster vt-cluster--between">
+        <div class="vt-segmented" role="radiogroup" aria-label="Sort cards">
+          <label><input type="radio" name="sort" value="votes" checked>Most votes</label>
+          <label><input type="radio" name="sort" value="new">Newest</label>
+        </div>
+        <div class="vt-cluster">
+          <label class="vt-check"><input class="vt-switch" type="checkbox" id="hide-names"> Hide names</label>
+          <button class="vt-btn vt-btn--sm" id="export">Copy as Markdown</button>
+        </div>
+      </div>
+
+      <section class="board" id="board"></section>
+    </div>
+  </main>
+  <div class="vt-toast-region" id="toasts"></div>
+
+  <script type="module">
+    const COLUMNS = [
+      { id: "well", title: "Went well", color: "var(--vt-success)", placeholder: "Something worth keeping…" },
+      { id: "improve", title: "To improve", color: "var(--vt-warning)", placeholder: "Something that slowed us down…" },
+      { id: "action", title: "Actions", color: "var(--vt-accent)", placeholder: "Who does what by when…" },
+    ];
+
+    // Shared storage adapter; falls back to memory when opened outside Vitrine.
+    const vt = window.vitrine;
+    const mem = new Map();
+    const memSubs = new Set();
+    const store = vt ? {
+      list: (prefix) => vt.storage.list(prefix, { shared: true }),
+      set: (key, value) => vt.storage.set(key, value, { shared: true }),
+      remove: (key) => vt.storage.delete(key, { shared: true }),
+      subscribe: (cb) => vt.storage.subscribe(cb),
+    } : {
+      list: async (prefix) => [...mem].filter(([k]) => k.startsWith(prefix)).map(([key, value]) => ({ key, value })),
+      set: async (key, value) => { mem.set(key, value); memSubs.forEach((f) => f()); },
+      remove: async (key) => { mem.delete(key); memSubs.forEach((f) => f()); },
+      subscribe: (cb) => (memSubs.add(cb), () => memSubs.delete(cb)),
+    };
+    if (!vt) document.getElementById("status").outerHTML = '<span class="vt-badge">Preview · not saved</span>';
+
+    const me = (await vt?.user()) ?? { id: localStorage.getItem("retro-guest") ?? (() => { const id = "guest-" + crypto.randomUUID(); localStorage.setItem("retro-guest", id); return id; })(), name: "Guest" };
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const initials = (name) => String(name || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    const hideNames = document.getElementById("hide-names");
+    hideNames.checked = localStorage.getItem("retro-hide") === "1";
+
+    let cards = [];
+    let votes = new Map();
+
+    async function load() {
+      const [c, v] = await Promise.all([store.list("card:"), store.list("vote:")]);
+      cards = c.map((e) => e.value).filter(Boolean);
+      votes = new Map();
+      for (const { key } of v) {
+        const [, cardId, userId] = key.split(":");
+        if (!votes.has(cardId)) votes.set(cardId, new Set());
+        votes.get(cardId).add(userId);
+      }
+      render();
+    }
+
+    function render() {
+      const sort = document.querySelector('input[name="sort"]:checked').value;
+      const count = (c) => votes.get(c.id)?.size ?? 0;
+      const sorted = [...cards].sort((a, b) => sort === "votes" ? count(b) - count(a) || a.createdAt - b.createdAt : b.createdAt - a.createdAt);
+      const board = document.getElementById("board");
+      const drafts = Object.fromEntries([...board.querySelectorAll("textarea")].map((t) => [t.dataset.col, t.value]));
+      const focused = document.activeElement?.dataset?.col;
+
+      board.innerHTML = COLUMNS.map((col) => {
+        const items = sorted.filter((c) => c.column === col.id);
+        return `<div class="column">
+          <div class="column__head"><span class="dot" style="--c:${col.color}"></span><h2>${col.title}</h2><span class="vt-badge">${items.length}</span></div>
+          <form class="add" data-col="${col.id}">
+            <textarea class="vt-textarea" data-col="${col.id}" placeholder="${col.placeholder}" aria-label="New card in ${col.title}"></textarea>
+            <div class="vt-cluster"><span class="vt-hint">Enter to add · Shift+Enter for a new line</span><button class="vt-btn vt-btn--sm vt-btn--primary" type="submit">Add</button></div>
+          </form>
+          ${items.map((c) => {
+            const mine = c.authorId === me.id;
+            const voted = votes.get(c.id)?.has(me.id);
+            const who = hideNames.checked ? "Anonymous" : c.author;
+            return `<article class="card">
+              <p>${esc(c.text)}</p>
+              <footer>
+                <span class="vt-avatar vt-avatar--sm">${hideNames.checked ? "·" : esc(initials(c.author))}</span>
+                <span class="vt-truncate">${esc(who)}</span>
+                <span class="vt-spacer"></span>
+                ${mine ? `<button class="remove" data-remove="${c.id}" aria-label="Delete card">×</button>` : ""}
+                <button class="vote" data-vote="${c.id}" aria-pressed="${voted}" aria-label="Vote">▲ ${count(c)}</button>
+              </footer>
+            </article>`;
+          }).join("") || `<p class="vt-hint" style="padding: var(--vt-space-2)">No cards yet.</p>`}
+        </div>`;
+      }).join("");
+
+      for (const t of board.querySelectorAll("textarea")) {
+        t.value = drafts[t.dataset.col] ?? "";
+        if (t.dataset.col === focused) t.focus();
+      }
+
+      const people = [...new Map(cards.map((c) => [c.authorId, c.author])).values()];
+      document.getElementById("people").innerHTML = people.slice(0, 5).map((n) => `<span class="vt-avatar vt-avatar--sm" title="${esc(n)}">${esc(initials(n))}</span>`).join("");
+      document.getElementById("people-count").textContent = people.length ? `${people.length} contributor${people.length > 1 ? "s" : ""}` : "";
+    }
+
+    async function add(column, text) {
+      text = text.trim();
+      if (!text) return;
+      const id = crypto.randomUUID();
+      try {
+        await store.set(`card:${id}`, { id, column, text, author: me.name, authorId: me.id, createdAt: Date.now() });
+        await load();
+      } catch (err) { toast(err.message || "Could not save"); }
+    }
+
+    document.addEventListener("submit", (e) => {
+      const form = e.target.closest("form.add");
+      if (!form) return;
+      e.preventDefault();
+      const t = form.querySelector("textarea");
+      add(form.dataset.col, t.value);
+      t.value = "";
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.target.matches?.("form.add textarea") && e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        e.target.form.requestSubmit();
+      }
+    });
+    document.addEventListener("click", async (e) => {
+      const vote = e.target.closest("[data-vote]");
+      const remove = e.target.closest("[data-remove]");
+      try {
+        if (vote) {
+          const key = `vote:${vote.dataset.vote}:${me.id}`;
+          if (vote.getAttribute("aria-pressed") === "true") await store.remove(key); else await store.set(key, 1);
+          await load();
+        }
+        if (remove) {
+          await store.remove(`card:${remove.dataset.remove}`);
+          await load();
+        }
+      } catch (err) { toast(err.message || "Action failed"); }
+    });
+    document.querySelectorAll('input[name="sort"]').forEach((r) => r.addEventListener("change", render));
+    hideNames.addEventListener("change", () => { localStorage.setItem("retro-hide", hideNames.checked ? "1" : "0"); render(); });
+
+    document.getElementById("export").addEventListener("click", async () => {
+      const count = (c) => votes.get(c.id)?.size ?? 0;
+      const md = [`# ${document.title}`, ""].concat(COLUMNS.flatMap((col) => [
+        `## ${col.title}`, "",
+        ...cards.filter((c) => c.column === col.id).sort((a, b) => count(b) - count(a)).map((c) => `- ${c.text.replace(/\n/g, " ")} (${count(c)} votes)`),
+        "",
+      ])).join("\n");
+      try { await navigator.clipboard.writeText(md); toast("Copied as Markdown"); }
+      catch { toast("Clipboard blocked by the browser"); }
+    });
+
+    function toast(text) {
+      const el = document.createElement("div");
+      el.className = "vt-toast";
+      el.textContent = text;
+      document.getElementById("toasts").append(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    let pending;
+    store.subscribe(() => { clearTimeout(pending); pending = setTimeout(load, 150); });
+    load();
+  </script>
+</body>
+</html>

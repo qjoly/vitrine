@@ -1,0 +1,125 @@
+# Vitrine
+
+Self-hosted artifacts for your company: AI assistants publish web pages — dashboards, docs, decks,
+small apps — that your team can open, comment on and share, behind your own SSO.
+
+An open-source take on Claude Artifacts, built to run inside the company.
+
+## Features
+
+- **Publish from any LLM** through the built-in MCP server (`/mcp`, OAuth or token) or the REST API, plus an
+  agent skill that teaches the model to make pages that look crafted.
+- **Versioned artifacts**: every publish is a version, with history, diff, restore and live reload while
+  the model iterates.
+- **HTML, React, Markdown, SVG**: `index.html`, `App.jsx` (compiled server-side, npm imports via esm.sh),
+  `.md` documents with callouts and Mermaid.
+- **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows
+  your brand accent.
+- **Runtime for pages**: per-user and shared storage with live updates, optional AI completions, theme,
+  current user. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
+- **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash.
+- **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
+- **Auth**: native OIDC (groups → admin/allowed), local accounts, personal tokens, OAuth 2.1 for MCP clients.
+- **Ops**: single binary, SQLite or Postgres, audit log, Helm chart.
+
+## Quick start
+
+```bash
+docker run -d --name vitrine -p 8080:8080 -v vitrine-data:/data \
+  -e VITRINE_PUBLIC_URL=http://localhost:8080 \
+  -e VITRINE_ADMIN_EMAIL=admin@example.com -e VITRINE_ADMIN_PASSWORD=change-me \
+  ghcr.io/qjoly/vitrine:latest
+```
+
+Open http://localhost:8080 and sign in as `admin@example.com`.
+
+Full demo with Postgres and an OIDC provider (Dex):
+
+```bash
+docker compose -f deploy/docker-compose.yml up --build
+```
+
+Kubernetes: `helm install vitrine deploy/helm/vitrine --set publicUrl=https://vitrine.example.com`
+(see `deploy/helm/vitrine/values.yaml`).
+
+## Connect your AI
+
+MCP endpoint: `https://<your-vitrine>/mcp`.
+
+- **Claude Code**: `claude mcp add --transport http vitrine https://vitrine.example.com/mcp`, then `/mcp` to sign in
+  with your SSO. With a token instead: add `--header "Authorization: Bearer vt_…"` (create it in Settings → API tokens).
+- **Claude Desktop / claude.ai / other MCP clients**: add a custom connector with the same URL; OAuth sign-in goes
+  through Vitrine (and your IdP).
+- **Skill**: download it from Settings → Connect, or
+
+  ```bash
+  curl -fsSL https://vitrine.example.com/api/skill.zip -o /tmp/vitrine-skill.zip
+  unzip -o /tmp/vitrine-skill.zip -d ~/.claude/skills/
+  ```
+
+Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITRINE_LISTEN` | `:8080` | Listen address |
+| `VITRINE_PUBLIC_URL` | `http://localhost:8080` | App URL (cookies, OAuth redirects, links) |
+| `VITRINE_CONTENT_URL` | public URL | Origin serving artifact content — use a separate host in production |
+| `VITRINE_DATABASE_URL` | `sqlite://vitrine.db` (`/data` in the image) | `sqlite:///path` or `postgres://…` |
+| `VITRINE_SECRET` | generated | Signing key for sessions and content tokens — set it explicitly |
+| `VITRINE_OIDC_ISSUER` | | Enables OIDC login |
+| `VITRINE_OIDC_CLIENT_ID` / `_CLIENT_SECRET` | | OIDC client (redirect URI: `<public>/auth/oidc/callback`) |
+| `VITRINE_OIDC_SCOPES` | `openid profile email` | Add `groups` if your IdP needs it |
+| `VITRINE_OIDC_NAME` | `Single sign-on` | Login button label |
+| `VITRINE_OIDC_GROUPS_CLAIM` | `groups` | Claim holding group names |
+| `VITRINE_OIDC_ADMIN_GROUPS` | | Comma-separated groups granted admin |
+| `VITRINE_OIDC_ALLOWED_GROUPS` | | If set, only these groups may sign in |
+| `VITRINE_OIDC_AUTO_REDIRECT` | `false` | Skip the login page, go straight to the IdP |
+| `VITRINE_PASSWORD_LOGIN` | `true` | Allow email/password accounts |
+| `VITRINE_SIGNUP` | `false` | Allow self-registration |
+| `VITRINE_ADMIN_EMAIL` / `_PASSWORD` | | Bootstrap admin, created at startup if missing |
+| `VITRINE_ALLOW_PUBLIC` | `true` | Allow public links |
+| `VITRINE_ARTIFACT_NETWORK` | `cdn` | Network allowed to pages: `cdn` (known CDNs), `open`, `none` |
+| `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call |
+| `VITRINE_ESM_CDN` | `https://esm.sh` | Where React artifacts resolve npm imports (point to a mirror if needed) |
+| `VITRINE_AI_PROVIDER` | | `anthropic` or `openai` (any OpenAI-compatible API) — enables `vitrine.ai` in pages |
+| `VITRINE_AI_BASE_URL` / `_API_KEY` / `_MODEL` | | Provider endpoint, key and model (Anthropic default: `claude-opus-5-5`) |
+| `VITRINE_AI_EFFORT` | `medium` | Anthropic effort level; `none` to omit it |
+| `VITRINE_AI_RATE_LIMIT` | `20` | AI calls per user per minute |
+| `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |
+| `VITRINE_SESSION_TTL` | `720h` | Session lifetime |
+| `VITRINE_VIEW_TOKEN_TTL` | `12h` | Lifetime of signed content URLs |
+| `VITRINE_REACT_VERSION` | `19` | React major used by React artifacts |
+| `VITRINE_LOG_FORMAT` / `_LEVEL` | `text` / `info` | `text` or `json`; `debug`, `info`, `warn`, `error` |
+
+CLI: `vitrine serve`, `vitrine user create --email E [--name N] [--password P] [--admin]`, `vitrine user passwd --email E --password P`,
+`vitrine token create --email E [--name N] [--days D]` (prints a token for CI), `vitrine version`.
+Health check: `GET /healthz`.
+
+## Security model
+
+- Artifact content is untrusted. It is served with `Content-Security-Policy: sandbox …` (no `allow-same-origin`),
+  so pages always run in an opaque origin: no access to the app, its cookies or its API, even if opened directly.
+- Pages load files through short-lived signed URLs (`/c/<token>/…`) bound to one artifact version and one viewer.
+- A separate content origin (`VITRINE_CONTENT_URL`, e.g. `usercontent.example.com`) adds browser-level isolation:
+  recommended in production.
+- What a page can reach on the network is an admin policy (`VITRINE_ARTIFACT_NETWORK`).
+- Sessions are HttpOnly cookies; API mutations require a same-origin request. Tokens are stored hashed.
+  Every sensitive action lands in the audit log.
+
+## Development
+
+```bash
+make dev      # API on :8080 + Vite on http://localhost:5173 (admin@localhost / admin-password)
+make test     # Go tests + typecheck
+make build    # bin/vitrine with the SPA embedded
+```
+
+Architecture and API contract: [`docs/architecture.md`](docs/architecture.md).
+LLM guides served by the MCP `guide` tool: `internal/mcp/guides/`. Design kit: `internal/kit/assets/` (open
+`kit-demo.html` through a running instance at `/_kit/kit-demo.html`).
+
+## License
+
+Apache-2.0

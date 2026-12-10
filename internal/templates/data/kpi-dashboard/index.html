@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monthly business review</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--vt-space-6); }
+    .header h1 { max-width: 22ch; }
+    .source { font-size: var(--vt-text-xs); color: var(--vt-faint); }
+    .chart-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--vt-space-3); margin-bottom: var(--vt-space-5); }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container vt-container--wide vt-stack vt-stack--lg">
+
+      <header class="header">
+        <div class="vt-stack vt-stack--sm">
+          <span class="vt-eyebrow">Monthly business review · November 2026</span>
+          <h1>Revenue up 12%, carried by enterprise</h1>
+          <p class="vt-lead">Self-serve is flat for a third month. Two enterprise renewals closed early and lifted net new ARR above plan.</p>
+        </div>
+        <span class="vt-badge vt-badge--warning vt-badge--dot">Sample data</span>
+      </header>
+
+      <section class="vt-stat-row" aria-label="Key figures" id="kpis"></section>
+
+      <section class="vt-grid vt-grid--3">
+        <article class="vt-card vt-span-2">
+          <div class="chart-head">
+            <div>
+              <h2 class="vt-card__title">Monthly recurring revenue</h2>
+              <p class="vt-card__meta">€ thousands · this year vs last year</p>
+            </div>
+            <div class="vt-segmented" role="radiogroup" aria-label="Metric">
+              <label><input type="radio" name="metric" value="mrr" checked>MRR</label>
+              <label><input type="radio" name="metric" value="customers">Customers</label>
+            </div>
+          </div>
+          <div class="vt-chart vt-chart--lg"><canvas id="trend" role="img" aria-label="Monthly trend, this year versus last year"></canvas></div>
+        </article>
+
+        <article class="vt-card">
+          <div class="vt-card__header">
+            <div><h2 class="vt-card__title">Revenue by segment</h2><p class="vt-card__meta">Share of MRR, November</p></div>
+          </div>
+          <ul class="vt-bar-list" id="segments"></ul>
+          <div class="vt-callout vt-callout--note vt-mt-4">
+            <p>Enterprise is now <strong>48%</strong> of MRR, up from 39% a year ago.</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="vt-grid vt-grid--2">
+        <article class="vt-card">
+          <div class="vt-card__header">
+            <div><h2 class="vt-card__title">Net new ARR</h2><p class="vt-card__meta">€ thousands · new vs expansion</p></div>
+          </div>
+          <div class="vt-chart"><canvas id="arr" role="img" aria-label="Net new ARR by month, new versus expansion"></canvas></div>
+        </article>
+
+        <article class="vt-card vt-card--flush">
+          <div class="vt-card__header" style="padding: var(--vt-space-6) var(--vt-space-6) 0">
+            <div><h2 class="vt-card__title">Largest accounts</h2><p class="vt-card__meta">By ARR, with health score</p></div>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="vt-table">
+              <thead><tr><th>Account</th><th>Segment</th><th>Health</th><th class="vt-num">ARR</th><th class="vt-num">Δ YoY</th></tr></thead>
+              <tbody id="accounts"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <p class="source">Source: billing export, Dec 1 2026. All figures on this page are sample data — replace the <code>DATA</code> object in the page source.</p>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script>
+    // Sample data: replace with real figures.
+    const DATA = {
+      months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"],
+      mrr: { current: [812, 828, 851, 866, 880, 902, 921, 935, 958, 981, 1012], previous: [700, 709, 722, 731, 744, 752, 768, 779, 790, 801, 812] },
+      customers: { current: [1240, 1252, 1261, 1275, 1281, 1290, 1302, 1309, 1318, 1330, 1342], previous: [1105, 1118, 1126, 1140, 1152, 1161, 1170, 1183, 1195, 1208, 1220] },
+      arr: { new: [96, 88, 120, 104, 92, 140, 118, 101, 132, 150, 171], expansion: [40, 52, 38, 61, 55, 47, 70, 64, 58, 81, 93] },
+      kpis: [
+        { label: "MRR", value: 1012, unit: "k€", delta: 12.4, deltaUnit: "%", period: "vs Nov 2025", higherIsBetter: true },
+        { label: "Net new ARR", value: 264, unit: "k€", delta: 18.0, deltaUnit: "%", period: "vs plan", higherIsBetter: true },
+        { label: "Active customers", value: 1342, unit: "", delta: 10.0, deltaUnit: "%", period: "vs Nov 2025", higherIsBetter: true },
+        { label: "Gross churn", value: 1.9, unit: "%", delta: 0.3, deltaUnit: " pt", period: "vs October", higherIsBetter: false },
+      ],
+      segments: [
+        { name: "Enterprise", share: 48 },
+        { name: "Mid-market", share: 27 },
+        { name: "SMB", share: 16 },
+        { name: "Self-serve", share: 9 },
+      ],
+      accounts: [
+        { name: "Northwind Group", segment: "Enterprise", health: "Healthy", arr: 412000, yoy: 22 },
+        { name: "Globex Retail", segment: "Enterprise", health: "Watch", arr: 296500, yoy: -4 },
+        { name: "Initech Labs", segment: "Mid-market", health: "Healthy", arr: 184000, yoy: 31 },
+        { name: "Umbrella Health", segment: "Enterprise", health: "At risk", arr: 162300, yoy: -12 },
+        { name: "Hooli Media", segment: "Mid-market", health: "Healthy", arr: 98700, yoy: 9 },
+      ],
+    };
+
+    const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const num = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+    const eur = new Intl.NumberFormat("en", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+    const compact = new Intl.NumberFormat("en", { notation: "compact" });
+
+    // KPIs: arrow shows direction, color shows meaning (churn going up is bad).
+    document.getElementById("kpis").innerHTML = DATA.kpis.map((k) => {
+      const dir = k.delta === 0 ? "flat" : k.delta > 0 ? "up" : "down";
+      const good = k.delta === 0 ? "" : (k.delta > 0) === k.higherIsBetter ? "vt-delta--good" : "vt-delta--bad";
+      const unit = k.unit ? `<small>${k.unit}</small>` : "";
+      return `<div class="vt-stat">
+        <span class="vt-stat__label">${k.label}</span>
+        <span class="vt-stat__value">${num.format(k.value)}${unit}</span>
+        <span class="vt-stat__meta"><span class="vt-delta vt-delta--${dir} ${good}">${num.format(Math.abs(k.delta))}${k.deltaUnit}</span>${k.period}</span>
+      </div>`;
+    }).join("");
+
+    document.getElementById("segments").innerHTML = DATA.segments
+      .map((s, i) => `<li style="--value:${(s.share / DATA.segments[0].share) * 100}${i === 0 ? ";--vt-bar-c:var(--vt-accent-soft)" : ";--vt-bar-c:var(--vt-surface-3)"}"><span>${s.name}</span><b>${s.share}%</b></li>`)
+      .join("");
+
+    const health = { "Healthy": "success", "Watch": "warning", "At risk": "danger" };
+    document.getElementById("accounts").innerHTML = DATA.accounts.map((a) => `<tr>
+      <td>${a.name}</td><td>${a.segment}</td>
+      <td><span class="vt-badge vt-badge--${health[a.health]} vt-badge--dot">${a.health}</span></td>
+      <td class="vt-num">${eur.format(a.arr)}</td>
+      <td class="vt-num" style="color:var(${a.yoy >= 0 ? "--vt-success-text" : "--vt-danger-text"})">${a.yoy > 0 ? "+" : ""}${a.yoy}%</td>
+    </tr>`).join("");
+
+    let charts = [];
+    function draw() {
+      charts.forEach((c) => c.destroy());
+      Chart.defaults.font.family = css("--vt-font-sans");
+      Chart.defaults.font.size = 12;
+      Chart.defaults.color = css("--vt-chart-label");
+      const grid = { color: css("--vt-chart-grid") };
+      const metric = document.querySelector('input[name="metric"]:checked').value;
+      const series = DATA[metric];
+
+      charts = [
+        new Chart(document.getElementById("trend"), {
+          type: "line",
+          data: {
+            labels: DATA.months,
+            datasets: [
+              { label: "2026", data: series.current, borderColor: css("--vt-chart-1"), backgroundColor: css("--vt-chart-1"), borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4, tension: 0.35 },
+              { label: "2025", data: series.previous, borderColor: css("--vt-chart-8"), backgroundColor: css("--vt-chart-8"), borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, tension: 0.35 },
+            ],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { legend: { align: "end", labels: { boxWidth: 8, boxHeight: 8, useBorderRadius: true, borderRadius: 2 } } },
+            scales: {
+              x: { grid: { display: false }, border: { display: false } },
+              y: { grid, border: { display: false }, ticks: { callback: (v) => compact.format(v) } },
+            },
+          },
+        }),
+        new Chart(document.getElementById("arr"), {
+          type: "bar",
+          data: {
+            labels: DATA.months,
+            datasets: [
+              { label: "New", data: DATA.arr.new, backgroundColor: css("--vt-chart-1"), borderRadius: 4, maxBarThickness: 28 },
+              { label: "Expansion", data: DATA.arr.expansion, backgroundColor: css("--vt-chart-3"), borderRadius: 4, maxBarThickness: 28 },
+            ],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { legend: { align: "end", labels: { boxWidth: 8, boxHeight: 8, useBorderRadius: true, borderRadius: 2 } } },
+            scales: {
+              x: { stacked: true, grid: { display: false }, border: { display: false } },
+              y: { stacked: true, beginAtZero: true, grid, border: { display: false } },
+            },
+          },
+        }),
+      ];
+    }
+
+    draw();
+    document.querySelectorAll('input[name="metric"]').forEach((el) => el.addEventListener("change", draw));
+    window.vitrine?.onTheme(() => requestAnimationFrame(draw));
+  </script>
+</body>
+</html>

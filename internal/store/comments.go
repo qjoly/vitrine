@@ -1,0 +1,70 @@
+package store
+
+import "context"
+
+type Comment struct {
+	ID         string
+	ArtifactID string
+	ParentID   string
+	VersionID  string
+	AuthorID   string
+	Body       string
+	AnchorJSON string
+	ResolvedAt int64
+	ResolvedBy string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+const commentCols = `id, artifact_id, parent_id, version_id, author_id, body, anchor_json, resolved_at, resolved_by, created_at, updated_at`
+
+func scanComment(r scanner) (*Comment, error) {
+	var c Comment
+	err := r.Scan(&c.ID, &c.ArtifactID, &c.ParentID, &c.VersionID, &c.AuthorID, &c.Body, &c.AnchorJSON, &c.ResolvedAt, &c.ResolvedBy, &c.CreatedAt, &c.UpdatedAt)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return &c, nil
+}
+
+func (s *Store) CreateComment(ctx context.Context, c *Comment) error {
+	c.ID = NewID(14)
+	c.CreatedAt = Now()
+	c.UpdatedAt = c.CreatedAt
+	_, err := s.q().Exec(ctx, `INSERT INTO comments (`+commentCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.ArtifactID, c.ParentID, c.VersionID, c.AuthorID, c.Body, c.AnchorJSON, c.ResolvedAt, c.ResolvedBy, c.CreatedAt, c.UpdatedAt)
+	return err
+}
+
+func (s *Store) Comment(ctx context.Context, id string) (*Comment, error) {
+	return scanComment(s.q().Row(ctx, `SELECT `+commentCols+` FROM comments WHERE id = ?`, id))
+}
+
+func (s *Store) Comments(ctx context.Context, artifactID string) ([]*Comment, error) {
+	rows, err := s.q().Query(ctx, `SELECT `+commentCols+` FROM comments WHERE artifact_id = ? ORDER BY created_at`, artifactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Comment
+	for rows.Next() {
+		c, err := scanComment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpdateComment(ctx context.Context, c *Comment) error {
+	c.UpdatedAt = Now()
+	_, err := s.q().Exec(ctx, `UPDATE comments SET body = ?, resolved_at = ?, resolved_by = ?, updated_at = ? WHERE id = ?`,
+		c.Body, c.ResolvedAt, c.ResolvedBy, c.UpdatedAt, c.ID)
+	return err
+}
+
+func (s *Store) DeleteComment(ctx context.Context, id string) error {
+	_, err := s.q().Exec(ctx, `DELETE FROM comments WHERE id = ? OR parent_id = ?`, id, id)
+	return err
+}

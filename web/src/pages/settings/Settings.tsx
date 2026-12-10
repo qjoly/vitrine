@@ -1,0 +1,469 @@
+import { useEffect, useState } from "react";
+import { NavLink, Navigate, useParams } from "react-router";
+import { Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
+import { api, errorMessage, type Token } from "../../api";
+import { Avatar } from "../../components/Avatar";
+import { confirm } from "../../components/Confirm";
+import { Segmented } from "../../components/Controls";
+import { Modal } from "../../components/Modal";
+import { useAuth, useUser } from "../../lib/auth";
+import { copyText } from "../../lib/clipboard";
+import { formatDate, relativeTime } from "../../lib/format";
+import { useInstance } from "../../lib/instance";
+import { useTheme, type ThemeMode } from "../../lib/theme";
+import { useToast } from "../../lib/toast";
+
+const TABS = [
+  { id: "profile", label: "Profile", icon: User },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "tokens", label: "Access tokens", icon: KeyRound },
+  { id: "connect", label: "Connect AI", icon: Plug },
+];
+
+export default function Settings() {
+  const { tab = "profile" } = useParams();
+  if (!TABS.some((t) => t.id === tab)) return <Navigate to="/settings" replace />;
+  return (
+    <div className="page page-narrow">
+      <header className="page-head simple">
+        <div>
+          <h1 className="display page-display">Settings</h1>
+        </div>
+      </header>
+      <nav className="tabs" aria-label="Settings sections">
+        {TABS.map(({ id, label, icon: I }) => (
+          <NavLink key={id} to={id === "profile" ? "/settings" : `/settings/${id}`} end aria-current={tab === id ? "page" : undefined}>
+            <I /> {label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="settings-body">
+        {tab === "profile" && <Profile />}
+        {tab === "appearance" && <Appearance />}
+        {tab === "tokens" && <Tokens />}
+        {tab === "connect" && <Connect />}
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, desc, children }: { title: string; desc?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="setting">
+      <div className="setting-label">
+        <h3>{title}</h3>
+        {desc && <p className="muted">{desc}</p>}
+      </div>
+      <div className="setting-control">{children}</div>
+    </section>
+  );
+}
+
+function Profile() {
+  const user = useUser();
+  const { setUser } = useAuth();
+  const toast = useToast();
+  const [name, setName] = useState(user.name);
+  const [avatar, setAvatar] = useState(user.avatar_url);
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      setUser(await api.updateMe({ name: name.trim(), avatar_url: avatar.trim() }));
+      toast.success("Profile saved");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changePw = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.changePassword(cur, next);
+      setCur("");
+      setNext("");
+      toast.success("Password changed");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <Section title="Your profile" desc="How you appear on artifacts, comments and versions.">
+        <div className="profile-card">
+          <Avatar user={{ ...user, name, avatar_url: avatar }} size={56} />
+          <div className="stack" style={{ flex: 1 }}>
+            <div className="field">
+              <label htmlFor="pname">Name</label>
+              <input id="pname" className="input" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="pavatar">Avatar URL</label>
+              <input id="pavatar" className="input" placeholder="https://…" value={avatar} onChange={(e) => setAvatar(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>Email</label>
+              <input className="input" value={user.email} disabled />
+              <span className="hint">
+                {user.auth === "oidc" ? "Managed by your identity provider." : "Signed in with email and password."} {user.groups.length > 0 && <>Groups: {user.groups.join(", ")}.</>}
+              </span>
+            </div>
+            <div>
+              <button className="btn btn-primary" onClick={save} disabled={busy || (name === user.name && avatar === user.avatar_url)}>
+                Save changes
+              </button>
+            </div>
+          </div>
+        </div>
+      </Section>
+      {user.auth === "password" && (
+        <Section title="Password" desc="Use at least 8 characters.">
+          <form className="stack" onSubmit={changePw} style={{ maxWidth: 360 }}>
+            <div className="field">
+              <label htmlFor="cpw">Current password</label>
+              <input id="cpw" type="password" className="input" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
+            </div>
+            <div className="field">
+              <label htmlFor="npw">New password</label>
+              <input id="npw" type="password" className="input" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+            </div>
+            <div>
+              <button className="btn btn-secondary">Change password</button>
+            </div>
+          </form>
+        </Section>
+      )}
+    </>
+  );
+}
+
+function Appearance() {
+  const { mode, setMode } = useTheme();
+  const opts: { m: ThemeMode; label: string; icon: typeof Sun }[] = [
+    { m: "light", label: "Light", icon: Sun },
+    { m: "dark", label: "Dark", icon: Moon },
+    { m: "system", label: "System", icon: Monitor },
+  ];
+  return (
+    <Section title="Theme" desc="Artifacts receive your theme too, so pages that support it follow along.">
+      <div className="theme-cards">
+        {opts.map(({ m, label, icon: I }) => (
+          <button key={m} className="theme-card" aria-pressed={mode === m} onClick={() => setMode(m)}>
+            <span className={`theme-preview ${m}`}>
+              <span className="tp-side" />
+              <span className="tp-main">
+                <span />
+                <span />
+                <span />
+              </span>
+            </span>
+            <span className="row">
+              <I size={14} /> {label}
+              {mode === m && <Check size={14} className="theme-check" />}
+            </span>
+          </button>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+function Tokens() {
+  const toast = useToast();
+  const [tokens, setTokens] = useState<Token[] | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [days, setDays] = useState("90");
+  const [secret, setSecret] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const load = () =>
+    api
+      .tokens()
+      .then(setTokens)
+      .catch(() => setTokens([]));
+  useEffect(() => {
+    load();
+  }, []);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await api.createToken(name.trim() || "Token", days === "0" ? undefined : Number(days));
+      setSecret(r.secret);
+      setCreating(false);
+      setName("");
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const revoke = async (t: Token) => {
+    const ok = await confirm({
+      title: t.kind === "oauth" ? `Disconnect ${t.client_name || t.name}?` : `Revoke “${t.name}”?`,
+      message: "Anything using it will immediately lose access.",
+      confirmLabel: t.kind === "oauth" ? "Disconnect" : "Revoke",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.revokeToken(t.id);
+      setTokens((l) => (l ?? []).filter((x) => x.id !== t.id));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const pats = tokens?.filter((t) => t.kind === "pat") ?? [];
+  const apps = tokens?.filter((t) => t.kind === "oauth") ?? [];
+
+  return (
+    <>
+      <Section
+        title="Personal access tokens"
+        desc={
+          <>
+            For MCP clients configured with a header, scripts and the CLI. Tokens act as you, with your permissions.
+          </>
+        }
+      >
+        <div className="stack">
+          <div>
+            <button className="btn btn-secondary" onClick={() => setCreating(true)}>
+              <Plus /> New token
+            </button>
+          </div>
+          <TokenTable tokens={pats} loading={!tokens} onRevoke={revoke} empty="No personal tokens yet." />
+        </div>
+      </Section>
+      <Section title="Connected apps" desc="AI clients you approved through the sign-in flow (OAuth).">
+        <TokenTable tokens={apps} loading={!tokens} onRevoke={revoke} empty="No connected apps yet." apps />
+      </Section>
+
+      <Modal
+        open={creating}
+        onClose={() => setCreating(false)}
+        title="New access token"
+        description="Give it a name you will recognize later."
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setCreating(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" form="newtoken">
+              Create token
+            </button>
+          </>
+        }
+      >
+        <form id="newtoken" className="modal-body stack" onSubmit={create}>
+          <div className="field">
+            <label htmlFor="tname">Name</label>
+            <input id="tname" className="input" placeholder="Claude Code on my laptop" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </div>
+          <div className="field">
+            <label htmlFor="tdays">Expires</label>
+            <select id="tdays" className="select" value={days} onChange={(e) => setDays(e.target.value)}>
+              <option value="7">In 7 days</option>
+              <option value="30">In 30 days</option>
+              <option value="90">In 90 days</option>
+              <option value="365">In a year</option>
+              <option value="0">Never</option>
+            </select>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!secret}
+        onClose={() => setSecret(null)}
+        title="Copy your token"
+        description="This is the only time it will be shown. Store it somewhere safe."
+        footer={
+          <button className="btn btn-primary" onClick={() => setSecret(null)}>
+            Done
+          </button>
+        }
+      >
+        <div className="modal-body">
+          <div className="codeblock secret">
+            <pre>{secret}</pre>
+            <button
+              className="btn btn-ghost btn-icon btn-sm"
+              aria-label="Copy token"
+              onClick={async () => {
+                await copyText(secret ?? "");
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+function TokenTable({ tokens, loading, onRevoke, empty, apps }: { tokens: Token[]; loading: boolean; onRevoke: (t: Token) => void; empty: string; apps?: boolean }) {
+  if (loading) return <div className="skeleton" style={{ height: 80, borderRadius: 14 }} />;
+  if (!tokens.length) return <div className="empty-inline small">{empty}</div>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>{apps ? "App" : "Name"}</th>
+            <th>Last used</th>
+            <th>{apps ? "Connected" : "Expires"}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {tokens.map((t) => (
+            <tr key={t.id}>
+              <td>
+                <div className="token-name">
+                  <span>{apps ? t.client_name || t.name : t.name}</span>
+                  {!apps && <span className="mono faint">{t.prefix}…</span>}
+                </div>
+              </td>
+              <td className="muted">{relativeTime(t.last_used_at)}</td>
+              <td className="muted">{apps ? relativeTime(t.created_at) : t.expires_at ? formatDate(t.expires_at) : "Never"}</td>
+              <td style={{ textAlign: "right" }}>
+                <button className="btn btn-danger-ghost btn-sm" onClick={() => onRevoke(t)}>
+                  <Trash /> {apps ? "Disconnect" : "Revoke"}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Snippet({ code, label }: { code: string; label?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="snippet">
+      {label && <div className="snippet-label">{label}</div>}
+      <div className="codeblock">
+        <pre>{code}</pre>
+        <button
+          className="btn btn-ghost btn-icon btn-sm"
+          aria-label="Copy"
+          onClick={async () => {
+            await copyText(code);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type Client = "claude-code" | "claude" | "cursor" | "other";
+
+function Connect() {
+  const { instance } = useInstance();
+  const [client, setClient] = useState<Client>("claude-code");
+  const mcp = instance.mcp_url || `${location.origin}/mcp`;
+  const cursorJson = JSON.stringify({ mcpServers: { vitrine: { url: mcp } } }, null, 2);
+  const vscodeJson = JSON.stringify({ servers: { vitrine: { type: "http", url: mcp } } }, null, 2);
+
+  return (
+    <>
+      <div className="connect-hero">
+        <div className="connect-hero-icon">
+          <Plug />
+        </div>
+        <div>
+          <h2>Give your AI a place to publish</h2>
+          <p className="muted">
+            Vitrine speaks the Model Context Protocol. Once connected, your assistant can publish pages, iterate on new versions, read comments and use stored data, all as you.
+          </p>
+        </div>
+      </div>
+
+      <Section title="Server URL" desc="Works with any MCP client that supports remote HTTP servers.">
+        <Snippet code={mcp} />
+      </Section>
+
+      <Section title="Set up your client" desc="Sign-in uses your Vitrine account through OAuth. Use a token only for clients that need a static header.">
+        <div className="stack">
+          <Segmented
+            value={client}
+            onChange={setClient}
+            options={[
+              { value: "claude-code", label: "Claude Code" },
+              { value: "claude", label: "Claude Desktop & claude.ai" },
+              { value: "cursor", label: "Cursor / VS Code" },
+              { value: "other", label: "Other" },
+            ]}
+          />
+          {client === "claude-code" && (
+            <div className="stack">
+              <Snippet label="Add the server, then run /mcp in Claude Code to sign in" code={`claude mcp add --transport http vitrine ${mcp}`} />
+              <Snippet label="Or with a personal access token" code={`claude mcp add --transport http vitrine ${mcp} \\\n  --header "Authorization: Bearer <your-token>"`} />
+            </div>
+          )}
+          {client === "claude" && (
+            <ol className="steps">
+              <li>
+                Open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.
+              </li>
+              <li>
+                Name it <b>{instance.name || "Vitrine"}</b> and paste the server URL:
+                <Snippet code={mcp} />
+              </li>
+              <li>Click Connect and approve access with your company account.</li>
+            </ol>
+          )}
+          {client === "cursor" && (
+            <div className="stack">
+              <Snippet label="Cursor · ~/.cursor/mcp.json" code={cursorJson} />
+              <Snippet label="VS Code · .vscode/mcp.json" code={vscodeJson} />
+            </div>
+          )}
+          {client === "other" && (
+            <p className="muted">
+              Point your client to the server URL above using the Streamable HTTP transport. If it supports OAuth, it discovers sign-in automatically; otherwise send{" "}
+              <code>Authorization: Bearer &lt;token&gt;</code> with a token from the Access tokens tab.
+            </p>
+          )}
+        </div>
+      </Section>
+
+      <Section title="Agent skill" desc="Teaches Claude Code and compatible agents how to design great artifacts and use Vitrine well.">
+        <div className="stack">
+          <div>
+            <a className="btn btn-secondary" href="/api/skill.zip" download="vitrine-skill.zip">
+              <Download /> Download skill
+            </a>
+          </div>
+          <Snippet label="Install for Claude Code" code="unzip vitrine-skill.zip -d ~/.claude/skills/" />
+        </div>
+      </Section>
+
+      <Section title="Try it" desc="Once connected, ask something like:">
+        <div className="prompt-examples">
+          <p>“Turn this CSV into an interactive dashboard and publish it to Vitrine.”</p>
+          <p>“Write a one-page brief of our onboarding process as a Vitrine artifact, share it with the people-ops group.”</p>
+          <p>“Read the comments on my roadmap artifact and publish a new version that addresses them.”</p>
+        </div>
+      </Section>
+    </>
+  );
+}

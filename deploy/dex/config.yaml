@@ -1,0 +1,32 @@
+# Demo-only Dex configuration (in-memory storage, static users).
+issuer: http://dex.localhost:5556/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:5556
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: vitrine
+    name: Vitrine
+    secret: vitrine-demo-secret
+    redirectURIs:
+      - http://localhost:8080/auth/oidc/callback
+
+# Returns a fixed user (Kilgore Trout) with groups ["authors"].
+connectors:
+  - type: mockCallback
+    id: mock
+    name: Example
+
+enablePasswordDB: true
+staticPasswords:
+  - email: alice@example.com
+    # bcrypt("password")
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: alice
+    userID: 08a8684b-db88-4b73-90a9-3cd1661f5466

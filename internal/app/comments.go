@@ -1,0 +1,208 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/qjoly/vitrine/internal/store"
+)
+
+type CommentInput struct {
+	Body     string
+	ParentID string
+	Anchor   *Anchor
+	Version  string // number or id; defaults to the live version
+}
+
+func (s *Service) commentViews(ctx context.Context, artifactID string, list []*store.Comment) ([]*CommentDTO, error) {
+	var uids, vids []string
+	for _, c := range list {
+		uids = append(uids, c.AuthorID, c.ResolvedBy)
+		vids = append(vids, c.VersionID)
+	}
+	users, err := s.Store.UsersByIDs(ctx, uids)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := s.Store.VersionsByIDs(ctx, vids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*CommentDTO, 0, len(list))
+	for _, c := range list {
+		d := &CommentDTO{ID: c.ID, Body: c.Body, Author: Ref(users[c.AuthorID]), Resolved: c.ResolvedAt > 0,
+			ResolvedAt: tsPtr(c.ResolvedAt), CreatedAt: ts(c.CreatedAt), UpdatedAt: ts(c.UpdatedAt), Replies: []*CommentDTO{}}
+		if c.ParentID != "" {
+			p := c.ParentID
+			d.ParentID = &p
+		}
+		if c.AnchorJSON != "" {
+			var a Anchor
+			if json.Unmarshal([]byte(c.AnchorJSON), &a) == nil {
+				d.Anchor = &a
+			}
+		}
+		if v := versions[c.VersionID]; v != nil {
+			d.Version = &CommentVersion{ID: v.ID, Number: v.Number}
+		}
+		if c.ResolvedBy != "" {
+			r := Ref(users[c.ResolvedBy])
+			d.ResolvedBy = &r
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// Comments returns threads (top-level comments with nested replies), oldest first.
+func (s *Service) Comments(ctx context.Context, actor *Actor, id string, includeResolved bool) ([]*CommentDTO, error) {
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.Store.Comments(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	views, err := s.commentViews(ctx, a.ID, list)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*CommentDTO{}
+	threads := []*CommentDTO{}
+	for _, d := range views {
+		byID[d.ID] = d
+	}
+	for _, d := range views {
+		if d.ParentID != nil {
+			if p := byID[*d.ParentID]; p != nil {
+				p.Replies = append(p.Replies, d)
+			}
+			continue
+		}
+		threads = append(threads, d)
+	}
+	if !includeResolved {
+		open := threads[:0]
+		for _, t := range threads {
+			if !t.Resolved {
+				open = append(open, t)
+			}
+		}
+		threads = open
+	}
+	return threads, nil
+}
+
+func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in CommentInput) (*CommentDTO, error) {
+	if actor.User == nil {
+		return nil, Unauthorized()
+	}
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return nil, err
+	}
+	body := strings.TrimSpace(in.Body)
+	if body == "" || len(body) > 10000 {
+		return nil, BadRequest("body must be 1-10000 characters")
+	}
+	c := &store.Comment{ArtifactID: a.ID, AuthorID: actor.User.ID, Body: body, VersionID: a.CurrentVersionID}
+	if in.ParentID != "" {
+		p, err := s.Store.Comment(ctx, in.ParentID)
+		if err != nil || p.ArtifactID != a.ID {
+			return nil, NotFound("parent comment")
+		}
+		// Replies always attach to the thread root.
+		c.ParentID = p.ID
+		if p.ParentID != "" {
+			c.ParentID = p.ParentID
+		}
+	}
+	if in.Version != "" {
+		v, err := s.Store.Version(ctx, a.ID, in.Version)
+		if err != nil {
+			return nil, NotFound("version")
+		}
+		c.VersionID = v.ID
+	}
+	if in.Anchor != nil && c.ParentID == "" {
+		in.Anchor.Selector = clip(in.Anchor.Selector, 1000)
+		in.Anchor.Text = clip(in.Anchor.Text, 500)
+		b, _ := json.Marshal(in.Anchor)
+		c.AnchorJSON = string(b)
+	}
+	if err := s.Store.CreateComment(ctx, c); err != nil {
+		return nil, err
+	}
+	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	if err != nil {
+		return nil, err
+	}
+	s.Audit(ctx, actor, "comment.create", "artifact", a.ID, a.Title, map[string]any{"comment": c.ID})
+	s.publish(a.ID, "comment", views[0])
+	return views[0], nil
+}
+
+func (s *Service) UpdateComment(ctx context.Context, actor *Actor, cid string, body *string, resolved *bool) (*CommentDTO, error) {
+	c, err := s.Store.Comment(ctx, cid)
+	if err != nil {
+		return nil, NotFound("comment")
+	}
+	a, role, err := s.Load(ctx, actor, c.ArtifactID, "viewer")
+	if err != nil {
+		return nil, err
+	}
+	isAuthor := c.AuthorID == actor.UserID()
+	if body != nil {
+		if !isAuthor {
+			return nil, Forbidden("only the author can edit a comment")
+		}
+		b := strings.TrimSpace(*body)
+		if b == "" || len(b) > 10000 {
+			return nil, BadRequest("body must be 1-10000 characters")
+		}
+		c.Body = b
+	}
+	if resolved != nil {
+		if c.ParentID != "" {
+			return nil, BadRequest("resolve the thread, not a reply")
+		}
+		if !isAuthor && rank(role) < rank("editor") {
+			return nil, Forbidden("only editors or the author can resolve a thread")
+		}
+		if *resolved {
+			c.ResolvedAt, c.ResolvedBy = store.Now(), actor.UserID()
+		} else {
+			c.ResolvedAt, c.ResolvedBy = 0, ""
+		}
+	}
+	if err := s.Store.UpdateComment(ctx, c); err != nil {
+		return nil, err
+	}
+	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	if err != nil {
+		return nil, err
+	}
+	s.publish(a.ID, "comment", views[0])
+	return views[0], nil
+}
+
+func (s *Service) DeleteComment(ctx context.Context, actor *Actor, cid string) error {
+	c, err := s.Store.Comment(ctx, cid)
+	if err != nil {
+		return NotFound("comment")
+	}
+	a, role, err := s.Load(ctx, actor, c.ArtifactID, "viewer")
+	if err != nil {
+		return err
+	}
+	if c.AuthorID != actor.UserID() && role != "owner" {
+		return Forbidden("only the author or the owner can delete a comment")
+	}
+	if err := s.Store.DeleteComment(ctx, c.ID); err != nil {
+		return err
+	}
+	s.publish(a.ID, "comment", map[string]any{"id": c.ID, "deleted": true})
+	return nil
+}

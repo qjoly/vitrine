@@ -1,0 +1,64 @@
+# Demo stack: Vitrine + Postgres + Dex (OIDC).
+#   docker compose -f deploy/docker-compose.yml up --build
+#   open http://localhost:8080
+# Logins:
+#   - "Log in with Example" → Kilgore Trout, in group "authors" (admin via VITRINE_OIDC_ADMIN_GROUPS)
+#   - alice@example.com / password → regular member
+#   - admin@example.com / admin-password → local password account
+# dex.localhost resolves to 127.0.0.1 in Chrome and Firefox; elsewhere add it to /etc/hosts.
+
+services:
+  vitrine:
+    build:
+      context: ..
+    image: vitrine:local
+    ports:
+      - "8080:8080"
+    environment:
+      VITRINE_PUBLIC_URL: http://localhost:8080
+      VITRINE_DATABASE_URL: postgres://vitrine:vitrine@postgres:5432/vitrine?sslmode=disable
+      VITRINE_SECRET: demo-secret-change-me-0123456789abcdef
+      VITRINE_ADMIN_EMAIL: admin@example.com
+      VITRINE_ADMIN_PASSWORD: admin-password
+      VITRINE_OIDC_ISSUER: http://dex.localhost:5556/dex
+      VITRINE_OIDC_CLIENT_ID: vitrine
+      VITRINE_OIDC_CLIENT_SECRET: vitrine-demo-secret
+      VITRINE_OIDC_NAME: Dex
+      VITRINE_OIDC_SCOPES: openid profile email groups
+      VITRINE_OIDC_GROUPS_CLAIM: groups
+      VITRINE_OIDC_ADMIN_GROUPS: authors
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dex:
+        condition: service_started
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: vitrine
+      POSTGRES_PASSWORD: vitrine
+      POSTGRES_DB: vitrine
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vitrine"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports:
+      - "5556:5556"
+    volumes:
+      - ./dex/config.yaml:/etc/dex/config.yaml:ro
+    networks:
+      default:
+        # Same issuer URL for the browser (via 127.0.0.1) and for Vitrine (via Docker DNS).
+        aliases: [dex.localhost]
+
+volumes:
+  pgdata:

@@ -1,0 +1,40 @@
+{{- if .Values.ingress.enabled }}
+{{- $host := .Values.ingress.host | default (include "vitrine.host" .Values.publicUrl) }}
+{{- $contentHost := .Values.ingress.contentHost | default (ternary (include "vitrine.host" .Values.contentUrl) "" (ne .Values.contentUrl "")) }}
+{{- $svc := include "vitrine.fullname" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $svc }}
+  labels:
+    {{- include "vitrine.labels" . | nindent 4 }}
+  annotations:
+    # SSE streams (live reload, comments, storage) must not be buffered.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "64m"
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $h := compact (list $host $contentHost) | uniq }}
+    - host: {{ $h | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $svc }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

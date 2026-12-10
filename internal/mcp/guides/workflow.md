@@ -1,0 +1,58 @@
+# Workflow and tool reference
+
+## The loop
+
+1. **Prepare** (once per session): `guide {topic: "pages"}`, `guide {topic: "design"}`, then the topic for
+   the shape you build (`kit`, `react`, `markdown`, `dataviz`, `slides`…). Consider `list_templates` for a head start.
+2. **Publish**: `publish_artifact {title, content}` → returns `id`, `version {id, number}`, `url`.
+   New artifacts are private to the user. Give the user the `url` every time.
+3. **Share** only when asked: `share_artifact {id, visibility: "org"}` or add people/groups.
+4. **Iterate**:
+   - Small change → `edit_artifact {id, base_version, edits: [{old_text, new_text}]}`. `old_text` must
+     match exactly once: copy it from `read_artifact`, include enough surrounding lines to be unique.
+   - Several files or a rewrite → `publish_artifact {id, base_version, files, mode: "patch"}`
+     (`patch` keeps unlisted files; `replace` drops them; `remove` deletes paths).
+   - Always pass `base_version` = the version id from your last result. On `conflict` someone else
+     published: `read_artifact` again, re-apply your change on the new content, retry.
+5. **Feedback**: `read_comments {id}` → fix → `reply_comment {id, parent_id, body: "Fixed in v4: …"}` →
+   `resolve_comment {comment_id}`. Comments may carry an `anchor` (CSS selector + quoted text) pointing at
+   the element they are about; versions tell you which version the reviewer saw.
+6. **Data**: pages that collect input store it in artifact storage. `data_list {id, scope: "shared"}` to read
+   responses, then summarize or build a results page.
+
+Prefer one artifact per deliverable and new versions over new artifacts: links stay stable and history is kept.
+
+## Tools
+
+| Tool | Input | Notes |
+|---|---|---|
+| `guide` | `{topic?}` | No topic → index. Topics: pages, design, kit, runtime, react, markdown, dataviz, diagrams, editorial, slides, workflow |
+| `whoami` | `{}` | Current user, instance URLs |
+| `list_artifacts` | `{query?, filter?: all\|mine\|shared\|org\|favorites\|recent\|templates, tag?, limit?}` | Find existing work before creating duplicates |
+| `get_artifact` | `{id}` | Metadata, current version, files, url |
+| `read_artifact` | `{id, path?, version?, offset?, limit?}` | File content (default entry file, current version). `offset`/`limit` in lines for big files |
+| `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line |
+| `edit_artifact` | `{id, base_version, path?, edits: [{old_text, new_text}], message?}` | Exact string replacement, applied in order, each `old_text` must match once |
+| `restore_version` | `{id, version}` | Creates a new version from an old one |
+| `delete_artifact` | `{id}` | Moves to trash. Only when the user explicitly asks |
+| `share_artifact` | `{id, visibility?, add?: [{email? \| group?, role?: viewer\|editor}], remove?: [{email? \| group?}]}` | Only when the user asks. `public` = anyone with the link (if the admin allows) |
+| `list_versions` | `{id}` | Version history with authors and messages |
+| `read_comments` | `{id, include_resolved?}` | Threads with replies, anchors, versions |
+| `reply_comment` | `{id, body, parent_id?}` | `id` = artifact. Without `parent_id` starts a new thread |
+| `resolve_comment` | `{comment_id, resolved?}` | `resolved: false` reopens |
+| `data_list` | `{id, scope?: shared\|all, prefix?}` | Storage entries `{scope, key, value, updated_at, updated_by}` |
+| `data_get` | `{id, key, scope?}` | `scope` defaults to `shared` |
+| `data_set` | `{id, key, value, scope?}` | Seed or fix data (e.g. initial poll options) |
+| `data_delete` | `{id, key, scope?}` | |
+| `list_templates` | `{}` | Curated starting points (dashboard, poll, RFC, deck, React app, survey…) |
+| `create_from_template` | `{template_id, title?}` | Copies a template into a new private artifact you can edit |
+
+Results include `id`, `version` (`id` + `number`) and `url`.
+
+## Etiquette
+
+- Say what you published and give the link: "Published v3 — <url>".
+- Write a `message` on each version ("Add churn chart; fix mobile table").
+- Don't change `visibility`, sharing, or delete anything unless the user asked.
+- Don't overwrite someone else's recent version blindly: check `list_versions` when a conflict happens.
+- Keep artifacts tidy: `title` as a clear noun phrase, 1–3 `tags`, one emoji `icon` max.

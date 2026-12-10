@@ -1,0 +1,166 @@
+{{- $secretName := include "vitrine.secretName" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vitrine.fullname" . }}
+  labels:
+    {{- include "vitrine.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  {{- if and .Values.persistence.enabled (eq .Values.persistence.accessMode "ReadWriteOnce") }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "vitrine.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- if not .Values.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "vitrine.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: vitrine
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: VITRINE_LISTEN
+              value: ":8080"
+            - name: VITRINE_PUBLIC_URL
+              value: {{ required "publicUrl is required" .Values.publicUrl | quote }}
+            {{- with .Values.contentUrl }}
+            - name: VITRINE_CONTENT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VITRINE_PASSWORD_LOGIN
+              value: {{ .Values.auth.passwordLogin | quote }}
+            - name: VITRINE_SIGNUP
+              value: {{ .Values.auth.signup | quote }}
+            - name: VITRINE_ALLOW_PUBLIC
+              value: {{ .Values.auth.allowPublic | quote }}
+            {{- with .Values.auth.adminEmail }}
+            - name: VITRINE_ADMIN_EMAIL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.oidc.issuer }}
+            - name: VITRINE_OIDC_ISSUER
+              value: {{ .Values.oidc.issuer | quote }}
+            - name: VITRINE_OIDC_CLIENT_ID
+              value: {{ required "oidc.clientId is required with oidc.issuer" .Values.oidc.clientId | quote }}
+            - name: VITRINE_OIDC_SCOPES
+              value: {{ .Values.oidc.scopes | quote }}
+            - name: VITRINE_OIDC_GROUPS_CLAIM
+              value: {{ .Values.oidc.groupsClaim | quote }}
+            - name: VITRINE_OIDC_AUTO_REDIRECT
+              value: {{ .Values.oidc.autoRedirect | quote }}
+            {{- with .Values.oidc.name }}
+            - name: VITRINE_OIDC_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.oidc.adminGroups }}
+            - name: VITRINE_OIDC_ADMIN_GROUPS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.oidc.allowedGroups }}
+            - name: VITRINE_OIDC_ALLOWED_GROUPS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            - name: VITRINE_ARTIFACT_NETWORK
+              value: {{ .Values.artifacts.network | quote }}
+            {{- with .Values.artifacts.allowedHosts }}
+            - name: VITRINE_ARTIFACT_ALLOWED_HOSTS
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VITRINE_ESM_CDN
+              value: {{ .Values.artifacts.esmCdn | quote }}
+            - name: VITRINE_MAX_FILE_SIZE
+              value: {{ .Values.artifacts.maxFileSize | quote }}
+            - name: VITRINE_MAX_ARTIFACT_SIZE
+              value: {{ .Values.artifacts.maxArtifactSize | quote }}
+            {{- if .Values.ai.provider }}
+            - name: VITRINE_AI_PROVIDER
+              value: {{ .Values.ai.provider | quote }}
+            - name: VITRINE_AI_RATE_LIMIT
+              value: {{ .Values.ai.rateLimit | quote }}
+            {{- with .Values.ai.baseUrl }}
+            - name: VITRINE_AI_BASE_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.ai.model }}
+            - name: VITRINE_AI_MODEL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            - name: VITRINE_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: secret }
+            - name: VITRINE_DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: database-url, optional: true }
+            - name: VITRINE_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: oidc-client-secret, optional: true }
+            - name: VITRINE_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: admin-password, optional: true }
+            - name: VITRINE_AI_API_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: ai-api-key, optional: true }
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "vitrine.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
