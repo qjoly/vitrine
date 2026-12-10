@@ -1,9 +1,30 @@
 # Vitrine
 
+[![CI](https://github.com/qjoly/vitrine/actions/workflows/ci.yml/badge.svg)](https://github.com/qjoly/vitrine/actions/workflows/ci.yml)
+
 Self-hosted artifacts for your company: AI assistants publish web pages — dashboards, docs, decks,
 small apps — that your team can open, comment on and share, behind your own SSO.
 
 An open-source take on Claude Artifacts, built to run inside the company.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+  <img alt="Vitrine home: recent artifacts published by the team and their AI assistants" src="docs/images/home-light.webp">
+</picture>
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.png">
+  <img alt="Ask your assistant, it publishes a page through MCP, teammates review it, the assistant reads the comments and ships the next version" src="docs/images/how-it-works-light.png">
+</picture>
+
+| | |
+|---|---|
+| ![Comments pinned to elements, answered by the assistant](docs/images/review.webp) | ![Every publish is a version, with diffs](docs/images/history.webp) |
+| **Review**: comments pinned to elements, answered and resolved by the assistant. | **History**: every publish is a version, with diff and restore. |
+| ![A live retro board shared by the team](docs/images/retro.webp) | ![Connect Claude Code or any MCP client](docs/images/connect.webp) |
+| **Live pages**: pages store data and update for everyone in real time. | **Connect AI**: one command for Claude Code, OAuth for any MCP client. |
 
 ## Features
 
@@ -27,7 +48,7 @@ An open-source take on Claude Artifacts, built to run inside the company.
 ```bash
 docker run -d --name vitrine -p 8080:8080 -v vitrine-data:/data \
   -e VITRINE_PUBLIC_URL=http://localhost:8080 \
-  -e VITRINE_ADMIN_EMAIL=admin@example.com -e VITRINE_ADMIN_PASSWORD=change-me \
+  -e VITRINE_ADMIN_EMAIL=admin@example.com -e VITRINE_ADMIN_PASSWORD=change-me-please \
   ghcr.io/qjoly/vitrine:latest
 ```
 
@@ -97,6 +118,13 @@ CLI: `vitrine serve`, `vitrine user create --email E [--name N] [--password P] [
 `vitrine token create --email E [--name N] [--days D]` (prints a token for CI), `vitrine version`.
 Health check: `GET /healthz`.
 
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.png">
+  <img alt="Vitrine architecture: browsers, MCP clients and scripts talk to one Go binary; artifacts run in a sandboxed content origin; SQLite or Postgres, OIDC and an optional LLM provider behind it" src="docs/images/architecture-light.png">
+</picture>
+
 ## Security model
 
 - Artifact content is untrusted. It is served with `Content-Security-Policy: sandbox …` (no `allow-same-origin`),
@@ -113,6 +141,7 @@ Health check: `GET /healthz`.
 ```bash
 make dev      # API on :8080 + Vite on http://localhost:5173 (admin@localhost / admin-password)
 make test     # Go tests + typecheck
+make lint     # gofmt, go vet, golangci-lint (as in CI)
 make build    # bin/vitrine with the SPA embedded
 ```
 
