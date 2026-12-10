@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: vitrine
       POSTGRES_PASSWORD: vitrine
