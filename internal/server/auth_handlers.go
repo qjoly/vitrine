@@ -340,7 +340,8 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 		u, err = s.store.UserByEmail(ctx, id.Email)
 		switch err {
 		case nil:
-			if u.OIDCSubject != "" {
+			// A link to another issuer moves by verified email, so changing IdPs keeps accounts.
+			if u.OIDCSubject != "" && u.OIDCIssuer == id.Issuer {
 				return nil, errString("This email is already linked to another identity.")
 			}
 			if !id.EmailVerified {
