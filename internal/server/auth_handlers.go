@@ -338,8 +338,8 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 	created := false
 	if err == store.ErrNotFound {
 		u, err = s.store.UserByEmail(ctx, id.Email)
-		switch {
-		case err == nil:
+		switch err {
+		case nil:
 			if u.OIDCSubject != "" {
 				return nil, errString("This email is already linked to another identity.")
 			}
@@ -347,7 +347,7 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 				return nil, errString("Your email address is not verified by the identity provider.")
 			}
 			u.OIDCIssuer, u.OIDCSubject = id.Issuer, id.Subject
-		case err == store.ErrNotFound:
+		case store.ErrNotFound:
 			u = &store.User{Email: id.Email, OIDCIssuer: id.Issuer, OIDCSubject: id.Subject}
 			created = true
 		default:

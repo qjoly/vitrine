@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 DEV_ENV := VITRINE_DATABASE_URL=sqlite://$(CURDIR)/data/vitrine.db \
 	VITRINE_ADMIN_EMAIL=admin@localhost VITRINE_ADMIN_PASSWORD=admin-password
 
-.PHONY: web build run dev test docker clean
+.PHONY: web build run dev test lint docker clean
 
 web: ## Build the SPA into web/dist
 	cd web && npm ci --no-audit --no-fund && npm run build
@@ -26,6 +26,11 @@ dev: ## API on :8080 + Vite on :5173 with hot reload; open http://localhost:5173
 test: ## Go tests + SPA typecheck
 	go test ./...
 	cd web && npm run typecheck
+
+lint: ## Same checks as CI: gofmt, vet, golangci-lint
+	test -z "$$(gofmt -l cmd internal skills web/embed.go)"
+	go vet ./...
+	golangci-lint run ./...
 
 docker: ## Build the container image
 	docker build --build-arg VERSION=$(VERSION) -t vitrine:$(VERSION) .
