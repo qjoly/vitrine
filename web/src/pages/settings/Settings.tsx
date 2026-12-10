@@ -178,10 +178,6 @@ function Tokens() {
   const toast = useToast();
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [days, setDays] = useState("90");
-  const [secret, setSecret] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const load = () =>
     api
@@ -191,19 +187,6 @@ function Tokens() {
   useEffect(() => {
     load();
   }, []);
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const r = await api.createToken(name.trim() || "Token", days === "0" ? undefined : Number(days));
-      setSecret(r.secret);
-      setCreating(false);
-      setName("");
-      load();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
 
   const revoke = async (t: Token) => {
     const ok = await confirm({
@@ -230,7 +213,7 @@ function Tokens() {
         title="Personal access tokens"
         desc={
           <>
-            For MCP clients configured with a header, scripts and the CLI. Tokens act as you, with your permissions.
+            For MCP clients configured with a header, servers without a browser, scripts and the CLI. Tokens act as you, with your permissions.
           </>
         }
       >
@@ -246,15 +229,57 @@ function Tokens() {
       <Section title="Connected apps" desc="AI clients you approved through the sign-in flow (OAuth).">
         <TokenTable tokens={apps} loading={!tokens} onRevoke={revoke} empty="No connected apps yet." apps />
       </Section>
+      <NewToken open={creating} onClose={() => setCreating(false)} onCreated={load} />
+    </>
+  );
+}
 
+function useMcpUrl() {
+  const { instance } = useInstance();
+  return instance.mcp_url || `${location.origin}/mcp`;
+}
+
+// Creates a personal access token, then shows it once with ready-to-paste MCP setups.
+function NewToken({ open, onClose, onCreated, defaultName = "", defaultDays = "90" }: { open: boolean; onClose: () => void; onCreated?: () => void; defaultName?: string; defaultDays?: string }) {
+  const toast = useToast();
+  const mcp = useMcpUrl();
+  const [name, setName] = useState(defaultName);
+  const [days, setDays] = useState(defaultDays);
+  const [secret, setSecret] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName(defaultName);
+      setDays(defaultDays);
+    }
+  }, [open, defaultName, defaultDays]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await api.createToken(name.trim() || "Token", days === "0" ? undefined : Number(days));
+      setSecret(r.secret);
+      onClose();
+      onCreated?.();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const auth = `Authorization: Bearer ${secret}`;
+  const json = JSON.stringify({ mcpServers: { vitrine: { type: "http", url: mcp, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2);
+  const check = `curl -s ${mcp} -H "${auth}" \\\n  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'`;
+
+  return (
+    <>
       <Modal
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={open}
+        onClose={onClose}
         title="New access token"
         description="Give it a name you will recognize later."
         footer={
           <>
-            <button className="btn btn-secondary" onClick={() => setCreating(false)}>
+            <button className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
             <button className="btn btn-primary" form="newtoken">
@@ -266,7 +291,7 @@ function Tokens() {
         <form id="newtoken" className="modal-body stack" onSubmit={create}>
           <div className="field">
             <label htmlFor="tname">Name</label>
-            <input id="tname" className="input" placeholder="Claude Code on my laptop" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input id="tname" className="input" placeholder="Claude Code on build-01" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </div>
           <div className="field">
             <label htmlFor="tdays">Expires</label>
@@ -292,21 +317,11 @@ function Tokens() {
           </button>
         }
       >
-        <div className="modal-body">
-          <div className="codeblock secret">
-            <pre>{secret}</pre>
-            <button
-              className="btn btn-ghost btn-icon btn-sm"
-              aria-label="Copy token"
-              onClick={async () => {
-                await copyText(secret ?? "");
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-          </div>
+        <div className="modal-body stack">
+          <Snippet code={secret ?? ""} />
+          <Snippet label="Claude Code" code={`claude mcp add --transport http vitrine ${mcp} \\\n  --header "${auth}"`} />
+          <Snippet label="JSON config (Cursor, .mcp.json)" code={json} />
+          <Snippet label="Check it from the server" code={check} />
         </div>
       </Modal>
     </>
@@ -379,7 +394,8 @@ type Client = "claude-code" | "claude" | "cursor" | "other";
 function Connect() {
   const { instance } = useInstance();
   const [client, setClient] = useState<Client>("claude-code");
-  const mcp = instance.mcp_url || `${location.origin}/mcp`;
+  const [creating, setCreating] = useState(false);
+  const mcp = useMcpUrl();
   const cursorJson = JSON.stringify({ mcpServers: { vitrine: { url: mcp } } }, null, 2);
   const vscodeJson = JSON.stringify({ servers: { vitrine: { type: "http", url: mcp } } }, null, 2);
 
@@ -416,7 +432,6 @@ function Connect() {
           {client === "claude-code" && (
             <div className="stack">
               <Snippet label="Add the server, then run /mcp in Claude Code to sign in" code={`claude mcp add --transport http vitrine ${mcp}`} />
-              <Snippet label="Or with a personal access token" code={`claude mcp add --transport http vitrine ${mcp} \\\n  --header "Authorization: Bearer <your-token>"`} />
             </div>
           )}
           {client === "claude" && (
@@ -440,11 +455,20 @@ function Connect() {
           {client === "other" && (
             <p className="muted">
               Point your client to the server URL above using the Streamable HTTP transport. If it supports OAuth, it discovers sign-in automatically; otherwise send{" "}
-              <code>Authorization: Bearer &lt;token&gt;</code> with a token from the Access tokens tab.
+              <code>Authorization: Bearer &lt;token&gt;</code> with a personal access token (see below).
             </p>
           )}
         </div>
       </Section>
+
+      <Section title="Server without a browser" desc="OAuth sign-in needs a browser. On a headless server, in CI or in a container, use a long-lived personal access token sent as a header.">
+        <div>
+          <button className="btn btn-secondary" onClick={() => setCreating(true)}>
+            <KeyRound /> Create a token
+          </button>
+        </div>
+      </Section>
+      <NewToken open={creating} onClose={() => setCreating(false)} defaultName="Headless server" defaultDays="365" />
 
       <Section title="Agent skill" desc="Teaches Claude Code and compatible agents how to design great artifacts and use Vitrine well.">
         <div className="stack">
