@@ -88,7 +88,8 @@ func Load(version string) (*Config, error) {
 		LogFormat:     env("VITRINE_LOG_FORMAT", "text"),
 		Version:       version,
 		OIDC: OIDC{
-			Issuer:        strings.TrimRight(os.Getenv("VITRINE_OIDC_ISSUER"), "/"),
+			// Kept verbatim: discovery compares it byte for byte (authentik ends it with a slash).
+			Issuer:        strings.TrimSpace(os.Getenv("VITRINE_OIDC_ISSUER")),
 			ClientID:      os.Getenv("VITRINE_OIDC_CLIENT_ID"),
 			ClientSecret:  os.Getenv("VITRINE_OIDC_CLIENT_SECRET"),
 			Scopes:        strings.Fields(env("VITRINE_OIDC_SCOPES", "openid profile email")),
