@@ -195,8 +195,8 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 		where = append(where, "a.owner_id <> ?", "a.is_template = 0", share)
 		args = append(append(args, p.UserID), shareArgs...)
 	case "org":
-		where = append(where, "a.owner_id <> ?", "a.is_template = 0", "a.visibility IN ('org', 'public')")
-		args = append(args, p.UserID)
+		// Includes the viewer's own: Explore lists everything published to the organization.
+		where = append(where, "a.is_template = 0", "a.visibility IN ('org', 'public')")
 	case "favorites":
 		join = "JOIN favorites f ON f.artifact_id = a.id AND f.user_id = ?"
 		args = append(args, p.UserID)

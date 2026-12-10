@@ -188,6 +188,17 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("viewer published: %d", code)
 	}
 
+	// Published to the organization, it shows in Explore for everyone, its owner included.
+	if code, _, _ := alice.do("PATCH", "/api/artifacts/"+id, map[string]any{"visibility": "org"}); code != 200 {
+		t.Fatalf("visibility org: %d", code)
+	}
+	for name, c := range map[string]*client{"alice": alice, "bob": bob} {
+		_, list, _ := c.do("GET", "/api/artifacts?filter=org", nil)
+		if items, _ := list["items"].([]any); len(items) != 1 {
+			t.Fatalf("explore for %s: %v", name, list)
+		}
+	}
+
 	// Cookie mutations from another site are rejected.
 	req, _ := http.NewRequest("PATCH", base+"/api/artifacts/"+id, strings.NewReader(`{"title":"pwned"}`))
 	req.Header.Set("Content-Type", "application/json")
