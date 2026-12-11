@@ -201,6 +201,10 @@ iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resi
 parent → iframe: `theme {theme}`, `host {host: {comments, ui}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
 `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
 
+`GET /api/artifacts/{id}/events` also sends `presence {type: hello|peer|leave, …}` to signed-in viewers: who else
+has the artifact open (names and avatars only). The viewer shows them and feeds `ui.people`.
+Forks copy the source's uploaded files with the same ids (assets are keyed by artifact and id).
+
 The viewer answers `comments:*` with the viewer's session after a one-time consent per artifact, and only for
 threads of this artifact. Embeds and pages opened in their own tab get no `host`, so these resolve `null`.
 

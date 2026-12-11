@@ -569,12 +569,29 @@
   var TAG_CSS = ":host{display:inline-flex}:host([hidden]){display:none}button{font:500 13px/1 var(--claude-font-family,system-ui,sans-serif);" +
     "height:var(--claude-height,30px);padding:0 12px;border-radius:var(--claude-radius,8px);border:1px solid rgba(127,127,127,.32);" +
     "background:var(--claude-background,transparent);color:var(--claude-color,inherit);cursor:pointer;display:inline-flex;align-items:center;gap:6px}" +
-    "button[aria-pressed=true]{background:rgba(127,127,127,.16)}button:disabled{opacity:.5;cursor:default}.n{font-size:11px;opacity:.7}";
+    "button[aria-pressed=true]{background:rgba(127,127,127,.16)}button:disabled{opacity:.5;cursor:default}.n{font-size:11px;opacity:.7}" +
+    ".f{display:inline-flex}.f:empty,.l:empty,.n:empty{display:none}.f>*{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:9.5px;" +
+    "font-weight:600;color:#fff;object-fit:cover;box-shadow:0 0 0 2px var(--claude-background,Canvas)}.f>*+*{margin-left:-6px}:host([total]) button{padding:0 8px 0 4px}";
   var REFLECT = ["action", "access", "label", "description", "disabled", "badge", "count", "total"];
   // Children of a parser-created element are not there yet when it connects.
   function whenParsed(fn) {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn, { once: true });
     else fn();
+  }
+  function faceNode(f) {
+    var el;
+    if (f && typeof f.photo === "string" && /^(https:|data:image\/)/.test(f.photo)) {
+      el = document.createElement("img");
+      el.src = f.photo;
+      el.alt = "";
+      el.referrerPolicy = "no-referrer";
+    } else {
+      el = document.createElement("span");
+      el.textContent = (f && f.initials) || "?";
+    }
+    el.style.background = (f && f.color) || "#8A867E";
+    el.title = (f && f.name) || "";
+    return el;
   }
   function controlTag(name) {
     return class extends HTMLElement {
@@ -593,7 +610,7 @@
           btn = el.shadowRoot.querySelector("button");
         } else if (!own) {
           var root = el.attachShadow({ mode: "open" });
-          root.innerHTML = "<style>" + TAG_CSS + '</style><button type="button" part="button"><span class="l"></span><span class="n"></span></button>';
+          root.innerHTML = "<style>" + TAG_CSS + '</style><button type="button" part="button"><span class="f"></span><span class="l"></span><span class="n"></span></button>';
           btn = root.querySelector("button");
         }
         ui[name]({ at: btn, change: function (st) {
@@ -603,8 +620,11 @@
           REFLECT.forEach(function (k) { if (st[k] != null && st[k] !== "") el.setAttribute(k, String(st[k])); else el.removeAttribute(k); });
           if (st.open) el.setAttribute("open", ""); else el.removeAttribute("open");
           if (!own) {
-            btn.querySelector(".l").textContent = st.label || name;
-            btn.querySelector(".n").textContent = name === "comment" && st.count ? String(st.count) : name === "people" && st.total ? String(st.total) : "";
+            // People shows faces, not words; the label stays as the tooltip.
+            var faces = name === "people" && Array.isArray(st.faces) ? st.faces.slice(0, 3) : [];
+            btn.querySelector(".f").replaceChildren.apply(btn.querySelector(".f"), faces.map(faceNode));
+            btn.querySelector(".l").textContent = faces.length ? "" : st.label || name;
+            btn.querySelector(".n").textContent = name === "comment" && st.count ? String(st.count) : name === "people" && st.total > 3 ? "+" + (st.total - 3) : "";
             btn.title = st.disabled || st.description || st.label || "";
             btn.disabled = !!st.disabled;
             btn.setAttribute("aria-pressed", st.open ? "true" : "false");

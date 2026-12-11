@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, errorMessage, type Anchor, type ArtifactDetail, type User } from "../../api";
 import { confirm } from "../../components/Confirm";
+import { initials } from "../../lib/format";
+import { colorFor } from "../../lib/hash";
+import { peopleLabel, type Viewer } from "./People";
 import type { StageHandle } from "./Stage";
 
 export type PageRequest = { type: string; [k: string]: unknown };
@@ -13,6 +16,9 @@ const MAX_WRITES_PER_MINUTE = 20;
 const invalid: PageError = { code: "invalid", message: "Text must be 1 to 4096 bytes and the anchor must come from anchorFor()" };
 
 type Options = {
+  people: Viewer[];
+  peopleOpen: boolean;
+  setPeopleOpen: (open: boolean) => void;
   artifact: ArtifactDetail | null;
   viewing: number;
   user: User | null;
@@ -130,6 +136,7 @@ export function usePageBridge(o: Options) {
           if (d.control === "share" && p.open === true) cur.current.openShare();
           if (d.control === "comment" && p.open === true) cur.current.openComments();
           if (d.control === "comment" && (p.open === false || p.list === false)) cur.current.closeComments();
+          if (d.control === "people" && typeof p.open === "boolean") cur.current.setPeopleOpen(p.open);
           return;
         }
         case "comments:compose": {
@@ -162,9 +169,22 @@ export function usePageBridge(o: Options) {
         shortcut: "c",
         disabled: o.user ? undefined : "Sign in to comment",
       },
-      people: null,
+      // Null while nobody else is here, as on claude.ai.
+      people: o.people.length
+        ? {
+            faces: o.people.slice(0, 5).map((u) => ({
+              name: u.name,
+              initials: initials(u.name),
+              color: colorFor(u.id),
+              photo: u.avatar_url?.startsWith("https:") ? u.avatar_url : undefined,
+            })),
+            total: o.people.length,
+            label: peopleLabel(o.people.length),
+            open: o.peopleOpen,
+          }
+        : null,
     };
-  }, [a, count, o.shareOpen, o.panel, o.picking, o.user]);
+  }, [a, count, o.shareOpen, o.panel, o.picking, o.user, o.people, o.peopleOpen]);
 
   useEffect(() => {
     if (!watches || !states) return;

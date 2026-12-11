@@ -84,6 +84,7 @@ await vitrine.assets.delete(id);                  // only on a deliberate action
 Accepted: images (SVG ≤ 2 MB), video, audio, PDF, fonts, text/CSV/Markdown/JSON; CSS and JavaScript
 for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide upload UI when
 `vitrine.assets.available` is false (anonymous visitor). Never inject an uploaded file as HTML.
+Forks and pages made from a template get a copy of the files with the same ids, so stored ids keep working.
 
 ## AI
 
@@ -143,8 +144,8 @@ Rejections carry `code`: `consent_required` (keep the draft), `forbidden`, `inva
 
 ## Viewer controls (`vitrine.ui`, same as `await claude.use("ui")`)
 
-An app can draw the viewer's Share and Comment buttons in its own header; the viewer then hides its own
-(Share stays in its ⋯ menu). Tags need no script and stay hidden outside the viewer:
+An app can draw the viewer's Share, Comment and People (who else is viewing) buttons in its own header;
+the viewer then hides its own (Share stays in its ⋯ menu). Tags need no script and stay hidden outside the viewer:
 ```html
 <claude-header><h1>Kanban</h1></claude-header>          <!-- your row, then Share/Comment at the end -->
 <claude-comment></claude-comment>                       <!-- one control, drawn as a button -->
@@ -157,7 +158,9 @@ const ui = await claude.use("ui");               // null outside the viewer
 const share = await ui.share({ at: btn, change: (s) => { btn.hidden = !s; } });
 btn.onclick = () => share.set({ open: true });   // comment: s = { label, count, open, mode, list }
 ```
-`<meta name="vitrine-ui" content="all">` hides the viewer's buttons without drawing any. `people` is always null.
+`people` state is `{ faces: [{ name, initials, color, photo? }], total, label, open }`, or `null` while nobody
+else is here (and for anonymous visitors). `<meta name="vitrine-ui" content="all">` hides the viewer's buttons
+without drawing any.
 
 ## Theme
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/qjoly/vitrine/internal/app"
+	"github.com/qjoly/vitrine/internal/room"
 	"github.com/qjoly/vitrine/internal/store"
 )
 
@@ -22,6 +23,12 @@ func personOf(u *store.User) person {
 		n, _, _ = strings.Cut(u.Email, "@")
 	}
 	return person{ID: u.ID, Name: n, AvatarURL: u.AvatarURL, Guest: u.IsGuest()}
+}
+
+// roomInfo is what other people in a room see: a name, never an email.
+func roomInfo(u *store.User) room.Info {
+	p := personOf(u)
+	return room.Info{ID: p.ID, Name: p.Name, Avatar: p.AvatarURL, Guest: p.Guest}
 }
 
 // runtimeUser is the viewer as their page sees them; guests get no email, their own included.

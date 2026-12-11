@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2}
+var migrations = []string{schemaV1, schemaV2, schemaV3}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -204,6 +204,27 @@ CREATE TABLE assets (
   blob_sha TEXT NOT NULL,
   created_at BIGINT NOT NULL
 );
+CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
+CREATE INDEX assets_blob ON assets(blob_sha);
+`
+
+// schemaV3 keys assets by artifact, so a fork keeps the same ids and the page's links still resolve.
+const schemaV3 = `
+CREATE TABLE assets_v3 (
+  id TEXT NOT NULL,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  owner_id TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  content_type TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  blob_sha TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (artifact_id, id)
+);
+INSERT INTO assets_v3 (id, artifact_id, owner_id, name, content_type, size, blob_sha, created_at)
+  SELECT id, artifact_id, owner_id, name, content_type, size, blob_sha, created_at FROM assets;
+DROP TABLE assets;
+ALTER TABLE assets_v3 RENAME TO assets;
 CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
 CREATE INDEX assets_blob ON assets(blob_sha);
 `

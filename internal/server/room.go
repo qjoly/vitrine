@@ -22,12 +22,7 @@ func (s *Server) roomStream(w http.ResponseWriter, r *http.Request, c *app.ViewC
 	}
 	info := room.Info{Name: "Guest", Guest: true}
 	if u != nil {
-		// Peers see a name, never an email.
-		n := u.Name
-		if n == "" {
-			n, _, _ = strings.Cut(u.Email, "@")
-		}
-		info = room.Info{ID: u.ID, Name: n, Avatar: u.AvatarURL, Guest: u.IsGuest()}
+		info = roomInfo(u)
 	}
 	p, err := s.rooms.Join(c.A+"/"+name, info)
 	if err != nil {

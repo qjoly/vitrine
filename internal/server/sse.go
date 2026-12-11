@@ -8,6 +8,7 @@ import (
 
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/events"
+	"github.com/qjoly/vitrine/internal/room"
 	"github.com/qjoly/vitrine/internal/store"
 )
 
@@ -49,7 +50,8 @@ func sendSSE(w http.ResponseWriter, rc *http.ResponseController, typ string, dat
 }
 
 // stream relays broker events as Server-Sent Events until the client leaves or `allowed` fails.
-func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool)) {
+// presence, when set, also relays who else is viewing (as "presence" events).
+func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool), presence <-chan room.Event) {
 	stillAllowed := throttled(allowed)
 	ch, cancel := b.Subscribe(topic)
 	defer cancel()
@@ -79,8 +81,26 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 			if sendSSE(w, rc, ev.Type, data) != nil {
 				return
 			}
+		case ev := <-presence:
+			if !stillAllowed() || sendSSE(w, rc, "presence", presenceView(ev)) != nil {
+				return
+			}
 		}
 	}
+}
+
+// presenceView drops the room key: viewers only watch, they never send.
+func presenceView(ev room.Event) map[string]any {
+	out := map[string]any{"type": ev.Type}
+	switch d := ev.Data.(type) {
+	case map[string]any:
+		out["you"], out["peers"] = d["you"], d["peers"]
+	case map[string]string:
+		out["id"] = d["id"]
+	default:
+		out["peer"] = d
+	}
+	return out
 }
 
 // artifactEvents feeds the viewer: new versions, metadata, comments, storage changes.
@@ -92,6 +112,14 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 	}
 	canSeeAll := role == "owner" || role == "editor"
 	mine := store.UserScope(actor.UserID())
+	// Signed-in viewers show up to each other; anonymous visitors of public links do not.
+	var presence <-chan room.Event
+	if actor.User != nil {
+		if p, err := s.rooms.Join("viewers:"+a.ID, roomInfo(actor.User)); err == nil {
+			defer s.rooms.Leave(p)
+			presence = p.Events()
+		}
+	}
 	allowed := func() bool {
 		fresh := &app.Actor{}
 		if actor.User != nil {
@@ -114,7 +142,7 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 			return map[string]any{"scope": ch.Scope, "key": ch.Key}, true
 		}
 		return ev.Data, true
-	})
+	}, presence)
 	return nil
 }
 
@@ -141,5 +169,5 @@ func (s *Server) runtimeEvents(w http.ResponseWriter, r *http.Request, c *app.Vi
 			scope = "shared"
 		}
 		return map[string]any{"scope": scope, "key": ch.Key, "value": ch.Value, "deleted": ch.Deleted}, true
-	})
+	}, nil)
 }
