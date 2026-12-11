@@ -81,6 +81,30 @@ export type AssetEntry = {
   created_at: string;
   uploaded_by: UserRef | null;
 };
+export type CopiedAsset = {
+  id: string;
+  path: string;
+  name: string;
+  content_type: string;
+  size: number;
+  from_id?: string;
+  from_path?: string;
+  existing: boolean;
+};
+export type NotificationKind = "comment" | "reply" | "version" | "share";
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  artifact: { id: string; title: string; icon: string };
+  actor: UserRef | null;
+  comment_id?: string;
+  version?: number;
+  excerpt: string;
+  url: string;
+  created_at: string;
+  read: boolean;
+};
+export type NotifyPrefs = { email: boolean; email_available: boolean };
 export type Token = {
   id: string;
   name: string;
@@ -105,6 +129,7 @@ export type Instance = {
   oidc: { enabled: boolean; name: string; auto_redirect: boolean };
   ai_enabled: boolean;
   allow_public: boolean;
+  email_enabled: boolean;
 };
 export type AdminUser = User & { artifact_count: number };
 export type AuditEntry = {
@@ -263,6 +288,18 @@ export const api = {
   assets: (id: string) => request<{ assets: AssetEntry[] }>(`/api/artifacts/${enc(id)}/assets`).then((r) => r.assets),
   deleteAsset: (id: string, asset: string) =>
     request<void>(`/api/artifacts/${enc(id)}/assets/${enc(asset)}`, { method: "DELETE" }),
+  copyAssets: (id: string, b: { from: string; ids?: string[]; paths?: string[] }) =>
+    request<{ assets: CopiedAsset[] }>(`/api/artifacts/${enc(id)}/assets/copy`, { body: b }).then((r) => r.assets),
+  copyFiles: (id: string, b: { base_version: string; from: string; files: { from_path: string; as?: string }[]; message?: string }) =>
+    request<PublishResult>(`/api/artifacts/${enc(id)}/files/copy`, { body: b }),
+  following: (id: string) => request<{ following: boolean }>(`/api/artifacts/${enc(id)}/follow`).then((r) => r.following),
+  follow: (id: string, following: boolean) => request<{ following: boolean }>(`/api/artifacts/${enc(id)}/follow`, { method: "PUT", body: { following } }),
+  notifications: (p: { unread?: boolean; limit?: number } = {}) =>
+    request<{ notifications: Notification[]; unread: number }>(`/api/notifications${qs({ unread: p.unread ? 1 : undefined, limit: p.limit })}`),
+  unreadNotifications: () => request<{ unread: number }>("/api/notifications/unread", { quiet401: true }).then((r) => r.unread),
+  readNotifications: (ids?: string[]) => request<void>("/api/notifications/read", { body: { ids } }),
+  notifyPrefs: () => request<NotifyPrefs>("/api/notifications/prefs"),
+  saveNotifyPrefs: (email: boolean) => request<NotifyPrefs>("/api/notifications/prefs", { method: "PUT", body: { email } }),
   tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
   searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
   groups: () => request<string[]>("/api/groups"),

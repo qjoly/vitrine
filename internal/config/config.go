@@ -49,6 +49,14 @@ func (a AI) ModelFor(tier string) string {
 	return a.Model
 }
 
+// SMTP sends notification emails; empty URL disables email.
+type SMTP struct {
+	URL  *url.URL // smtp://user:pass@host:587 (STARTTLS) or smtps://…:465
+	From string
+}
+
+func (m SMTP) Enabled() bool { return m.URL != nil }
+
 type Config struct {
 	Listen          string
 	PublicURL       *url.URL
@@ -66,6 +74,7 @@ type Config struct {
 	ESMCDN          string
 	ReactVersion    string
 	AI              AI
+	SMTP            SMTP
 	MaxFileSize     int64
 	MaxArtifactSize int64
 	SessionTTL      time.Duration
@@ -133,6 +142,16 @@ func Load(version string) (*Config, error) {
 	if v := os.Getenv("VITRINE_CONTENT_URL"); v != "" {
 		if c.ContentURL, err = parseURL("VITRINE_CONTENT_URL", v); err != nil {
 			return nil, err
+		}
+	}
+	if v := os.Getenv("VITRINE_SMTP_URL"); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "smtp" && u.Scheme != "smtps") {
+			return nil, fmt.Errorf("VITRINE_SMTP_URL must look like smtp://user:pass@host:587 or smtps://user:pass@host:465")
+		}
+		c.SMTP = SMTP{URL: u, From: os.Getenv("VITRINE_SMTP_FROM")}
+		if c.SMTP.From == "" {
+			return nil, fmt.Errorf("VITRINE_SMTP_FROM is required with VITRINE_SMTP_URL")
 		}
 	}
 	if c.AI.RateLimit, err = envInt("VITRINE_AI_RATE_LIMIT", 20); err != nil {

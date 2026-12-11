@@ -613,6 +613,72 @@ func (s *Server) defineTools() []*tool {
 			}),
 		},
 		{
+			Name: "list_assets", Title: "List uploaded files",
+			Description: "List files uploaded to an artifact (vitrine.assets): editors see all, others their own. Use a file's path (_blob/<id>) in the page, or its id with copy_asset.",
+			Schema:      obj(props{"id": str("Artifact id.")}, "id"), Annotations: readOnly,
+			Handler: bind(func(ctx context.Context, a *app.Actor, in struct{ ID string }) (*result, error) {
+				list, usage, err := svc.ArtifactAssets(ctx, a, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				out := make([]map[string]any, 0, len(list))
+				for _, x := range list {
+					out = append(out, map[string]any{"id": x.ID, "path": "_blob/" + x.ID, "name": x.Name, "content_type": x.ContentType, "size": x.Size})
+				}
+				return jsonResult(map[string]any{"assets": out, "usage": usage}, fmt.Sprintf("%d files.", len(out))), nil
+			}),
+		},
+		{
+			Name: "copy_asset", Title: "Copy files into assets",
+			Description: "Copy uploaded files (ids, from list_assets) or published picture, font, media or JSON files (paths, from get_artifact) of another artifact you can open into the assets of one you can edit. " +
+				"Returns each copy's id and path (_blob/<id>) to use in the page; a file the destination already has is reused. Copy from someone else's artifact only what the user asked for.",
+			Schema: obj(props{
+				"id":    str("Artifact to copy into (editor access)."),
+				"from":  str("Artifact to copy from."),
+				"ids":   strList("Asset ids to copy, 1-10."),
+				"paths": strList("Instead of ids: published file paths, 1-10."),
+			}, "id", "from"),
+			Annotations: writes,
+			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
+				ID, From   string
+				IDs, Paths []string
+			}) (*result, error) {
+				out, err := svc.CopyAssets(ctx, a, in.ID, in.From, in.IDs, in.Paths)
+				if err != nil {
+					return nil, err
+				}
+				return jsonResult(map[string]any{"assets": out}, fmt.Sprintf("Copied %d files.", len(out))), nil
+			}),
+		},
+		{
+			Name: "copy_file", Title: "Copy published files",
+			Description: "Copy published files (fonts, images, scripts, data) of another artifact you can open into one you can edit, as one new version that keeps every other file. " +
+				"Neither the source's page nor this artifact's page can be copied or replaced: fork for that. Copy from someone else's artifact only what the user asked for.",
+			Schema: obj(props{
+				"id":           str("Artifact to copy into."),
+				"base_version": str("Id of its live version."),
+				"from":         str("Artifact to copy from."),
+				"files": map[string]any{"type": "array", "minItems": 1, "maxItems": 6, "description": "1-6 files.", "items": obj(props{
+					"from_path": str("Path in the source, e.g. fonts/body.woff2."), "as": str("Path in this artifact; defaults to from_path."),
+				}, "from_path")},
+				"message": str("Short changelog line."),
+			}, "id", "base_version", "from", "files"),
+			Annotations: writes,
+			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
+				ID          string          `json:"id"`
+				BaseVersion json.RawMessage `json:"base_version"`
+				From        string          `json:"from"`
+				Files       []app.FileCopy  `json:"files"`
+				Message     string          `json:"message"`
+			}) (*result, error) {
+				d, _, err := svc.CopyFiles(ctx, a, in.ID, rawString(in.BaseVersion), in.From, in.Files, in.Message)
+				if err != nil {
+					return nil, err
+				}
+				return jsonResult(compact(d), publishedHint(d, false)), nil
+			}),
+		},
+		{
 			Name: "list_templates", Title: "List templates",
 			Description: "Curated starting points (dashboard, poll, decision doc, deck, React app, survey…). Use create_from_template to copy one.",
 			Schema:      obj(props{}), Annotations: readOnly,

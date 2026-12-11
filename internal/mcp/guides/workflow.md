@@ -44,6 +44,9 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `data_get` | `{id, key, scope?}` | `scope` defaults to `shared` |
 | `data_set` | `{id, key, value, scope?}` | Seed or fix data (e.g. initial poll options) |
 | `data_delete` | `{id, key, scope?}` | |
+| `list_assets` | `{id}` | Uploaded files `{id, path, name, content_type, size}`; use `path` (`_blob/<id>`) in the page |
+| `copy_asset` | `{id, from, ids? \| paths?}` | Copy 1-10 uploaded files (`ids`) or published pictures, fonts, media, JSON (`paths`) of `from` into `id`'s files. Returns each `path` |
+| `copy_file` | `{id, base_version, from, files: [{from_path, as?}], message?}` | Copy 1-6 published files of `from` into `id` as a new version. Not the entry document: fork for that |
 | `list_templates` | `{}` | Curated starting points (dashboard, poll, RFC, deck, React app, survey…) |
 | `create_from_template` | `{template_id, title?}` | Copies a template into a new private artifact you can edit |
 
@@ -54,5 +57,6 @@ Results include `id`, `version` (`id` + `number`) and `url`.
 - Say what you published and give the link: "Published v3 — <url>".
 - Write a `message` on each version ("Add churn chart; fix mobile table").
 - Don't change `visibility`, sharing, or delete anything unless the user asked.
+- Copy files from someone else's artifact only when the user asked for them.
 - Don't overwrite someone else's recent version blindly: check `list_versions` when a conflict happens.
 - Keep artifacts tidy: `title` as a clear noun phrase, 1–3 `tags`, one emoji `icon` max.

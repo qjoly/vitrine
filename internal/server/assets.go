@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime"
@@ -112,5 +113,40 @@ func (s *Server) deleteAsset(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) copyAssets(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		From  string   `json:"from"`
+		IDs   []string `json:"ids"`
+		Paths []string `json:"paths"`
+	}
+	if err := readJSON(r, &in, 64<<10); err != nil {
+		return err
+	}
+	out, err := s.svc.CopyAssets(r.Context(), actorOf(r), r.PathValue("id"), in.From, in.IDs, in.Paths)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"assets": out})
+	return nil
+}
+
+func (s *Server) copyFiles(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		BaseVersion json.RawMessage `json:"base_version"`
+		From        string          `json:"from"`
+		Files       []app.FileCopy  `json:"files"`
+		Message     string          `json:"message"`
+	}
+	if err := readJSON(r, &in, 64<<10); err != nil {
+		return err
+	}
+	a, v, err := s.svc.CopyFiles(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.BaseVersion), in.From, in.Files, in.Message)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"artifact": a, "version": v})
 	return nil
 }

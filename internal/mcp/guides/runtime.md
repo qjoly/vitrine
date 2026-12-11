@@ -85,6 +85,7 @@ Accepted: images (SVG ≤ 2 MB), video, audio, PDF, fonts, text/CSV/Markdown/JSO
 for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide upload UI when
 `vitrine.assets.available` is false (anonymous visitor). Never inject an uploaded file as HTML.
 Forks and pages made from a template get a copy of the files with the same ids, so stored ids keep working.
+To reuse files in another artifact, copy them there (`copy_asset`, or "Copy to…" in the Files panel).
 
 ## AI
 

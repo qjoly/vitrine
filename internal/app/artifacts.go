@@ -321,6 +321,7 @@ func (s *Service) afterVersion(ctx context.Context, actor *Actor, id string, v *
 	}
 	s.Audit(ctx, actor, "artifact.version", "artifact", a.ID, a.Title, map[string]any{"version": v.Number})
 	s.publish(a.ID, "version", map[string]any{"artifact": d, "version": d.Version})
+	s.notifyVersion(ctx, actor, a, v)
 	return d, d.Version, nil
 }
 
@@ -565,6 +566,7 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 	principal = strings.TrimSpace(principal)
 	sh := &store.Share{ArtifactID: a.ID, PrincipalType: typ, Role: role}
 	out := &ShareDTO{Type: typ, Role: role, Principal: principal}
+	newUser := ""
 	switch typ {
 	case "user":
 		u, err := s.Store.UserByEmail(ctx, principal)
@@ -577,6 +579,9 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 		sh.Principal = u.ID
 		r := Ref(u)
 		out.User, out.Principal = &r, u.Email
+		if had, err := s.Store.ShareRoles(ctx, []string{a.ID}, u.ID, nil); err == nil && had[a.ID] == "" {
+			newUser = u.ID
+		}
 	case "group":
 		if principal == "" || len(principal) > 128 {
 			return nil, BadRequest("invalid group name")
@@ -589,6 +594,9 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 		return nil, err
 	}
 	s.Audit(ctx, actor, "artifact.share", "artifact", a.ID, a.Title, map[string]any{"type": typ, "principal": out.Principal, "role": role})
+	if newUser != "" {
+		s.notifyShare(ctx, actor, a, newUser)
+	}
 	return out, nil
 }
 

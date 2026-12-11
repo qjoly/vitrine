@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
-import { Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
-import { api, errorMessage, type Token } from "../../api";
+import { Bell, Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
+import { api, errorMessage, type NotifyPrefs, type Token } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { confirm } from "../../components/Confirm";
-import { Segmented } from "../../components/Controls";
+import { Segmented, Switch } from "../../components/Controls";
 import { Modal } from "../../components/Modal";
 import { useAuth, useUser } from "../../lib/auth";
 import { copyText } from "../../lib/clipboard";
@@ -16,6 +16,7 @@ import { useToast } from "../../lib/toast";
 const TABS = [
   { id: "profile", label: "Profile", icon: User },
   { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "tokens", label: "Access tokens", icon: KeyRound },
   { id: "connect", label: "Connect AI", icon: Plug },
 ];
@@ -40,6 +41,7 @@ export default function Settings() {
       <div className="settings-body">
         {tab === "profile" && <Profile />}
         {tab === "appearance" && <Appearance />}
+        {tab === "notifications" && <Notifications />}
         {tab === "tokens" && <Tokens />}
         {tab === "connect" && <Connect />}
       </div>
@@ -171,6 +173,41 @@ function Appearance() {
         ))}
       </div>
     </Section>
+  );
+}
+
+function Notifications() {
+  const toast = useToast();
+  const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
+  useEffect(() => {
+    api
+      .notifyPrefs()
+      .then(setPrefs)
+      .catch((e) => toast.error(errorMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setEmail = async (email: boolean) => {
+    try {
+      setPrefs(await api.saveNotifyPrefs(email));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+  return (
+    <>
+      <Section
+        title="What you hear about"
+        desc="New comments on artifacts you own or follow, replies in your threads, new versions of artifacts you follow, and artifacts shared with you."
+      >
+        <p className="muted">Follow or unfollow any artifact from its ⋯ menu. You follow artifacts you own until you unfollow them.</p>
+      </Section>
+      <Section
+        title="Email"
+        desc={prefs && !prefs.email_available ? "This instance has no mail server, so notifications stay in the app." : "Get an email for each new notification."}
+      >
+        <Switch checked={!!prefs?.email && prefs.email_available} disabled={!prefs?.email_available} onChange={setEmail} label="Email me" />
+      </Section>
+    </>
   );
 }
 

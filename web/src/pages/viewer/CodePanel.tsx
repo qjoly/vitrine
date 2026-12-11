@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileCode, FilePlus, Lock, Undo2 } from "lucide-react";
+import { Copy, FileCode, FilePlus, Lock, Undo2 } from "lucide-react";
+import { useNavigate } from "react-router";
 import { ApiError, api, errorMessage, type Artifact, type ArtifactDetail, type FileEntry } from "../../api";
 import CodeEditor, { langFromPath } from "../../components/CodeEditor";
+import { CopyToDialog } from "../../components/CopyToDialog";
 import { formatBytes } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -32,6 +34,8 @@ export default function CodePanel({
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [newName, setNewName] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
+  const nav = useNavigate();
   const editable = canEdit && !isOld;
 
   useEffect(() => {
@@ -57,6 +61,8 @@ export default function CodePanel({
   }, [artifact.version?.id, viewing]);
 
   const file = all.find((f) => f.path === path);
+  const entry = ENTRY.find((e) => (files ?? []).some((f) => f.path === e));
+  const copyable = !isOld && !!path && path !== entry && (files ?? []).some((f) => f.path === path);
 
   useEffect(() => {
     if (!path || !file || orig[path] !== undefined || added.includes(path) || !isText(file)) return;
@@ -135,7 +141,24 @@ export default function CodePanel({
               <span>New file</span>
             </button>
           ))}
+        {copyable && (
+          <button className="code-file add" onClick={() => setCopying(true)} title={`Copy ${path} into another artifact`}>
+            <Copy />
+            <span>Copy to…</span>
+          </button>
+        )}
       </div>
+      <CopyToDialog
+        open={copying}
+        onClose={() => setCopying(false)}
+        sourceId={artifact.id}
+        what={path ?? "file"}
+        onPick={async (dest) => {
+          const live = await api.get(dest.id);
+          const r = await api.copyFiles(dest.id, { base_version: live.version.id, from: artifact.id, files: [{ from_path: path! }] });
+          toast.success(`Copied to ${dest.title} as v${r.version.number}`, { action: { label: "Open", onClick: () => nav(`/a/${dest.id}`) } });
+        }}
+      />
 
       <div className="code-main">
         {!editable && (

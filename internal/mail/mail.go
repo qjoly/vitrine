@@ -1,0 +1,169 @@
+// Package mail sends plain-text notification emails over SMTP, off the request path.
+package mail
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"mime"
+	"mime/quotedprintable"
+	"net"
+	"net/mail"
+	"net/smtp"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/qjoly/vitrine/internal/config"
+)
+
+type Message struct {
+	To      string
+	Subject string
+	Body    string
+}
+
+// Sender queues messages; Send never blocks.
+type Sender interface {
+	Send(m Message)
+}
+
+type SMTP struct {
+	cfg   config.SMTP
+	from  *mail.Address
+	log   *slog.Logger
+	queue chan Message
+}
+
+// New starts a sender with one worker. Messages are dropped when the queue is full.
+func New(cfg config.SMTP, log *slog.Logger) (*SMTP, error) {
+	from, err := mail.ParseAddress(cfg.From)
+	if err != nil {
+		return nil, fmt.Errorf("VITRINE_SMTP_FROM: %w", err)
+	}
+	s := &SMTP{cfg: cfg, from: from, log: log, queue: make(chan Message, 256)}
+	go s.run()
+	return s, nil
+}
+
+func (s *SMTP) Send(m Message) {
+	select {
+	case s.queue <- m:
+	default:
+		s.log.Warn("mail queue full, dropping message", "to", m.To)
+	}
+}
+
+func (s *SMTP) run() {
+	for m := range s.queue {
+		if err := s.deliver(m); err != nil {
+			s.log.Warn("send mail", "to", m.To, "err", err)
+		}
+	}
+}
+
+func (s *SMTP) deliver(m Message) error {
+	to, err := mail.ParseAddress(m.To)
+	if err != nil {
+		return err
+	}
+	msg, err := Build(s.from, to, m.Subject, m.Body)
+	if err != nil {
+		return err
+	}
+	u := s.cfg.URL
+	host, port := u.Hostname(), u.Port()
+	if port == "" {
+		port = map[string]string{"smtp": "587", "smtps": "465"}[u.Scheme]
+	}
+	addr := net.JoinHostPort(host, port)
+	conn, err := net.DialTimeout("tcp", addr, 15*time.Second)
+	if err != nil {
+		return err
+	}
+	_ = conn.SetDeadline(time.Now().Add(time.Minute))
+	tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if u.Scheme == "smtps" {
+		conn = tls.Client(conn, tlsCfg)
+	}
+	c, err := smtp.NewClient(conn, host)
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	defer func() { _ = c.Close() }()
+	if u.Scheme == "smtp" {
+		if ok, _ := c.Extension("STARTTLS"); ok {
+			if err := c.StartTLS(tlsCfg); err != nil {
+				return err
+			}
+		}
+	}
+	if u.User != nil {
+		pass, _ := u.User.Password()
+		// PlainAuth refuses to send credentials without TLS, except to localhost.
+		if err := c.Auth(smtp.PlainAuth("", u.User.Username(), pass, host)); err != nil {
+			return err
+		}
+	}
+	if err := c.Mail(s.from.Address); err != nil {
+		return err
+	}
+	if err := c.Rcpt(to.Address); err != nil {
+		return err
+	}
+	w, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(msg); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
+}
+
+// oneLine drops control characters, so a title cannot inject headers.
+func oneLine(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s))
+}
+
+// Build renders an RFC 5322 message with a quoted-printable UTF-8 body.
+func Build(from, to *mail.Address, subject, body string) ([]byte, error) {
+	id := make([]byte, 12)
+	_, _ = rand.Read(id)
+	domain := "vitrine"
+	if i := strings.LastIndex(from.Address, "@"); i >= 0 {
+		domain = from.Address[i+1:]
+	}
+	var b bytes.Buffer
+	h := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
+	h("From", from.String())
+	h("To", to.String())
+	h("Subject", mime.QEncoding.Encode("utf-8", oneLine(subject)))
+	h("Date", time.Now().Format(time.RFC1123Z))
+	h("Message-ID", "<"+hex.EncodeToString(id)+"@"+domain+">")
+	h("MIME-Version", "1.0")
+	h("Content-Type", "text/plain; charset=utf-8")
+	h("Content-Transfer-Encoding", "quoted-printable")
+	h("Auto-Submitted", "auto-generated")
+	b.WriteString("\r\n")
+	qp := quotedprintable.NewWriter(&b)
+	if _, err := qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n"))); err != nil {
+		return nil, err
+	}
+	if err := qp.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}

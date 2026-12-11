@@ -11,6 +11,7 @@ import (
 
 	"github.com/qjoly/vitrine/internal/config"
 	"github.com/qjoly/vitrine/internal/events"
+	"github.com/qjoly/vitrine/internal/mail"
 	"github.com/qjoly/vitrine/internal/store"
 )
 
@@ -18,6 +19,7 @@ type Service struct {
 	Cfg    *config.Config
 	Store  *store.Store
 	Events *events.Broker
+	Mail   mail.Sender // nil: no notification emails
 	Log    *slog.Logger
 	Secret []byte
 

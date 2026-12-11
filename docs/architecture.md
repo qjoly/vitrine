@@ -124,6 +124,11 @@ Artifacts
 - `GET /api/artifacts/{id}/versions/{n}/files/{path...}` → raw bytes
 - `POST /api/artifacts/{id}/versions/{n}/restore` → `{artifact, version}`
 - `POST /api/artifacts/{id}/fork {title?}` → 201 `Artifact`
+- `POST /api/artifacts/{id}/assets/copy {from, ids?: string[] | paths?: string[]}` (1-10, editor on `id`) →
+  `{assets: [{id, path: "_blob/<id>", name, content_type, size, from_id | from_path, existing}]}`. Uploaded files
+  keep their id; a file the destination already has is reused; blobs are shared.
+- `POST /api/artifacts/{id}/files/copy {base_version, from, files: [{from_path, as?}], message?}` (1-6) →
+  `{artifact, version}`: published files of `from` in a new version. Entry documents are neither copied nor replaced.
 - `GET /api/artifacts/{id}/download?version=n` → zip
 - `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean}` → `{url, expires_at}`
   (`url` is the iframe src on the content origin, ends with `/`)
@@ -133,6 +138,10 @@ Artifacts
 - `GET /api/artifacts/{id}/events` → SSE: `version` (`{artifact, version}`), `meta` (`Artifact`),
   `comment` (`Comment`), `kv` (`{scope, key}`)
 - `GET /api/artifacts/{id}/comments?resolved=true` → `Comment[]` (threads, replies nested)
+- `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
+- `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
+  `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
+- `GET|PUT /api/notifications/prefs {email}` → `{email, email_available}`
 - `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
@@ -208,6 +217,11 @@ Forks copy the source's uploaded files with the same ids (assets are keyed by ar
 The viewer answers `comments:*` with the viewer's session after a one-time consent per artifact, and only for
 threads of this artifact. Embeds and pages opened in their own tab get no `host`, so these resolve `null`.
 
+Notifications: followers get new threads and versions (unread versions coalesce into one), thread participants
+get replies, a user added to an artifact gets `share`. Muting an artifact (`following: false`) stops all of it.
+Nobody hears about their own actions or about artifacts they cannot open. New ones are emailed when SMTP is set
+and the user kept email on; kept 90 days.
+
 Guests (`role: guest`) see only what is shared with them (plus public links), cannot create or fork artifacts,
 cannot list users or groups, and get no emails. `default_role` in admin settings applies to new accounts.
 
@@ -219,8 +233,8 @@ The parent must check `event.source === iframe.contentWindow`.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
 `edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`,
-`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_templates`,
-`create_from_template`.
+`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `copy_asset`,
+`copy_file`, `list_templates`, `create_from_template`.
 
 ## Visual identity (shared by app and kit)
 
