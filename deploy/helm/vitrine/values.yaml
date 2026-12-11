@@ -39,10 +39,15 @@ artifacts:
   maxArtifactSize: 50MB
 
 ai:
-  # anthropic | openai (any OpenAI-compatible endpoint); empty disables window.vitrine.ai.
+  # anthropic | openai (any OpenAI-compatible endpoint); empty disables vitrine.sample.
   provider: ""
   baseUrl: ""
   model: ""
+  # Models for the quick and complex tiers pages may ask for; empty uses `model`.
+  modelQuick: ""
+  modelComplex: ""
+  # Accept image inputs; turn off for text-only models.
+  images: true
   rateLimit: 20
 
 # Secret holding sensitive values. Keys: secret, database-url, oidc-client-secret,

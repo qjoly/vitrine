@@ -29,11 +29,25 @@ type AI struct {
 	BaseURL   string
 	APIKey    string
 	Model     string
+	Quick     string // model for modelTier "quick"; empty: Model
+	Complex   string // model for modelTier "complex"; empty: Model
+	Images    bool   // the models accept image inputs
 	Effort    string // low | medium | high | none (Anthropic only)
 	RateLimit int    // requests per user per minute
 }
 
 func (a AI) Enabled() bool { return a.Provider != "" && a.APIKey != "" }
+
+// ModelFor maps a page-requested tier to an operator-configured model.
+func (a AI) ModelFor(tier string) string {
+	switch {
+	case tier == "quick" && a.Quick != "":
+		return a.Quick
+	case tier == "complex" && a.Complex != "":
+		return a.Complex
+	}
+	return a.Model
+}
 
 type Config struct {
 	Listen          string
@@ -104,6 +118,9 @@ func Load(version string) (*Config, error) {
 			BaseURL:  strings.TrimRight(os.Getenv("VITRINE_AI_BASE_URL"), "/"),
 			APIKey:   os.Getenv("VITRINE_AI_API_KEY"),
 			Model:    os.Getenv("VITRINE_AI_MODEL"),
+			Quick:    os.Getenv("VITRINE_AI_MODEL_QUICK"),
+			Complex:  os.Getenv("VITRINE_AI_MODEL_COMPLEX"),
+			Images:   envBool("VITRINE_AI_IMAGES", true),
 			Effort:   env("VITRINE_AI_EFFORT", "medium"),
 		},
 	}

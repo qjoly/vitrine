@@ -71,18 +71,41 @@ for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide up
 
 ## AI
 
+`vitrine.sample` (same as `await claude.use("sample")` in Claude-style pages) asks the model.
+It is `null` when AI is not configured or the viewer is signed out: hide the feature then.
+
 ```js
-if (vitrine.ai.available) {
-  const text = await vitrine.ai.complete("Summarize these notes in 3 bullets:\n" + notes, {
-    system: "You are concise. Answer in English.",
-    max_tokens: 400,
+const sample = vitrine.sample;
+if (sample) {
+  const { text, truncated } = await sample("Summarize these notes in 3 bullets:\n" + notes, {
+    system: "You are concise.",
+    maxTokens: 400,
+    modelTier: "quick",                         // quick | default | complex
+    onText: ({ text }) => (out.textContent = text), // streaming, text = whole answer so far
+    signal: controller.signal,                  // AbortController
   });
 }
-// or a conversation:
-await vitrine.ai.complete([{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }, { role: "user", content: "…" }]);
+await sample([{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }, { role: "user", content: "…" }]);
+const data = await sample.json("Return {title, tags[]} for: " + text); // parsed JSON value
+const { images, maxImages, maxImageBytes } = await sample.limits();
+if (images) await sample("What is in this photo?", { images: [file] }); // Blobs, JPEG/PNG/GIF/WebP
 ```
-Only when the admin configured a model. Rate-limited per user. Always design a fallback when
-`vitrine.ai.available` is false (hide the button, show a hint) and show a spinner while waiting.
+
+Tools run in the page; the model calls them and continues with their results:
+```js
+await sample("What is 12 × 7?", { tools: [{
+  name: "multiply", description: "Multiply two numbers",
+  inputSchema: { type: "object", properties: { a: { type: "number" }, b: { type: "number" } }, required: ["a", "b"] },
+  execute: ({ a, b }) => a * b,   // may be async; return a string or JSON-able value
+}] });
+```
+
+- Memoryless: send the whole conversation each time.
+- Rejections carry `{code, message, text?}` (`text` = partial answer). Codes: `not_configured`,
+  `rate_limited`, `ai_error`, `aborted`, `invalid_json`, `images_unsupported`, `invalid_input`.
+- Limits: rate-limited per user; at most 5 images of 5 MB, 1 MB of text, 10 tool round trips.
+- Show a spinner or stream the text while waiting.
+- `vitrine.ai.complete(input, {system, max_tokens})` → `Promise<string>` still works.
 
 ## Theme
 
@@ -97,8 +120,8 @@ The runtime also sets `<html data-theme>`, so kit tokens update by themselves; o
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `await window.claude.use("room" | "assets")` are provided so pages written for Claude.ai work
-  unchanged. Prefer `vitrine.*` in new pages.
+  `await window.claude.use("sample" | "room" | "assets")` are provided so pages written for Claude.ai
+  work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.
 
@@ -148,10 +171,10 @@ Keying by user id makes a resubmission replace the previous answer.
 
 ```js
 const btn = document.querySelector("#summarize");
-btn.hidden = !vitrine.ai.available;
+btn.hidden = !vitrine.sample;
 btn.onclick = async () => {
   btn.disabled = true; out.innerHTML = '<span class="vt-spinner"></span>';
-  try { out.textContent = await vitrine.ai.complete(prompt(input.value), { max_tokens: 500 }); }
+  try { await vitrine.sample(prompt(input.value), { maxTokens: 500, onText: ({ text }) => (out.textContent = text) }); }
   catch (err) { out.innerHTML = `<div class="vt-callout vt-callout--danger">${err.message}</div>`; }
   finally { btn.disabled = false; }
 };
