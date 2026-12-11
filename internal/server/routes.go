@@ -59,6 +59,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/comments/{id}", s.authed(s.deleteComment))
 	m.HandleFunc("GET /api/artifacts/{id}/data", s.authed(s.listData))
 	m.HandleFunc("DELETE /api/artifacts/{id}/data", s.authed(s.deleteData))
+	m.HandleFunc("GET /api/artifacts/{id}/assets", s.authed(s.listAssets))
+	m.HandleFunc("DELETE /api/artifacts/{id}/assets/{asset}", s.authed(s.deleteAsset))
 	m.HandleFunc("GET /api/tags", s.authed(s.tags))
 	m.HandleFunc("GET /api/users/search", s.authed(s.searchUsers))
 	m.HandleFunc("GET /api/groups", s.authed(s.groups))

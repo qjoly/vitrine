@@ -163,6 +163,10 @@ Other
   → `{text, truncated, tool_calls?, turn?}`, or with `stream: true` SSE `text {delta}` … `done {…}` | `error {code, message}`.
   `images`: `[{media_type, data (base64)}]` on the last user message. A tool call returns a sealed `turn`
   (HMAC, bound to user and artifact, 1 h); the page replays it in `turns: [{turn, results: [{id, content, is_error?}]}]`.
+- `GET /c/{token}/_api/room?name=` → SSE `hello {you, key, peers}`, `peer`, `leave`, `msg {topic, data, from}`;
+  `POST …/_api/room/emit {key, topic, data}` and `…/room/presence {key, state}`. In memory, one process.
+- `POST /c/{token}/_api/assets?name=` (raw body, `Content-Type` = file type) → `{id, url, …}`;
+  `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
 - `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
@@ -179,8 +183,10 @@ vitrine.sample(input, {system, maxTokens, modelTier, onText, signal, images, too
 vitrine.sample.json(input, opts) / vitrine.sample.limits()
 vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens}) // Promise<string>
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
+vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
+vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
 ```
-Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use("sample")`,
+Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
 
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`

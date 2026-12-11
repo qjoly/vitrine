@@ -23,6 +23,7 @@ import (
 	"github.com/qjoly/vitrine/internal/config"
 	"github.com/qjoly/vitrine/internal/mcp"
 	"github.com/qjoly/vitrine/internal/render"
+	"github.com/qjoly/vitrine/internal/room"
 	"github.com/qjoly/vitrine/internal/store"
 )
 
@@ -38,6 +39,7 @@ type Server struct {
 	loginLimit *ai.Limiter
 	failLimit  *ai.Limiter // failed passwords per account
 	render     *render.Renderer
+	rooms      *room.Hub
 	mcp        *mcp.Server
 	log        *slog.Logger
 	spa        fs.FS
@@ -61,6 +63,7 @@ func New(o Options) *Server {
 		loginLimit: ai.NewLimiter(10, 5*time.Minute),
 		// Above what one IP may send, so a single client cannot lock an account out.
 		failLimit: ai.NewLimiter(50, 15*time.Minute),
+		rooms:     room.New(),
 		render:    render.New(svc.Cfg.ESMCDN, svc.Cfg.ReactVersion, "/_kit/runtime.js?v="+svc.Cfg.Version),
 		spa:       o.SPA, kit: o.Kit, skill: o.Skill,
 	}

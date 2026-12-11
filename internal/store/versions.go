@@ -79,7 +79,7 @@ func CleanPath(p string) (string, error) {
 		return "", &PathError{orig, "escapes the artifact"}
 	case len(c) > 255:
 		return "", &PathError{orig, "too long"}
-	case strings.HasPrefix(c, "_api/") || c == "_api" || strings.HasPrefix(c, "__vitrine"):
+	case strings.HasPrefix(c, "_api/") || c == "_api" || strings.HasPrefix(c, "_blob/") || c == "_blob" || strings.HasPrefix(c, "__vitrine"):
 		return "", &PathError{orig, "reserved"}
 	}
 	for _, r := range c {
@@ -351,8 +351,9 @@ func (s *Store) ReadAll(ctx context.Context, versionID string) (map[string][]byt
 	return out, rows.Err()
 }
 
-// GCBlobs deletes blobs no version references.
+// GCBlobs deletes blobs no version or asset references.
 func (s *Store) GCBlobs(ctx context.Context) error {
-	_, err := s.q().Exec(ctx, `DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM version_files vf WHERE vf.blob_sha = blobs.sha)`)
+	_, err := s.q().Exec(ctx, `DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM version_files vf WHERE vf.blob_sha = blobs.sha)
+		AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.blob_sha = blobs.sha)`)
 	return err
 }

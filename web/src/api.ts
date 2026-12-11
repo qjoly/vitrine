@@ -72,6 +72,14 @@ export type KVEntry = {
   updated_at: string;
   updated_by: UserRef | null;
 };
+export type AssetEntry = {
+  id: string;
+  name: string;
+  content_type: string;
+  size: number;
+  created_at: string;
+  uploaded_by: UserRef | null;
+};
 export type Token = {
   id: string;
   name: string;
@@ -250,6 +258,9 @@ export const api = {
   data: (id: string, scope: "shared" | "mine" | "all") => request<KVEntry[]>(`/api/artifacts/${enc(id)}/data${qs({ scope })}`),
   deleteData: (id: string, scope: string, key: string) =>
     request<void>(`/api/artifacts/${enc(id)}/data${qs({ scope, key })}`, { method: "DELETE" }),
+  assets: (id: string) => request<{ assets: AssetEntry[] }>(`/api/artifacts/${enc(id)}/assets`).then((r) => r.assets),
+  deleteAsset: (id: string, asset: string) =>
+    request<void>(`/api/artifacts/${enc(id)}/assets/${enc(asset)}`, { method: "DELETE" }),
   tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
   searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
   groups: () => request<string[]>("/api/groups"),

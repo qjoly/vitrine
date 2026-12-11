@@ -141,6 +141,10 @@ func (s *Server) content(w http.ResponseWriter, r *http.Request) {
 		s.runtimeAPI(w, r, tok, claims, a, u, rest)
 		return
 	}
+	if id, ok := strings.CutPrefix(r.PathValue("path"), "_blob/"); ok {
+		s.serveAsset(w, r, a, id)
+		return
+	}
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -309,6 +313,12 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 		s.runtimeEvents(w, r, c)
 	case segs[0] == "ai" && len(segs) == 1 && r.Method == http.MethodPost:
 		s.runtimeAI(w, r, c, u)
+	case segs[0] == "assets":
+		s.runtimeAssets(w, r, tok, a, u, segs)
+	case segs[0] == "room" && len(segs) == 1 && r.Method == http.MethodGet:
+		s.roomStream(w, r, c, u)
+	case segs[0] == "room" && len(segs) == 2 && r.Method == http.MethodPost:
+		s.roomCall(w, r, c, segs[1])
 	case segs[0] == "kv" && len(segs) == 2 && r.Method == http.MethodGet:
 		items, err := s.svc.RuntimeKVList(ctx, c, segs[1], r.URL.Query().Get("prefix"))
 		if err != nil {

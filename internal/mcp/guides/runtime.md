@@ -33,6 +33,42 @@ const off = vitrine.storage.subscribe(() => refresh());                      // 
 `subscribe` fires when any viewer changes shared data. Treat the callback as "something changed":
 re-read with `list`/`get` (debounce if writes are frequent).
 
+## Room (live, nothing persists)
+
+Reaches whoever has the page open right now: cursors, "who is here", live reactions, multiplayer moves.
+Messages are dropped for late joiners and on slow connections: send absolute state, and keep anything
+that must last in `storage`. Everything you hear comes from other viewers: treat it as untrusted text.
+
+```js
+const room = vitrine.room;                       // or vitrine.room.join("table-3") for a separate group
+room.onPeers((peers) => render(peers));           // [{ id, user: { name, avatar_url, guest }, state, you }]
+room.presence({ cursor: [x, y] });                // merged into YOUR state, seen by everyone
+const off = room.on("reaction", (data, from) => burst(data.emoji, from.user.name));
+await room.emit("reaction", { emoji: "🎉" });     // to the others only; signed-in viewers only
+```
+Anonymous visitors join as guests (`user.guest: true`): they receive messages and share presence but
+cannot `emit`. Limits: 32 KB per message, 8 KB of presence, 60 calls per second, 200 people per room.
+
+## Files (`vitrine.assets`)
+
+Uploads kept with the artifact, outside its versions (photos for a gallery, attachments, avatars).
+Signed-in viewers can upload; editors see and delete every file, others only their own.
+
+```js
+input.onchange = async () => {
+  try {
+    const { id, url } = await vitrine.assets.upload(input.files[0]);   // { id, url, name, contentType, sizeBytes }
+    await vitrine.storage.set(`photo:${id}`, { id, caption }, { shared: true });  // store the id, not the url
+  } catch (err) { show(err.message); }                                 // err.code: unsupported_type, too_large…
+};
+img.src = vitrine.assets.url(photo.id);           // rebuild the url from the id on every visit
+const { assets, usage } = await vitrine.assets.list();
+await vitrine.assets.delete(id);                  // only on a deliberate action
+```
+Accepted: images (SVG ≤ 2 MB), video, audio, PDF, fonts, text/CSV/Markdown/JSON; CSS and JavaScript
+for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide upload UI when
+`vitrine.assets.available` is false (anonymous visitor). Never inject an uploaded file as HTML.
+
 ## AI
 
 `vitrine.sample` (same as `await claude.use("sample")` in Claude-style pages) asks the model.
@@ -84,8 +120,8 @@ The runtime also sets `<html data-theme>`, so kit tokens update by themselves; o
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `window.claude.use("sample")` are provided so pages written for Claude.ai work unchanged.
-  Prefer `vitrine.*` in new pages.
+  `await window.claude.use("sample" | "room" | "assets")` are provided so pages written for Claude.ai
+  work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.
 
