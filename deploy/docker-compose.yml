@@ -17,7 +17,6 @@ services:
     environment:
       VITRINE_PUBLIC_URL: http://localhost:8080
       VITRINE_DATABASE_URL: postgres://vitrine:vitrine@postgres:5432/vitrine?sslmode=disable
-      VITRINE_SECRET: demo-secret-change-me-0123456789abcdef
       VITRINE_ADMIN_EMAIL: admin@example.com
       VITRINE_ADMIN_PASSWORD: admin-password
       VITRINE_OIDC_ISSUER: http://dex.localhost:5556/dex

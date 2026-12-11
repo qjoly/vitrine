@@ -88,7 +88,7 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_PUBLIC_URL` | `http://localhost:8080` | App URL (cookies, OAuth redirects, links) |
 | `VITRINE_CONTENT_URL` | public URL | Origin serving artifact content — use a separate host in production |
 | `VITRINE_DATABASE_URL` | `sqlite://vitrine.db` (`/data` in the image) | `sqlite:///path` or `postgres://…` |
-| `VITRINE_SECRET` | generated | Signing key for sessions and content tokens — set it explicitly |
+| `VITRINE_SECRET` | generated | Signing key for sessions and content tokens, at least 32 characters — set it explicitly |
 | `VITRINE_OIDC_ISSUER` | | Enables OIDC login |
 | `VITRINE_OIDC_CLIENT_ID` / `_CLIENT_SECRET` | | OIDC client (redirect URI: `<public>/auth/oidc/callback`) |
 | `VITRINE_OIDC_SCOPES` | `openid profile email` | Add `groups` if your IdP needs it |

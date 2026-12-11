@@ -36,6 +36,7 @@ type Server struct {
 	ai         ai.Client
 	aiLimit    *ai.Limiter
 	loginLimit *ai.Limiter
+	failLimit  *ai.Limiter // failed passwords per account
 	render     *render.Renderer
 	mcp        *mcp.Server
 	log        *slog.Logger
@@ -58,8 +59,10 @@ func New(o Options) *Server {
 		cfg: svc.Cfg, svc: svc, store: svc.Store, ai: o.AI, log: svc.Log,
 		aiLimit:    ai.NewLimiter(max(svc.Cfg.AI.RateLimit, 1), time.Minute),
 		loginLimit: ai.NewLimiter(10, 5*time.Minute),
-		render:     render.New(svc.Cfg.ESMCDN, svc.Cfg.ReactVersion, "/_kit/runtime.js?v="+svc.Cfg.Version),
-		spa:        o.SPA, kit: o.Kit, skill: o.Skill,
+		// Above what one IP may send, so a single client cannot lock an account out.
+		failLimit: ai.NewLimiter(50, 15*time.Minute),
+		render:    render.New(svc.Cfg.ESMCDN, svc.Cfg.ReactVersion, "/_kit/runtime.js?v="+svc.Cfg.Version),
+		spa:       o.SPA, kit: o.Kit, skill: o.Skill,
 	}
 	if svc.Cfg.OIDC.Enabled() {
 		s.oidc = auth.NewOIDC(svc.Cfg.OIDC, svc.Cfg.PublicURL.String())
@@ -106,6 +109,9 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			}
 		}()
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		if s.cfg.SecureCookies() {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(sw, r)
 	})
 }
@@ -190,12 +196,13 @@ type handler func(w http.ResponseWriter, r *http.Request) error
 // api wraps a handler with actor resolution, CSRF protection and error rendering.
 func (s *Server) api(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		actor, err := s.resolveActor(r)
+		actor, err := s.resolveActor(r, "pat")
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		if actor.Via == "web" && actor.User != nil && !safeMethod(r.Method) && !s.sameOrigin(r) {
+		// Signed out too: a cross-site login would plant the attacker's session.
+		if actor.Via == "web" && !safeMethod(r.Method) && !s.sameOrigin(r) {
 			writeErr(w, app.Forbidden("cross-site request rejected"))
 			return
 		}
@@ -252,12 +259,12 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 	return false
 }
 
-// resolveActor authenticates with a bearer token or the session cookie.
-func (s *Server) resolveActor(r *http.Request) (*app.Actor, error) {
+// resolveActor authenticates with a bearer token of the given kinds or the session cookie.
+func (s *Server) resolveActor(r *http.Request, kinds ...string) (*app.Actor, error) {
 	actor := &app.Actor{Via: "web", IP: clientIP(r)}
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		secret := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-		t, u, err := s.store.TokenBySecret(r.Context(), secret, "pat", "access")
+		t, u, err := s.store.TokenBySecret(r.Context(), secret, kinds...)
 		if err != nil {
 			return nil, &app.Error{Status: 401, Code: "unauthorized", Message: "invalid or expired token"}
 		}
@@ -278,19 +285,44 @@ func (s *Server) resolveActor(r *http.Request) (*app.Actor, error) {
 	return actor, nil
 }
 
+// clientIP trusts forwarding headers only from a private-network peer (the reverse proxy),
+// and takes the nearest hop it did not add itself: clients control the leftmost entries.
 func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ip, _, _ := strings.Cut(xff, ",")
-		return strings.TrimSpace(ip)
-	}
-	if ip := r.Header.Get("X-Real-Ip"); ip != "" {
-		return ip
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if !internalIP(host) {
+		return host
+	}
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		nearest := ""
+		hops := strings.Split(xff, ",")
+		for i := len(hops) - 1; i >= 0; i-- {
+			ip := strings.TrimSpace(hops[i])
+			if net.ParseIP(ip) == nil {
+				break
+			}
+			if !internalIP(ip) {
+				return ip
+			}
+			if nearest == "" {
+				nearest = ip
+			}
+		}
+		if nearest != "" {
+			return nearest
+		}
+	}
+	if ip := strings.TrimSpace(r.Header.Get("X-Real-Ip")); net.ParseIP(ip) != nil {
+		return ip
 	}
 	return host
+}
+
+func internalIP(s string) bool {
+	ip := net.ParseIP(s)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 // Signed cookies carry short-lived state (OIDC flow).

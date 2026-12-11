@@ -392,7 +392,7 @@ func (s *Service) Versions(ctx context.Context, actor *Actor, id string) ([]*Ver
 	}
 	out := make([]*VersionDTO, 0, len(vs))
 	for _, v := range vs {
-		out = append(out, versionView(v, users[v.AuthorID]))
+		out = append(out, versionView(v, refFor(actor, users[v.AuthorID])))
 	}
 	return out, nil
 }
@@ -427,7 +427,7 @@ func (s *Service) Version(ctx context.Context, actor *Actor, id, ref string) (*V
 	}
 	author, _ := s.Store.User(ctx, v.AuthorID)
 	files, err := s.Store.Files(ctx, v.ID)
-	return &VersionDetail{VersionDTO: versionView(v, author), Files: filesView(files)}, err
+	return &VersionDetail{VersionDTO: versionView(v, refFor(actor, author)), Files: filesView(files)}, err
 }
 
 func (s *Service) ReadFile(ctx context.Context, actor *Actor, id, ref, path string) (*store.File, []byte, *store.Version, error) {
