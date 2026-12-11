@@ -41,16 +41,17 @@ function Shell() {
 }
 
 const NAV = [
-  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/", label: "Home", icon: House, end: true, members: true },
   { to: "/shared", label: "Shared with me", icon: Users },
-  { to: "/explore", label: "Explore", icon: Compass },
+  { to: "/explore", label: "Explore", icon: Compass, members: true },
   { to: "/favorites", label: "Favorites", icon: Star },
-  { to: "/templates", label: "Templates", icon: LayoutTemplate },
+  { to: "/templates", label: "Templates", icon: LayoutTemplate, members: true },
 ];
 
 function Sidebar() {
   const palette = usePalette();
   const user = useUser();
+  const guest = user.role === "guest";
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
   const loc = useLocation();
 
@@ -73,12 +74,14 @@ function Sidebar() {
         <span>Search</span>
         <span className="kbd">{modKey}K</span>
       </button>
-      <NavLink to="/new" className="btn btn-dark btn-block sidebar-new">
-        <Plus /> New artifact
-      </NavLink>
+      {!guest && (
+        <NavLink to="/new" className="btn btn-dark btn-block sidebar-new">
+          <Plus /> New artifact
+        </NavLink>
+      )}
 
       <nav className="sidebar-nav" aria-label="Main">
-        {NAV.map(({ to, label, icon: I, end }) => (
+        {NAV.filter((n) => !(guest && n.members)).map(({ to, label, icon: I, end }) => (
           <NavLink key={to} to={to} end={end} className="nav-item">
             <I />
             <span>{label}</span>

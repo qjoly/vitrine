@@ -2,13 +2,14 @@
 
 export type UserRef = { id: string; name: string; email: string; avatar_url: string };
 export type User = UserRef & {
-  role: "admin" | "member";
+  role: UserRole;
   groups: string[];
   auth: "password" | "oidc";
   disabled: boolean;
   created_at: string;
   last_login_at: string | null;
 };
+export type UserRole = "admin" | "member" | "guest";
 export type Via = "web" | "mcp" | "api" | "cli";
 export type VersionSummary = {
   id: string;
@@ -123,6 +124,7 @@ export type AdminSettings = {
   logo_url: string;
   allow_public: boolean;
   signup: boolean;
+  default_role: "member" | "guest";
 };
 export type Stats = { users: number; artifacts: number; versions: number; comments: number; storage_bytes: number };
 export type Page<T> = { items: T[]; next_cursor: string | null };
@@ -270,9 +272,9 @@ export const api = {
 
   admin: {
     users: (q?: string) => request<AdminUser[]>(`/api/admin/users${qs({ q })}`),
-    createUser: (b: { email: string; name: string; password?: string; role: "admin" | "member" }) =>
+    createUser: (b: { email: string; name: string; password?: string; role: UserRole }) =>
       request<User>("/api/admin/users", { body: b }),
-    updateUser: (id: string, b: { name?: string; role?: "admin" | "member"; disabled?: boolean; groups?: string[]; password?: string }) =>
+    updateUser: (id: string, b: { name?: string; role?: UserRole; disabled?: boolean; groups?: string[]; password?: string }) =>
       request<User>(`/api/admin/users/${enc(id)}`, { method: "PATCH", body: b }),
     deleteUser: (id: string) => request<void>(`/api/admin/users/${enc(id)}`, { method: "DELETE" }),
     audit: (p: { limit?: number; cursor?: string; action?: string; actor?: string }) =>

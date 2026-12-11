@@ -79,6 +79,7 @@ function Palette({ onClose }: { onClose: () => void }) {
       run: () => go(`/a/${a.id}`),
       group: ql ? "Artifacts" : "Recent",
     }));
+    const membersOnly = new Set(["new", "home", "explore", "tpl"]);
     const actions: Item[] = [
       { id: "new", label: "New artifact", icon: <Plus />, run: () => go("/new"), group: "Actions" },
       { id: "home", label: "Go to Home", icon: <House />, run: () => go("/"), group: "Actions" },
@@ -100,7 +101,9 @@ function Palette({ onClose }: { onClose: () => void }) {
         group: "Actions",
       },
       ...(user?.role === "admin" ? [{ id: "admin", label: "Administration", icon: <Shield />, run: () => go("/admin"), group: "Actions" }] : []),
-    ].filter((i) => !ql || i.label.toLowerCase().includes(ql));
+    ]
+      .filter((i) => !(user?.role === "guest" && membersOnly.has(i.id)))
+      .filter((i) => !ql || i.label.toLowerCase().includes(ql));
     return [...artifacts, ...actions];
   }, [q, results, recent, theme, toggle, go, onClose, user]);
 

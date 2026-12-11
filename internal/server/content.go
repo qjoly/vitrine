@@ -169,8 +169,11 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 		"ls":       s.svc.LocalStorageSnapshot(r.Context(), c),
 	}
 	if u != nil {
-		b["user"] = map[string]string{"id": u.ID, "name": u.Name, "email": u.Email}
+		b["user"] = runtimeUser(u)
 	}
+	// What the viewer may do, for the page to offer only those controls (the server still enforces).
+	edit := role == "owner" || role == "editor"
+	b["can"] = map[string]bool{"data.write": u != nil, "files.write": edit, "assets.write": edit, "people.add": role == "owner"}
 	return b
 }
 
@@ -308,7 +311,9 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 			writeJSON(w, 200, nil)
 			return
 		}
-		writeJSON(w, 200, map[string]string{"id": u.ID, "name": u.Name, "email": u.Email})
+		writeJSON(w, 200, runtimeUser(u))
+	case segs[0] == "people" && len(segs) == 1 && r.Method == http.MethodGet:
+		s.runtimePeople(w, r, u)
 	case segs[0] == "events" && r.Method == http.MethodGet:
 		s.runtimeEvents(w, r, c)
 	case segs[0] == "ai" && len(segs) == 1 && r.Method == http.MethodPost:

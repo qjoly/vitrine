@@ -5,8 +5,24 @@ Calls fail (reject) when the viewer has no right to do the operation: always `tr
 
 ```js
 vitrine.artifact            // { id, title, version, role }  version = number viewed; role = "owner" | "editor" | "viewer"
-await vitrine.user()        // { id, name, email } or null for anonymous public viewers
+await vitrine.user()        // { id, name, email, avatar_url, guest } or null for anonymous public viewers
 ```
+
+## People (`vitrine.user.*`, same as `await claude.use("user")`)
+
+Store **ids only**; resolve names every time you render (they change, and differ per viewer).
+Guests (`guest: true`) are outside accounts that only see what is shared with them; they get no emails.
+
+```js
+const u = vitrine.user;
+await u.isOwner(); await u.canEdit();           // booleans
+await u.can("data.write");                      // "data.write" | "files.write" | "assets.write" | "people.add"; null when signed out
+const me = await u.me();                        // { id, name, avatarUrl, color, email, isOwner, canEdit }, never null
+const ps = await u.profiles(idsOnScreen);       // { [id]: { id, name, avatarUrl, color, guest, isMe } }
+cell.textContent = ps[id].name || "Someone";    // "" when unknown: use ||, never ??
+const hits = await u.search(input.value);       // up to 8 people, for pickers; [] for guests and anonymous
+```
+Names are other people's input: set them with `textContent`.
 
 ## Storage
 
@@ -107,6 +123,42 @@ await sample("What is 12 × 7?", { tools: [{
 - Show a spinner or stream the text while waiting.
 - `vitrine.ai.complete(input, {system, max_tokens})` → `Promise<string>` still works.
 
+## Comments (`vitrine.comments`, same as `await claude.use("comments")`)
+
+The page writes comments as the viewer; the viewer's Comments panel shows every thread, so never build a list.
+Only inside the Vitrine viewer and for signed-in viewers (`claude.use("comments")` resolves `null` elsewhere).
+The viewer is asked once per artifact before the first write. Call writes from a click, never on load.
+
+```js
+const c = vitrine.comments;
+await c.openComposer({ element: card });         // opens the panel's composer pinned to it; no consent needed
+const anchor = await c.anchorFor(card);
+const { threadId } = await c.create({ anchor, text: "Typo here" }); // plain text, ≤ 4 KB
+await c.reply(threadId, "Fixed");
+await c.resolve(threadId, true);
+await c.delete(threadId);                        // author or owner only
+```
+Rejections carry `code`: `consent_required` (keep the draft), `forbidden`, `invalid`, `not_found`,
+`rate_limited`, `unavailable`. `sendToClaude` rejects with `claude_unavailable`; `canSendToClaude()` is `"off"`.
+
+## Viewer controls (`vitrine.ui`, same as `await claude.use("ui")`)
+
+An app can draw the viewer's Share and Comment buttons in its own header; the viewer then hides its own
+(Share stays in its ⋯ menu). Tags need no script and stay hidden outside the viewer:
+```html
+<claude-header><h1>Kanban</h1></claude-header>          <!-- your row, then Share/Comment at the end -->
+<claude-comment></claude-comment>                       <!-- one control, drawn as a button -->
+<claude-share hidden><button class="btn">Invite</button></claude-share> <!-- drives your own button -->
+```
+Style the drawn buttons with `--claude-color`, `--claude-background`, `--claude-radius`, `--claude-height`,
+`--claude-font-family`. From script:
+```js
+const ui = await claude.use("ui");               // null outside the viewer
+const share = await ui.share({ at: btn, change: (s) => { btn.hidden = !s; } });
+btn.onclick = () => share.set({ open: true });   // comment: s = { label, count, open, mode, list }
+```
+`<meta name="vitrine-ui" content="all">` hides the viewer's buttons without drawing any. `people` is always null.
+
 ## Theme
 
 ```js
@@ -120,7 +172,7 @@ The runtime also sets `<html data-theme>`, so kit tokens update by themselves; o
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `await window.claude.use("sample" | "room" | "assets")` are provided so pages written for Claude.ai
+  `await window.claude.use("sample" | "room" | "assets" | "user" | "comments" | "ui")` are provided so pages written for Claude.ai
   work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.

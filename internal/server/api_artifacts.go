@@ -505,6 +505,9 @@ func (s *Server) tags(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) searchUsers(w http.ResponseWriter, r *http.Request) error {
+	if actorOf(r).User.IsGuest() {
+		return app.Forbidden("guests cannot browse the directory")
+	}
 	users, err := s.store.SearchUsers(r.Context(), r.URL.Query().Get("q"), 10)
 	if err != nil {
 		return err
@@ -518,6 +521,9 @@ func (s *Server) searchUsers(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) groups(w http.ResponseWriter, r *http.Request) error {
+	if actorOf(r).User.IsGuest() {
+		return app.Forbidden("guests cannot browse the directory")
+	}
 	g, err := s.store.Groups(r.Context())
 	if err != nil {
 		return err

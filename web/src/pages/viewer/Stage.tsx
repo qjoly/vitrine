@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Anchor } from "../../api";
 import { SANDBOX } from "../../lib/viewTokens";
+import type { PageRequest, Reply } from "./pageBridge";
 
 export type StageHandle = {
   post: (type: string, payload?: Record<string, unknown>) => void;
@@ -15,16 +16,19 @@ type Props = {
   onReady?: (title: string) => void;
   onPick?: (a: Anchor) => void;
   onPickCancel?: () => void;
+  // What the viewer offers the page (comments, ui), and how it answers the page's requests.
+  host?: Record<string, unknown>;
+  onRequest?: (d: PageRequest, reply: Reply) => void;
   children?: React.ReactNode;
 };
 
 // Hosts the sandboxed artifact iframe and crossfades between URLs (versions).
-export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme, onReady, onPick, onPickCancel, children }, ref) {
+export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme, onReady, onPick, onPickCancel, host, onRequest, children }, ref) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const refs = useRef(new Map<string, HTMLIFrameElement>());
   const box = useRef<HTMLDivElement>(null);
-  const cb = useRef({ onReady, onPick, onPickCancel, theme });
-  cb.current = { onReady, onPick, onPickCancel, theme };
+  const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest });
+  cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest };
 
   useEffect(() => {
     if (!url) return;
@@ -49,6 +53,10 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
   }, [theme, active]);
 
   useEffect(() => {
+    if (host) postTo(active(), "host", { host });
+  }, [host, active]);
+
+  useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       const d = e.data;
       if (!d || d.vitrine !== 1) return;
@@ -58,6 +66,7 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
       switch (d.type) {
         case "ready":
           postTo(src, "theme", { theme: cb.current.theme });
+          if (cb.current.host) postTo(src, "host", { host: cb.current.host });
           cb.current.onReady?.(String(d.title ?? ""));
           break;
         case "pick:result":
@@ -66,6 +75,11 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
         case "pick:cancel":
           cb.current.onPickCancel?.();
           break;
+        default:
+          if (typeof d.type === "string" && /^(comments|ui):/.test(d.type)) {
+            const rid = d.rid;
+            cb.current.onRequest?.(d as PageRequest, (value, error) => postTo(src, "reply", error ? { rid, error } : { rid, value }));
+          }
       }
     };
     window.addEventListener("message", onMsg);

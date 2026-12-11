@@ -23,7 +23,7 @@ func (s *Service) List(ctx context.Context, actor *Actor, in ListInput) ([]*Arti
 	}
 	offset, _ := strconv.Atoi(in.Cursor)
 	arts, more, err := s.Store.ListArtifacts(ctx, store.ListParams{
-		UserID: actor.User.ID, Groups: actor.User.Groups, Filter: in.Filter, Query: in.Query,
+		UserID: actor.User.ID, Groups: actor.User.Groups, Guest: actor.User.IsGuest(), Filter: in.Filter, Query: in.Query,
 		Tag: in.Tag, Sort: in.Sort, Limit: in.Limit, Offset: offset,
 	})
 	if err != nil {
@@ -76,9 +76,20 @@ func (s *Service) newVersion(actor *Actor, files map[string][]byte) *store.NewVe
 	}
 }
 
-func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*ArtifactDTO, error) {
+// canCreate keeps guests to the artifacts shared with them.
+func canCreate(actor *Actor) error {
 	if actor.User == nil {
-		return nil, Unauthorized()
+		return Unauthorized()
+	}
+	if actor.User.IsGuest() {
+		return Forbidden("guests cannot create artifacts")
+	}
+	return nil
+}
+
+func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*ArtifactDTO, error) {
+	if err := canCreate(actor); err != nil {
+		return nil, err
 	}
 	if len(in.Files) == 0 {
 		return nil, BadRequest("files are required")
@@ -472,12 +483,12 @@ func (s *Service) RestoreVersion(ctx context.Context, actor *Actor, id, ref stri
 
 // Fork copies the live version of an artifact into a new private artifact.
 func (s *Service) Fork(ctx context.Context, actor *Actor, id, title string) (*ArtifactDTO, error) {
+	if err := canCreate(actor); err != nil {
+		return nil, err
+	}
 	src, _, err := s.Load(ctx, actor, id, "viewer")
 	if err != nil {
 		return nil, err
-	}
-	if actor.User == nil {
-		return nil, Unauthorized()
 	}
 	if title = strings.TrimSpace(title); title == "" {
 		title = src.Title
@@ -528,8 +539,11 @@ func (s *Service) Shares(ctx context.Context, actor *Actor, id string) ([]*Share
 	for _, sh := range shares {
 		d := &ShareDTO{Type: sh.PrincipalType, Principal: sh.Principal, Role: sh.Role}
 		if u := users[sh.Principal]; sh.PrincipalType == "user" && u != nil {
-			r := Ref(u)
-			d.User, d.Principal = &r, u.Email
+			r := refFor(actor, u)
+			d.User, d.Principal = &r, r.Email
+			if r.Email == "" {
+				d.Principal = u.ID
+			}
 		}
 		out = append(out, d)
 	}

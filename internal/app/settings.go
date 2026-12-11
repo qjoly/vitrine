@@ -14,6 +14,8 @@ type Settings struct {
 	LogoURL      string `json:"logo_url"`
 	AllowPublic  bool   `json:"allow_public"`
 	Signup       bool   `json:"signup"`
+	// DefaultRole is given to new accounts: member, or guest to keep open sign-ups contained.
+	DefaultRole string `json:"default_role"`
 }
 
 const settingsKey = "instance"
@@ -21,7 +23,7 @@ const settingsKey = "instance"
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func (s *Service) defaults() Settings {
-	return Settings{InstanceName: "Vitrine", AccentColor: "#E2553A", AllowPublic: s.Cfg.AllowPublic, Signup: s.Cfg.Signup}
+	return Settings{InstanceName: "Vitrine", AccentColor: "#E2553A", AllowPublic: s.Cfg.AllowPublic, Signup: s.Cfg.Signup, DefaultRole: "member"}
 }
 
 // Settings returns cached instance settings (refreshed every 15s for multi-replica setups).
@@ -50,6 +52,12 @@ func (s *Service) SaveSettings(ctx context.Context, actor *Actor, st Settings) (
 	}
 	if len(st.LogoURL) > 500 {
 		return st, BadRequest("logo_url is too long")
+	}
+	if st.DefaultRole == "" {
+		st.DefaultRole = "member"
+	}
+	if st.DefaultRole != "member" && st.DefaultRole != "guest" {
+		return st, BadRequest("default_role must be member or guest")
 	}
 	b, _ := json.Marshal(st)
 	if err := s.Store.SetSetting(ctx, settingsKey, string(b)); err != nil {

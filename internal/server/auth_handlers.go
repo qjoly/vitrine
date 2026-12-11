@@ -98,7 +98,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	u := &store.User{Email: in.Email, Name: strings.TrimSpace(in.Name), PasswordHash: hash}
+	u := &store.User{Email: in.Email, Name: strings.TrimSpace(in.Name), PasswordHash: hash, Role: s.svc.Settings(r.Context()).DefaultRole}
 	if count == 0 {
 		u.Role = "admin"
 	}
@@ -374,7 +374,7 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 			revoke = u.PasswordHash != ""
 			u.OIDCIssuer, u.OIDCSubject, u.PasswordHash = id.Issuer, id.Subject, ""
 		case store.ErrNotFound:
-			u = &store.User{Email: id.Email, OIDCIssuer: id.Issuer, OIDCSubject: id.Subject}
+			u = &store.User{Email: id.Email, OIDCIssuer: id.Issuer, OIDCSubject: id.Subject, Role: s.svc.Settings(ctx).DefaultRole}
 			created = true
 		default:
 			return nil, err
@@ -395,9 +395,11 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 		}
 	}
 	if len(s.cfg.OIDC.AdminGroups) > 0 {
-		u.Role = "member"
+		// Admin groups grant and revoke admin; a guest stays a guest otherwise.
 		if auth.Intersects(id.Groups, s.cfg.OIDC.AdminGroups) {
 			u.Role = "admin"
+		} else if u.Role == "admin" || u.Role == "" {
+			u.Role = "member"
 		}
 	} else if admins, _ := s.store.CountAdmins(ctx); admins == 0 {
 		u.Role = "admin" // first user of a fresh instance
