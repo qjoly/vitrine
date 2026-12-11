@@ -236,6 +236,11 @@ func TestMCP(t *testing.T) {
 		if len(content) == 0 {
 			t.Fatalf("%s: no content: %v", name, out)
 		}
+		if sc, ok := res["structuredContent"]; ok {
+			if _, obj := sc.(map[string]any); !obj {
+				t.Fatalf("%s: structuredContent must be an object, got %T", name, sc)
+			}
+		}
 		isErr, _ := res["isError"].(bool)
 		return str(content[0].(map[string]any), "text"), isErr
 	}
@@ -270,6 +275,9 @@ func TestMCP(t *testing.T) {
 	}
 	if text, isErr := call("edit_artifact", map[string]any{"id": id, "base_version": v1, "edits": []map[string]string{{"old_text": "team", "new_text": "x"}}}); !isErr || !strings.Contains(text, "live version") {
 		t.Fatalf("stale edit must conflict: %s", text)
+	}
+	if text, isErr := call("data_list", map[string]any{"id": id}); isErr || !strings.Contains(text, "0 entries") {
+		t.Fatalf("data_list: %s", text)
 	}
 	_, vs, _ := c.do("GET", "/api/artifacts/"+id, nil)
 	if str(vs, "version", "via") != "mcp" {
