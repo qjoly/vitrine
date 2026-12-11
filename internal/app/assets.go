@@ -212,3 +212,46 @@ func (s *Service) RemoveAsset(ctx context.Context, actor *Actor, id, assetID str
 	}
 	return s.DeleteAsset(ctx, a, actor.User, assetID)
 }
+
+// AddAssets uploads files to an artifact on behalf of an editor (MCP). It stops at the first refusal.
+func (s *Service) AddAssets(ctx context.Context, actor *Actor, id string, files []NamedFile) ([]*store.Asset, error) {
+	a, _, err := s.Load(ctx, actor, id, "editor")
+	if err != nil {
+		return nil, err
+	}
+	if a.DeletedAt > 0 {
+		return nil, BadRequest("the artifact is in the trash; restore it first")
+	}
+	var out []*store.Asset
+	for i, f := range files {
+		asset, err := s.UploadAsset(ctx, a, actor.User, f.Name, "", f.Data)
+		if err != nil {
+			e := AsError(err)
+			e.Message = fmt.Sprintf("files[%d] (%s): %s", i, f.Name, e.Message)
+			if len(out) > 0 {
+				e.Message += fmt.Sprintf("; the %d files before it were stored", len(out))
+			}
+			return out, e
+		}
+		out = append(out, asset)
+	}
+	return out, nil
+}
+
+type NamedFile struct {
+	Name string
+	Data []byte
+}
+
+// ReadAsset returns an uploaded file to anyone who may view the artifact, as its page would.
+func (s *Service) ReadAsset(ctx context.Context, actor *Actor, id, assetID string) (*store.Asset, []byte, error) {
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return nil, nil, err
+	}
+	asset, data, err := s.Store.AssetData(ctx, a.ID, assetID)
+	if err == store.ErrNotFound {
+		return nil, nil, NotFound("file")
+	}
+	return asset, data, err
+}

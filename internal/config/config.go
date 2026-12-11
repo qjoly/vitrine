@@ -75,6 +75,8 @@ type Config struct {
 	ReactVersion    string
 	AI              AI
 	SMTP            SMTP
+	Webhooks        bool // users may send notifications to a webhook
+	WebhookPrivate  bool // webhooks may reach private networks and plain http
 	MaxFileSize     int64
 	MaxArtifactSize int64
 	SessionTTL      time.Duration
@@ -96,20 +98,22 @@ func origin(u *url.URL) string { return u.Scheme + "://" + u.Host }
 
 func Load(version string) (*Config, error) {
 	c := &Config{
-		Listen:        env("VITRINE_LISTEN", ":8080"),
-		DatabaseURL:   env("VITRINE_DATABASE_URL", "sqlite://vitrine.db"),
-		Secret:        os.Getenv("VITRINE_SECRET"),
-		PasswordLogin: envBool("VITRINE_PASSWORD_LOGIN", true),
-		Signup:        envBool("VITRINE_SIGNUP", false),
-		AdminEmail:    strings.ToLower(strings.TrimSpace(os.Getenv("VITRINE_ADMIN_EMAIL"))),
-		AdminPassword: os.Getenv("VITRINE_ADMIN_PASSWORD"),
-		AllowPublic:   envBool("VITRINE_ALLOW_PUBLIC", true),
-		Network:       env("VITRINE_ARTIFACT_NETWORK", "cdn"),
-		AllowedHosts:  envList("VITRINE_ARTIFACT_ALLOWED_HOSTS"),
-		ESMCDN:        strings.TrimRight(env("VITRINE_ESM_CDN", "https://esm.sh"), "/"),
-		ReactVersion:  env("VITRINE_REACT_VERSION", "19"),
-		LogFormat:     env("VITRINE_LOG_FORMAT", "text"),
-		Version:       version,
+		Listen:         env("VITRINE_LISTEN", ":8080"),
+		DatabaseURL:    env("VITRINE_DATABASE_URL", "sqlite://vitrine.db"),
+		Secret:         os.Getenv("VITRINE_SECRET"),
+		PasswordLogin:  envBool("VITRINE_PASSWORD_LOGIN", true),
+		Signup:         envBool("VITRINE_SIGNUP", false),
+		AdminEmail:     strings.ToLower(strings.TrimSpace(os.Getenv("VITRINE_ADMIN_EMAIL"))),
+		AdminPassword:  os.Getenv("VITRINE_ADMIN_PASSWORD"),
+		AllowPublic:    envBool("VITRINE_ALLOW_PUBLIC", true),
+		Network:        env("VITRINE_ARTIFACT_NETWORK", "cdn"),
+		AllowedHosts:   envList("VITRINE_ARTIFACT_ALLOWED_HOSTS"),
+		ESMCDN:         strings.TrimRight(env("VITRINE_ESM_CDN", "https://esm.sh"), "/"),
+		ReactVersion:   env("VITRINE_REACT_VERSION", "19"),
+		LogFormat:      env("VITRINE_LOG_FORMAT", "text"),
+		Webhooks:       envBool("VITRINE_WEBHOOKS", true),
+		WebhookPrivate: envBool("VITRINE_WEBHOOK_ALLOW_PRIVATE", false),
+		Version:        version,
 		OIDC: OIDC{
 			// Kept verbatim: discovery compares it byte for byte (authentik ends it with a slash).
 			Issuer:        strings.TrimSpace(os.Getenv("VITRINE_OIDC_ISSUER")),

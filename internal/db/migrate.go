@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -258,6 +258,15 @@ CREATE TABLE notify_prefs (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   email INTEGER NOT NULL
 );
+`
+
+// schemaV5 adds a notification webhook per user.
+const schemaV5 = `
+ALTER TABLE notify_prefs ADD COLUMN webhook_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_format TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_at BIGINT NOT NULL DEFAULT 0
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

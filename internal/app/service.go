@@ -13,13 +13,15 @@ import (
 	"github.com/qjoly/vitrine/internal/events"
 	"github.com/qjoly/vitrine/internal/mail"
 	"github.com/qjoly/vitrine/internal/store"
+	"github.com/qjoly/vitrine/internal/webhook"
 )
 
 type Service struct {
 	Cfg    *config.Config
 	Store  *store.Store
 	Events *events.Broker
-	Mail   mail.Sender // nil: no notification emails
+	Mail   mail.Sender     // nil: no notification emails
+	Hooks  *webhook.Sender // nil: no notification webhooks
 	Log    *slog.Logger
 	Secret []byte
 

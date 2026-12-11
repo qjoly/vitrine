@@ -22,8 +22,8 @@ Don't publish short answers, code meant for a repository, or anything the user a
 
 MCP server `vitrine` ({{MCP_URL}}). Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`,
 `publish_artifact`, `edit_artifact`, `restore_version`, `delete_artifact`, `share_artifact`, `list_versions`,
-`read_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
-`list_assets`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
+`read_comments`, `read_all_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
+`list_assets`, `upload_asset`, `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
 
 If these tools are missing, see **Fallback without MCP** below.
 
@@ -45,7 +45,7 @@ If these tools are missing, see **Fallback without MCP** below.
      `old_text` must match exactly once (copy it from `read_artifact`).
    - big change → `publish_artifact {id, base_version, content | files, mode: "patch", message}`.
    - always pass the latest `base_version`; on `conflict`, `read_artifact` again and redo the change.
-7. **Feedback loop**: `read_comments {id}` → fix → `reply_comment {id, parent_id, body: "Fixed in v5: …"}`
+7. **Feedback loop**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, body: "Fixed in v5: …"}`
    → `resolve_comment {comment_id}`. Comments may anchor to an element (`anchor.selector`, `anchor.text`).
 8. **Collected data**: `data_list {id, scope: "shared"}` returns what a page stored (survey answers, votes…).
 

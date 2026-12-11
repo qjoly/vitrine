@@ -141,7 +141,9 @@ Artifacts
 - `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
 - `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
   `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
-- `GET|PUT /api/notifications/prefs {email}` → `{email, email_available}`
+- `GET|PUT /api/notifications/prefs {email?, webhook_url?, webhook_format?}` →
+  `{email, email_available, webhook: {url, format, secret, status, at} | null, webhook_available}`;
+  an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
 - `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
@@ -222,6 +224,13 @@ get replies, a user added to an artifact gets `share`. Muting an artifact (`foll
 Nobody hears about their own actions or about artifacts they cannot open. New ones are emailed when SMTP is set
 and the user kept email on; kept 90 days.
 
+Webhooks (members only): each new notification is POSTed to the user's https URL as `chat` (`{text}`, Slack,
+Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Title` and `Click` headers) or `json`
+(`{event, title, excerpt, url, artifact, actor, version?, comment_id?, created_at}`). Every request carries
+`X-Vitrine-Event` and `X-Vitrine-Signature: sha256=<hex HMAC of the body with the user's secret>`. Private,
+loopback and link-local addresses are refused after DNS resolution, redirects are not followed, and failures
+(network, 5xx, 429) are retried twice; the last status shows in Settings.
+
 Guests (`role: guest`) see only what is shared with them (plus public links), cannot create or fork artifacts,
 cannot list users or groups, and get no emails. `default_role` in admin settings applies to new accounts.
 
@@ -232,9 +241,9 @@ The parent must check `event.source === iframe.contentWindow`.
 `POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
-`edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`,
-`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `copy_asset`,
-`copy_file`, `list_templates`, `create_from_template`.
+`edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`, `read_all_comments`,
+`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
+`read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
 
 ## Visual identity (shared by app and kit)
 

@@ -143,6 +143,10 @@ spec:
             - name: VITRINE_SMTP_FROM
               value: {{ . | quote }}
             {{- end }}
+            - name: VITRINE_WEBHOOKS
+              value: {{ .Values.webhooks.enabled | quote }}
+            - name: VITRINE_WEBHOOK_ALLOW_PRIVATE
+              value: {{ .Values.webhooks.allowPrivate | quote }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

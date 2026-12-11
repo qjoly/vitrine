@@ -1,12 +1,18 @@
 package server_test
 
 import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/mail"
+	"github.com/qjoly/vitrine/internal/webhook"
 )
 
 type fakeMail struct {
@@ -143,5 +149,63 @@ func TestNotifications(t *testing.T) {
 	alice.do("DELETE", "/api/artifacts/"+id+"/shares/user/bob@example.com", nil)
 	if list, n := inbox(t, bob); n != 0 || len(list) != 0 {
 		t.Fatalf("no notifications once access is gone: %d %v", n, list)
+	}
+}
+
+func TestNotificationWebhook(t *testing.T) {
+	t.Setenv("VITRINE_SIGNUP", "true")
+	got := make(chan map[string]any, 8)
+	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&e)
+		e["_sig"] = r.Header.Get("X-Vitrine-Signature")
+		got <- e
+	}))
+	defer sink.Close()
+	base := setupWith(t, nil, func(s *app.Service) { s.UseWebhooks(webhook.New(true, slog.New(slog.DiscardHandler))) })
+	alice, bob := newClient(t, base), newClient(t, base)
+	alice.do("POST", "/api/auth/signup", map[string]any{"email": "alice@example.com", "name": "Alice", "password": "correct horse battery"})
+	bob.do("POST", "/api/auth/signup", map[string]any{"email": "bob@example.com", "name": "Bob", "password": "bob password 12"})
+
+	if code, _, _ := alice.do("PUT", "/api/notifications/prefs", map[string]any{"webhook_url": sink.URL, "webhook_format": "teams"}); code != 400 {
+		t.Fatalf("unknown format: %d", code)
+	}
+	code, p, _ := alice.do("PUT", "/api/notifications/prefs", map[string]any{"webhook_url": sink.URL})
+	secret := str(p, "webhook", "secret")
+	if code != 200 || str(p, "webhook", "format") != "json" || len(secret) < 20 || p["email"] != true {
+		t.Fatalf("save webhook: %d %v", code, p)
+	}
+	if code, out, _ := alice.do("POST", "/api/notifications/webhook/test", nil); code != 200 || str(out, "status") != "200 OK" {
+		t.Fatalf("test webhook: %d %v", code, out)
+	}
+	if e := <-got; str(e, "event") != "test" {
+		t.Fatalf("test event: %v", e)
+	}
+
+	_, a, _ := alice.do("POST", "/api/artifacts", map[string]any{"title": "Plan", "files": []map[string]string{{"path": "index.html", "content": "<p>1</p>"}}})
+	alice.do("POST", "/api/artifacts/"+str(a, "id")+"/shares", map[string]any{"type": "user", "principal": "bob@example.com", "role": "viewer"})
+	bob.do("POST", "/api/artifacts/"+str(a, "id")+"/comments", map[string]any{"body": "Ship it"})
+	select {
+	case e := <-got:
+		if str(e, "event") != "comment" || str(e, "title") != "Bob commented on Plan" || str(e, "excerpt") != "Ship it" || str(e, "artifact", "id") != str(a, "id") {
+			t.Fatalf("comment event: %v", e)
+		}
+		if !strings.HasPrefix(str(e, "_sig"), "sha256=") {
+			t.Fatalf("unsigned: %v", e)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no webhook for the comment")
+	}
+	for i := 0; i < 50; i++ {
+		if _, p, _ = alice.do("GET", "/api/notifications/prefs", nil); str(p, "webhook", "status") == "200 OK" && str(p, "webhook", "at") != "" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if str(p, "webhook", "status") != "200 OK" || str(p, "webhook", "secret") != secret {
+		t.Fatalf("last delivery: %v", p)
+	}
+	if _, p, _ = alice.do("PUT", "/api/notifications/prefs", map[string]any{"webhook_url": ""}); p["webhook"] != nil {
+		t.Fatalf("remove webhook: %v", p)
 	}
 }

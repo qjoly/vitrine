@@ -104,7 +104,13 @@ export type Notification = {
   created_at: string;
   read: boolean;
 };
-export type NotifyPrefs = { email: boolean; email_available: boolean };
+export type WebhookFormat = "chat" | "discord" | "text" | "json";
+export type NotifyPrefs = {
+  email: boolean;
+  email_available: boolean;
+  webhook: { url: string; format: WebhookFormat; secret: string; status: string; at: string | null } | null;
+  webhook_available: boolean;
+};
 export type Token = {
   id: string;
   name: string;
@@ -299,7 +305,9 @@ export const api = {
   unreadNotifications: () => request<{ unread: number }>("/api/notifications/unread", { quiet401: true }).then((r) => r.unread),
   readNotifications: (ids?: string[]) => request<void>("/api/notifications/read", { body: { ids } }),
   notifyPrefs: () => request<NotifyPrefs>("/api/notifications/prefs"),
-  saveNotifyPrefs: (email: boolean) => request<NotifyPrefs>("/api/notifications/prefs", { method: "PUT", body: { email } }),
+  saveNotifyPrefs: (b: { email?: boolean; webhook_url?: string; webhook_format?: WebhookFormat }) =>
+    request<NotifyPrefs>("/api/notifications/prefs", { method: "PUT", body: b }),
+  testWebhook: () => request<{ status: string }>("/api/notifications/webhook/test", { body: {} }).then((r) => r.status),
   tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
   searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
   groups: () => request<string[]>("/api/groups"),

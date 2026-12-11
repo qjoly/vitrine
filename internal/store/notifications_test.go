@@ -78,21 +78,30 @@ func TestNotificationStore(t *testing.T) {
 		t.Fatalf("only the coalesced version is left: %+v %v", list, err)
 	}
 
-	if on, err := s.NotifyEmail(ctx, u.ID); err != nil || !on {
-		t.Fatalf("email defaults on: %v %v", on, err)
+	if p, err := s.NotifyPrefs(ctx, u.ID); err != nil || !p.Email || p.WebhookURL != "" {
+		t.Fatalf("email defaults on, no webhook: %+v %v", p, err)
 	}
-	for _, on := range []bool{false, true, false} {
-		if err := s.SetNotifyEmail(ctx, u.ID, on); err != nil {
+	for _, url := range []string{"https://a.example/hook", "https://b.example/hook"} {
+		if err := s.SaveNotifyPrefs(ctx, u.ID, &Prefs{Email: false, WebhookURL: url, WebhookFormat: "json", WebhookSecret: "k"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if on, _ := s.NotifyEmail(ctx, u.ID); on {
-		t.Fatal("email preference not saved")
+	if err := s.SetWebhookStatus(ctx, u.ID, "200 OK"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.NotifyPrefs(ctx, u.ID); p.Email || p.WebhookURL != "https://b.example/hook" || p.WebhookStatus != "200 OK" || p.WebhookAt == 0 {
+		t.Fatalf("preferences not saved: %+v", p)
 	}
 
 	b := &Artifact{OwnerID: u.ID, Title: "B"}
 	if _, err := s.CreateArtifact(ctx, b, &NewVersion{Files: map[string][]byte{"index.html": []byte("y")}, AuthorID: u.ID}); err != nil {
 		t.Fatal(err)
+	}
+	if err := s.CreateComment(ctx, &Comment{ArtifactID: a.ID, AuthorID: u.ID, Body: "hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if act, err := s.CommentActivity(ctx, []string{a.ID, b.ID}); err != nil || len(act) != 1 || act[a.ID] == 0 {
+		t.Fatalf("activity only on A: %v %v", act, err)
 	}
 	src := &Asset{ArtifactID: a.ID, OwnerID: u.ID, Name: "p.png", ContentType: "image/png"}
 	if err := s.CreateAsset(ctx, src, []byte("png")); err != nil {

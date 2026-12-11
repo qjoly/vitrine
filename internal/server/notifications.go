@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"strconv"
+
+	"github.com/qjoly/vitrine/internal/app"
 )
 
 func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) error {
@@ -48,17 +50,24 @@ func (s *Server) notifyPrefs(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) saveNotifyPrefs(w http.ResponseWriter, r *http.Request) error {
-	var in struct {
-		Email bool `json:"email"`
-	}
-	if err := readJSON(r, &in, 4<<10); err != nil {
+	var in app.PrefsInput
+	if err := readJSON(r, &in, 8<<10); err != nil {
 		return err
 	}
-	p, err := s.svc.SetNotifyPrefs(r.Context(), actorOf(r), in.Email)
+	p, err := s.svc.SetNotifyPrefs(r.Context(), actorOf(r), in)
 	if err != nil {
 		return err
 	}
 	writeJSON(w, 200, p)
+	return nil
+}
+
+func (s *Server) testWebhook(w http.ResponseWriter, r *http.Request) error {
+	status, err := s.svc.TestWebhook(r.Context(), actorOf(r))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"status": status})
 	return nil
 }
 

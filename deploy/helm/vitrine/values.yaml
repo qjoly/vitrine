@@ -55,6 +55,12 @@ smtp:
   # Sender, e.g. "Vitrine <vitrine@example.com>"; required with smtp-url.
   from: ""
 
+# Notification webhooks set by each member in Settings.
+webhooks:
+  enabled: true
+  # Allow private and loopback targets (a chat server inside the cluster).
+  allowPrivate: false
+
 # Secret holding sensitive values. Keys: secret, database-url, oidc-client-secret,
 # admin-password, ai-api-key, smtp-url (all but `secret` optional).
 existingSecret: ""

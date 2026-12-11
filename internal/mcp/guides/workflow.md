@@ -14,7 +14,7 @@
      (`patch` keeps unlisted files; `replace` drops them; `remove` deletes paths).
    - Always pass `base_version` = the version id from your last result. On `conflict` someone else
      published: `read_artifact` again, re-apply your change on the new content, retry.
-5. **Feedback**: `read_comments {id}` → fix → `reply_comment {id, parent_id, body: "Fixed in v4: …"}` →
+5. **Feedback**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, body: "Fixed in v4: …"}` →
    `resolve_comment {comment_id}`. Comments may carry an `anchor` (CSS selector + quoted text) pointing at
    the element they are about; versions tell you which version the reviewer saw.
 6. **Data**: pages that collect input store it in artifact storage. `data_list {id, scope: "shared"}` to read
@@ -38,6 +38,7 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `share_artifact` | `{id, visibility?, add?: [{email? \| group?, role?: viewer\|editor}], remove?: [{email? \| group?}]}` | Only when the user asks. `public` = anyone with the link (if the admin allows) |
 | `list_versions` | `{id}` | Version history with authors and messages |
 | `read_comments` | `{id, include_resolved?}` | Threads with replies, anchors, versions |
+| `read_all_comments` | `{include_resolved?, since?, limit?}` | Open threads on every artifact you own or edit, most recent first. Pass the previous `read_at` as `since` |
 | `reply_comment` | `{id, body, parent_id?}` | `id` = artifact. Without `parent_id` starts a new thread |
 | `resolve_comment` | `{comment_id, resolved?}` | `resolved: false` reopens |
 | `data_list` | `{id, scope?: shared\|all, prefix?}` | Storage entries `{scope, key, value, updated_at, updated_by}` |
@@ -45,6 +46,9 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `data_set` | `{id, key, value, scope?}` | Seed or fix data (e.g. initial poll options) |
 | `data_delete` | `{id, key, scope?}` | |
 | `list_assets` | `{id}` | Uploaded files `{id, path, name, content_type, size}`; use `path` (`_blob/<id>`) in the page |
+| `upload_asset` | `{id, files: [{name, content, encoding?: utf8\|base64}]}` | Add 1-10 files outside versions; returns each `path` |
+| `read_asset` | `{id, asset_id, byte_offset?, max_bytes?}` | Text as text, pictures as images, other types as base64; large files in parts (`next_byte_offset`, `sha256`) |
+| `delete_asset` | `{id, asset_id}` | Deletes the file for every page using it. Only when asked |
 | `copy_asset` | `{id, from, ids? \| paths?}` | Copy 1-10 uploaded files (`ids`) or published pictures, fonts, media, JSON (`paths`) of `from` into `id`'s files. Returns each `path` |
 | `copy_file` | `{id, base_version, from, files: [{from_path, as?}], message?}` | Copy 1-6 published files of `from` into `id` as a new version. Not the entry document: fork for that |
 | `list_templates` | `{}` | Curated starting points (dashboard, poll, RFC, deck, React app, survey…) |
