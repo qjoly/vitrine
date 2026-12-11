@@ -21,6 +21,7 @@ Don't publish short answers, code meant for a repository, or anything the user a
 ## Tools
 
 MCP server `vitrine` ({{MCP_URL}}). Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`,
+`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`,
 `publish_artifact`, `edit_artifact`, `restore_version`, `delete_artifact`, `share_artifact`, `list_versions`,
 `read_comments`, `read_all_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
 `list_assets`, `upload_asset`, `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.

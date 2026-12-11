@@ -31,12 +31,16 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `list_artifacts` | `{query?, filter?: all\|mine\|shared\|org\|favorites\|recent\|templates, tag?, limit?}` | Find existing work before creating duplicates |
 | `get_artifact` | `{id}` | Metadata, current version, files, url |
 | `read_artifact` | `{id, path?, version?, offset?, limit?}` | File content (default entry file, current version). `offset`/`limit` in lines for big files |
+| `list_files` | `{id, version?}` | Files of a version with `size`, `content_type`, `sha256`, and the `entry` |
+| `read_file` | `{id, path \| paths, version?, offset?, limit?, max_bytes?, byte_offset?}` | Text as text, pictures as images, other files as base64; `paths` reads up to 32 files whole |
 | `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line |
 | `edit_artifact` | `{id, base_version, path?, edits: [{old_text, new_text}], message?}` | Exact string replacement, applied in order, each `old_text` must match once |
 | `restore_version` | `{id, version}` | Creates a new version from an old one |
 | `delete_artifact` | `{id}` | Moves to trash. Only when the user explicitly asks |
 | `share_artifact` | `{id, visibility?, add?: [{email? \| group?, role?: viewer\|editor}], remove?: [{email? \| group?}]}` | Only when the user asks. `public` = anyone with the link (if the admin allows) |
 | `list_versions` | `{id}` | Version history with authors and messages |
+| `follow_artifact` | `{id, following?}` | Notifications for new comments and versions (app, email, webhook). `false` mutes. Only when asked |
+| `favorite_artifact` | `{id, favorite?}` | Adds to the user's Favorites; `false` removes. Only when asked |
 | `read_comments` | `{id, include_resolved?}` | Threads with replies, anchors, versions |
 | `read_all_comments` | `{include_resolved?, since?, limit?}` | Open threads on every artifact you own or edit, most recent first. Pass the previous `read_at` as `since` |
 | `reply_comment` | `{id, body, parent_id?}` | `id` = artifact. Without `parent_id` starts a new thread |

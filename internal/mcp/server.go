@@ -38,7 +38,7 @@ type Server struct {
 
 func New(svc *app.Service, version string) *Server {
 	s := &Server{svc: svc, version: version, byName: map[string]*tool{}}
-	for _, t := range s.defineTools() {
+	for _, t := range append(s.defineTools(), s.moreTools()...) {
 		s.tools = append(s.tools, t)
 		s.byName[t.Name] = t
 	}

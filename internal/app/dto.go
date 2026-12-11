@@ -45,6 +45,7 @@ type FileDTO struct {
 	Path        string `json:"path"`
 	Size        int64  `json:"size"`
 	ContentType string `json:"content_type"`
+	SHA         string `json:"sha256,omitempty"`
 }
 
 type ArtifactRef struct {
@@ -187,7 +188,7 @@ func versionView(v *store.Version, author UserRef) *VersionDTO {
 func filesView(files []*store.File) []FileDTO {
 	out := make([]FileDTO, 0, len(files))
 	for _, f := range files {
-		out = append(out, FileDTO{Path: f.Path, Size: f.Size, ContentType: f.ContentType})
+		out = append(out, FileDTO{Path: f.Path, Size: f.Size, ContentType: f.ContentType, SHA: f.SHA})
 	}
 	return out
 }
