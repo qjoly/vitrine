@@ -187,7 +187,7 @@ func (s *Server) dispatch(ctx context.Context, actor *app.Actor, req rpcRequest)
 			}
 			return map[string]any{"content": []map[string]any{{"type": "text", "text": "Error: " + msg}}, "isError": true}, nil
 		}
-		out := map[string]any{"content": []map[string]any{{"type": "text", "text": res.Text}}}
+		out := map[string]any{"content": append([]map[string]any{{"type": "text", "text": res.Text}}, res.Media...)}
 		if res.Structured != nil {
 			out["structuredContent"] = res.Structured
 		}

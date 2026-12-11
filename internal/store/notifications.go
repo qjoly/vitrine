@@ -130,18 +130,40 @@ func (s *Store) PruneNotifications(ctx context.Context, before int64) error {
 	return err
 }
 
-// NotifyEmail reports whether a user wants notification emails (default yes).
-func (s *Store) NotifyEmail(ctx context.Context, userID string) (bool, error) {
-	var v int
-	err := s.q().Row(ctx, `SELECT email FROM notify_prefs WHERE user_id = ?`, userID).Scan(&v)
-	if notFound(err) == ErrNotFound {
-		return true, nil
-	}
-	return v == 1, err
+// Prefs is how a user wants to hear about notifications.
+type Prefs struct {
+	Email         bool
+	WebhookURL    string
+	WebhookFormat string
+	WebhookSecret string
+	WebhookStatus string // last delivery, e.g. "200 OK"
+	WebhookAt     int64
 }
 
-func (s *Store) SetNotifyEmail(ctx context.Context, userID string, on bool) error {
-	_, err := s.q().Exec(ctx, `INSERT INTO notify_prefs (user_id, email) VALUES (?, ?)
-		ON CONFLICT (user_id) DO UPDATE SET email = excluded.email`, userID, boolInt(on))
+// NotifyPrefs returns a user's preferences; email defaults on.
+func (s *Store) NotifyPrefs(ctx context.Context, userID string) (*Prefs, error) {
+	p := &Prefs{Email: true}
+	var email int
+	err := s.q().Row(ctx, `SELECT email, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at FROM notify_prefs WHERE user_id = ?`, userID).
+		Scan(&email, &p.WebhookURL, &p.WebhookFormat, &p.WebhookSecret, &p.WebhookStatus, &p.WebhookAt)
+	if notFound(err) == ErrNotFound {
+		return p, nil
+	}
+	p.Email = email == 1
+	return p, err
+}
+
+func (s *Store) SaveNotifyPrefs(ctx context.Context, userID string, p *Prefs) error {
+	_, err := s.q().Exec(ctx, `INSERT INTO notify_prefs (user_id, email, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, webhook_url = excluded.webhook_url,
+		webhook_format = excluded.webhook_format, webhook_secret = excluded.webhook_secret, webhook_status = excluded.webhook_status,
+		webhook_at = excluded.webhook_at`,
+		userID, boolInt(p.Email), p.WebhookURL, p.WebhookFormat, p.WebhookSecret, p.WebhookStatus, p.WebhookAt)
+	return err
+}
+
+// SetWebhookStatus records the last delivery result.
+func (s *Store) SetWebhookStatus(ctx context.Context, userID, status string) error {
+	_, err := s.q().Exec(ctx, `UPDATE notify_prefs SET webhook_status = ?, webhook_at = ? WHERE user_id = ?`, truncate(status, 300), Now(), userID)
 	return err
 }

@@ -70,6 +70,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/notifications/read", s.authed(s.readNotifications))
 	m.HandleFunc("GET /api/notifications/prefs", s.authed(s.notifyPrefs))
 	m.HandleFunc("PUT /api/notifications/prefs", s.authed(s.saveNotifyPrefs))
+	m.HandleFunc("POST /api/notifications/webhook/test", s.authed(s.testWebhook))
 	m.HandleFunc("GET /api/tags", s.authed(s.tags))
 	m.HandleFunc("GET /api/users/search", s.authed(s.searchUsers))
 	m.HandleFunc("GET /api/groups", s.authed(s.groups))

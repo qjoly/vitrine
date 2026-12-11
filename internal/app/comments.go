@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"github.com/qjoly/vitrine/internal/store"
@@ -219,4 +220,67 @@ func (s *Service) DeleteComment(ctx context.Context, actor *Actor, cid string) e
 	}
 	s.publish(a.ID, "comment", map[string]any{"id": c.ID, "deleted": true})
 	return nil
+}
+
+// ArtifactThreads is one artifact's comment threads, for a cross-artifact read.
+type ArtifactThreads struct {
+	ID      string        `json:"id"`
+	Title   string        `json:"title"`
+	URL     string        `json:"url"`
+	Role    string        `json:"role"`
+	Threads []*CommentDTO `json:"threads"`
+}
+
+// AllComments reads threads on every artifact the actor owns or can edit, most recent activity first.
+// since (ms, optional) keeps only artifacts whose comments changed after it.
+func (s *Service) AllComments(ctx context.Context, actor *Actor, includeResolved bool, since int64, limit int) ([]*ArtifactThreads, bool, error) {
+	if actor.User == nil {
+		return nil, false, Unauthorized()
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	editable := map[string]*ArtifactDTO{}
+	var ids []string
+	for _, f := range []string{"mine", "shared"} {
+		items, _, err := s.List(ctx, actor, ListInput{Filter: f, Limit: 200})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, a := range items {
+			if (a.Role == "owner" || a.Role == "editor") && editable[a.ID] == nil {
+				editable[a.ID] = a
+				ids = append(ids, a.ID)
+			}
+		}
+	}
+	activity, err := s.Store.CommentActivity(ctx, ids)
+	if err != nil {
+		return nil, false, err
+	}
+	ids = ids[:0]
+	for id, at := range activity {
+		if at > since {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return activity[ids[i]] > activity[ids[j]] })
+	out := []*ArtifactThreads{}
+	more := false
+	for _, id := range ids {
+		threads, err := s.Comments(ctx, actor, id, includeResolved)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(threads) == 0 {
+			continue
+		}
+		if len(out) == limit {
+			more = true
+			break
+		}
+		a := editable[id]
+		out = append(out, &ArtifactThreads{ID: a.ID, Title: a.Title, URL: a.URL, Role: a.Role, Threads: threads})
+	}
+	return out, more, nil
 }

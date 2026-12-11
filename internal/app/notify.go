@@ -9,6 +9,7 @@ import (
 
 	"github.com/qjoly/vitrine/internal/mail"
 	"github.com/qjoly/vitrine/internal/store"
+	"github.com/qjoly/vitrine/internal/webhook"
 )
 
 // Who hears about what: followers get new threads and versions, thread participants get replies,
@@ -38,9 +39,38 @@ type NoteRef struct {
 }
 
 type NotifyPrefs struct {
-	Email          bool `json:"email"`
-	EmailAvailable bool `json:"email_available"`
+	Email            bool          `json:"email"`
+	EmailAvailable   bool          `json:"email_available"`
+	Webhook          *WebhookPrefs `json:"webhook"` // null when none is set
+	WebhookAvailable bool          `json:"webhook_available"`
 }
+
+type WebhookPrefs struct {
+	URL    string  `json:"url"`
+	Format string  `json:"format"`
+	Secret string  `json:"secret"` // signs each body: X-Vitrine-Signature
+	Status string  `json:"status"` // last delivery
+	At     *string `json:"at"`
+}
+
+// PrefsInput changes only the fields given; an empty webhook_url removes the webhook.
+type PrefsInput struct {
+	Email         *bool   `json:"email"`
+	WebhookURL    *string `json:"webhook_url"`
+	WebhookFormat *string `json:"webhook_format"`
+}
+
+// UseWebhooks enables notification webhooks and records each delivery's result.
+func (s *Service) UseWebhooks(h *webhook.Sender) {
+	h.OnResult = func(userID, status string) {
+		if err := s.Store.SetWebhookStatus(context.Background(), userID, status); err != nil {
+			s.Log.Warn("webhook status", "err", err)
+		}
+	}
+	s.Hooks = h
+}
+
+func (s *Service) webhooksFor(u *store.User) bool { return s.Hooks != nil && !u.IsGuest() }
 
 // following resolves a user's follow state from their explicit choice.
 func following(a *store.Artifact, userID string, on, set bool) bool {
@@ -77,18 +107,94 @@ func (s *Service) NotifyPrefs(ctx context.Context, actor *Actor) (*NotifyPrefs, 
 	if actor.User == nil {
 		return nil, Unauthorized()
 	}
-	on, err := s.Store.NotifyEmail(ctx, actor.User.ID)
-	return &NotifyPrefs{Email: on, EmailAvailable: s.Mail != nil}, err
+	p, err := s.Store.NotifyPrefs(ctx, actor.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := &NotifyPrefs{Email: p.Email, EmailAvailable: s.Mail != nil, WebhookAvailable: s.webhooksFor(actor.User)}
+	if p.WebhookURL != "" {
+		out.Webhook = &WebhookPrefs{URL: p.WebhookURL, Format: p.WebhookFormat, Secret: p.WebhookSecret, Status: p.WebhookStatus, At: tsPtr(p.WebhookAt)}
+	}
+	return out, nil
 }
 
-func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, email bool) (*NotifyPrefs, error) {
+func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, in PrefsInput) (*NotifyPrefs, error) {
 	if actor.User == nil {
 		return nil, Unauthorized()
 	}
-	if err := s.Store.SetNotifyEmail(ctx, actor.User.ID, email); err != nil {
+	p, err := s.Store.NotifyPrefs(ctx, actor.User.ID)
+	if err != nil {
 		return nil, err
 	}
+	if in.Email != nil {
+		p.Email = *in.Email
+	}
+	if in.WebhookURL != nil || in.WebhookFormat != nil {
+		if !s.webhooksFor(actor.User) {
+			return nil, Forbidden("webhooks are not available on this account")
+		}
+		u, f := p.WebhookURL, p.WebhookFormat
+		if in.WebhookURL != nil {
+			u = strings.TrimSpace(*in.WebhookURL)
+		}
+		if in.WebhookFormat != nil {
+			f = *in.WebhookFormat
+		}
+		if f == "" {
+			f = webhook.JSON
+		}
+		switch {
+		case u == "":
+			p.WebhookURL, p.WebhookFormat, p.WebhookSecret, p.WebhookStatus, p.WebhookAt = "", "", "", "", 0
+		case len(u) > 2000:
+			return nil, BadRequest("the webhook URL is too long")
+		case !webhook.ValidFormat(f):
+			return nil, BadRequest("format must be chat, discord, text or json")
+		default:
+			if err := webhook.CheckURL(u, s.Hooks.AllowsPrivate()); err != nil {
+				return nil, BadRequest("%v", err)
+			}
+			if u != p.WebhookURL {
+				p.WebhookStatus, p.WebhookAt = "", 0
+			}
+			p.WebhookURL, p.WebhookFormat = u, f
+			if p.WebhookSecret == "" {
+				p.WebhookSecret = store.NewID(32)
+			}
+		}
+	}
+	if err := s.Store.SaveNotifyPrefs(ctx, actor.User.ID, p); err != nil {
+		return nil, err
+	}
+	if in.WebhookURL != nil {
+		s.Audit(ctx, actor, "user.webhook", "user", actor.User.ID, actor.User.Email, map[string]any{"set": p.WebhookURL != ""})
+	}
 	return s.NotifyPrefs(ctx, actor)
+}
+
+// TestWebhook sends a sample event now and records how it went.
+func (s *Service) TestWebhook(ctx context.Context, actor *Actor) (string, error) {
+	if actor.User == nil {
+		return "", Unauthorized()
+	}
+	if !s.webhooksFor(actor.User) {
+		return "", Forbidden("webhooks are not available on this account")
+	}
+	p, err := s.Store.NotifyPrefs(ctx, actor.User.ID)
+	if err != nil {
+		return "", err
+	}
+	if p.WebhookURL == "" {
+		return "", BadRequest("set a webhook URL first")
+	}
+	e := webhook.Event{Kind: "test", Title: "Test from " + s.Settings(ctx).InstanceName + ": webhooks work",
+		URL: s.Cfg.PublicURL.String() + "/settings/notifications", Artifact: map[string]any{}, CreatedAt: ts(store.Now())}
+	code, err := s.Hooks.Deliver(ctx, webhook.Target{UserID: actor.User.ID, URL: p.WebhookURL, Format: p.WebhookFormat, Secret: p.WebhookSecret}, e)
+	status := webhook.Status(code, err)
+	if err := s.Store.SetWebhookStatus(ctx, actor.User.ID, status); err != nil {
+		return "", err
+	}
+	return status, nil
 }
 
 // Notifications lists the actor's latest notifications on artifacts they can still open.
@@ -272,8 +378,19 @@ func (s *Service) deliver(ctx context.Context, actor *Actor, a *store.Artifact, 
 			s.Log.Warn("notify", "err", err)
 			continue
 		}
-		if created {
+		if !created {
+			continue
+		}
+		p, err := s.Store.NotifyPrefs(ctx, u.ID)
+		if err != nil {
+			s.Log.Warn("notify", "err", err)
+			continue
+		}
+		if p.Email {
 			s.email(ctx, actor, a, u, &x)
+		}
+		if p.WebhookURL != "" && s.webhooksFor(u) {
+			s.hook(actor, a, u, p, &x)
 		}
 	}
 }
@@ -282,29 +399,7 @@ func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to
 	if s.Mail == nil || to.Email == "" {
 		return
 	}
-	if on, err := s.Store.NotifyEmail(ctx, to.ID); err != nil || !on {
-		return
-	}
-	who := "Someone"
-	if actor.User != nil {
-		who = actor.User.Name
-		if who == "" {
-			who = actor.User.Email
-		}
-	}
-	var subject string
-	switch n.Kind {
-	case "comment":
-		subject = fmt.Sprintf("%s commented on %s", who, a.Title)
-	case "reply":
-		subject = fmt.Sprintf("%s replied on %s", who, a.Title)
-	case "version":
-		subject = fmt.Sprintf("%s published version %s of %s", who, n.Ref, a.Title)
-	case "share":
-		subject = fmt.Sprintf("%s shared %s with you", who, a.Title)
-	default:
-		return
-	}
+	subject := headline(actor, a, n)
 	var b strings.Builder
 	b.WriteString(subject + ".\n\n")
 	if n.Excerpt != "" {
@@ -313,6 +408,45 @@ func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to
 	b.WriteString("Open: " + s.notificationURL(n) + "\n\n-- \n")
 	b.WriteString("Unfollow from the artifact's menu, or turn off emails: " + s.Cfg.PublicURL.String() + "/settings/notifications\n")
 	s.Mail.Send(mail.Message{To: to.Email, Subject: "[" + s.Settings(ctx).InstanceName + "] " + subject, Body: b.String()})
+}
+
+// headline says what happened in one line, e.g. "Bob commented on Plan".
+func headline(actor *Actor, a *store.Artifact, n *store.Notification) string {
+	who := "Someone"
+	if actor.User != nil {
+		who = actor.User.Name
+		if who == "" {
+			who = actor.User.Email
+		}
+	}
+	var out string
+	switch n.Kind {
+	case "comment":
+		out = fmt.Sprintf("%s commented on %s", who, a.Title)
+	case "reply":
+		out = fmt.Sprintf("%s replied on %s", who, a.Title)
+	case "version":
+		out = fmt.Sprintf("%s published version %s of %s", who, n.Ref, a.Title)
+	case "share":
+		out = fmt.Sprintf("%s shared %s with you", who, a.Title)
+	}
+	return strings.Join(strings.Fields(out), " ")
+}
+
+func (s *Service) hook(actor *Actor, a *store.Artifact, to *store.User, p *store.Prefs, n *store.Notification) {
+	e := webhook.Event{Kind: n.Kind, Title: headline(actor, a, n), Excerpt: n.Excerpt, URL: s.notificationURL(n),
+		Artifact:  map[string]any{"id": a.ID, "title": a.Title, "url": s.ArtifactURL(a.ID)},
+		CreatedAt: ts(n.CreatedAt)}
+	if actor.User != nil {
+		e.Actor = map[string]any{"id": actor.User.ID, "name": actor.User.Name}
+	}
+	switch n.Kind {
+	case "comment", "reply":
+		e.CommentID = n.Ref
+	case "version":
+		e.Version, _ = strconv.Atoi(n.Ref)
+	}
+	s.Hooks.Send(webhook.Target{UserID: to.ID, URL: p.WebhookURL, Format: p.WebhookFormat, Secret: p.WebhookSecret}, e)
 }
 
 func excerpt(s string) string {

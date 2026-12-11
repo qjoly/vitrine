@@ -1710,3 +1710,8 @@
 .emoji-btn:hover {
   background: var(--hover);
 }
+
+.webhook-error {
+  color: var(--danger);
+  font-size: var(--fs-md);
+}

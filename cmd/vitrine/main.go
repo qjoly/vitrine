@@ -30,6 +30,7 @@ import (
 	"github.com/qjoly/vitrine/internal/server"
 	"github.com/qjoly/vitrine/internal/store"
 	"github.com/qjoly/vitrine/internal/templates"
+	"github.com/qjoly/vitrine/internal/webhook"
 	"github.com/qjoly/vitrine/skills"
 	"github.com/qjoly/vitrine/web"
 )
@@ -125,6 +126,9 @@ func setup(ctx context.Context) (*app.Service, error) {
 			return nil, err
 		}
 		svc.Mail = m
+	}
+	if cfg.Webhooks {
+		svc.UseWebhooks(webhook.New(cfg.WebhookPrivate, log))
 	}
 	return svc, nil
 }
