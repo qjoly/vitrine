@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Database, Download, Trash, Users } from "lucide-react";
-import { api, errorMessage, type Artifact, type KVEntry } from "../../api";
+import { ChevronRight, Database, Download, FileUp, Trash, Users } from "lucide-react";
+import { api, errorMessage, type Artifact, type AssetEntry, type KVEntry } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { Segmented } from "../../components/Controls";
 import { downloadBlob } from "../../lib/clipboard";
-import { relativeTime } from "../../lib/format";
+import { formatBytes, relativeTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
-type Scope = "all" | "shared" | "mine";
+type Scope = "all" | "shared" | "mine" | "files";
 
 function preview(v: unknown): string {
   const s = typeof v === "string" ? v : JSON.stringify(v);
@@ -22,6 +22,7 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
+    if (scope === "files") return;
     api
       .data(artifact.id, scope)
       .then(setRows)
@@ -50,7 +51,19 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
     ...(manager ? [{ value: "all" as Scope, label: "All" }] : []),
     { value: "shared" as Scope, label: "Shared" },
     { value: "mine" as Scope, label: "Mine" },
+    { value: "files" as Scope, label: "Files" },
   ];
+
+  if (scope === "files") {
+    return (
+      <div className="dpanel">
+        <div className="dpanel-bar">
+          <Segmented value={scope} onChange={setScope} options={opts} label="Scope" />
+        </div>
+        <FileList artifact={artifact} tick={tick} />
+      </div>
+    );
+  }
 
   return (
     <div className="dpanel">
@@ -112,6 +125,79 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
           );
         })}
       </div>
+    </div>
+  );
+}
+
+// FileList shows files the page uploaded (vitrine.assets): all of them to editors, their own to viewers.
+function FileList({ artifact, tick }: { artifact: Artifact; tick: number }) {
+  const toast = useToast();
+  const [files, setFiles] = useState<AssetEntry[] | null>(null);
+
+  useEffect(() => {
+    api
+      .assets(artifact.id)
+      .then(setFiles)
+      .catch((e) => {
+        setFiles([]);
+        toast.error(errorMessage(e));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artifact.id, tick]);
+
+  const del = async (f: AssetEntry) => {
+    if (!window.confirm(`Delete ${f.name || "this file"} for good? Pages that show it will lose it.`)) return;
+    try {
+      await api.deleteAsset(artifact.id, f.id);
+      setFiles((l) => (l ?? []).filter((x) => x.id !== f.id));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  if (files === null) {
+    return (
+      <div className="stack" style={{ padding: 16 }}>
+        <div className="skeleton" style={{ height: 36 }} />
+      </div>
+    );
+  }
+  if (files.length === 0) {
+    return (
+      <div className="panel-empty">
+        <div className="panel-empty-icon">
+          <FileUp />
+        </div>
+        <h3>No uploaded files</h3>
+        <p>Pages can let people upload images, videos or documents, kept with the artifact.</p>
+        <pre className="panel-snippet">{`const { id, url } = await vitrine.assets.upload(file)`}</pre>
+      </div>
+    );
+  }
+  return (
+    <div className="kv-list">
+      {files.map((f) => (
+        <div key={f.id} className="kv">
+          <div className="kv-row">
+            <span className="kv-key truncate" title={f.name}>
+              {f.name || f.id}
+            </span>
+            <span className="kv-scope" title={`Uploaded by ${f.uploaded_by?.name ?? "a former user"}`}>
+              <Avatar user={f.uploaded_by} size={16} />
+            </span>
+            <span className="kv-time faint">{relativeTime(f.created_at)}</span>
+          </div>
+          <div className="row" style={{ padding: "0 12px 8px" }}>
+            <span className="faint mono">
+              {f.content_type} · {formatBytes(f.size)}
+            </span>
+            <span className="spacer" />
+            <button className="btn btn-danger-ghost btn-sm" onClick={() => del(f)}>
+              <Trash /> Delete
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

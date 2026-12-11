@@ -14,18 +14,20 @@ import (
 // recheckEvery bounds how long a stream outlives a revoked access.
 const recheckEvery = 5 * time.Second
 
-// stream relays broker events as Server-Sent Events until the client leaves or `allowed` fails.
-func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool)) {
+// throttled calls allowed at most every recheckEvery, answering true in between.
+func throttled(allowed func() bool) func() bool {
 	checked := time.Now()
-	stillAllowed := func() bool {
+	return func() bool {
 		if time.Since(checked) < recheckEvery {
 			return true
 		}
 		checked = time.Now()
 		return allowed()
 	}
-	ch, cancel := b.Subscribe(topic)
-	defer cancel()
+}
+
+// openSSE starts an event stream that outlives the server's write timeout.
+func openSSE(w http.ResponseWriter) *http.ResponseController {
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Time{})
 	h := w.Header()
@@ -35,6 +37,23 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 	w.WriteHeader(http.StatusOK)
 	_, _ = fmt.Fprint(w, "retry: 3000\n\n")
 	_ = rc.Flush()
+	return rc
+}
+
+func sendSSE(w http.ResponseWriter, rc *http.ResponseController, typ string, data any) error {
+	b, _ := json.Marshal(data)
+	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", typ, b); err != nil {
+		return err
+	}
+	return rc.Flush()
+}
+
+// stream relays broker events as Server-Sent Events until the client leaves or `allowed` fails.
+func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool)) {
+	stillAllowed := throttled(allowed)
+	ch, cancel := b.Subscribe(topic)
+	defer cancel()
+	rc := openSSE(w)
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
 	for {
@@ -48,6 +67,7 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}
+			_ = rc.Flush()
 		case ev := <-ch:
 			if !stillAllowed() {
 				return
@@ -56,12 +76,10 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 			if !ok {
 				continue
 			}
-			b, _ := json.Marshal(data)
-			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, b); err != nil {
+			if sendSSE(w, rc, ev.Type, data) != nil {
 				return
 			}
 		}
-		_ = rc.Flush()
 	}
 }
 

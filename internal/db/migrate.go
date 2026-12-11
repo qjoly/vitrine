@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1}
+var migrations = []string{schemaV1, schemaV2}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -190,6 +190,22 @@ CREATE TABLE settings (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL
 );
+`
+
+// schemaV2 adds files uploaded by artifact pages, stored outside versions.
+const schemaV2 = `
+CREATE TABLE assets (
+  id TEXT PRIMARY KEY,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  owner_id TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  content_type TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  blob_sha TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
+CREATE INDEX assets_blob ON assets(blob_sha);
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

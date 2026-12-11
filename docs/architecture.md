@@ -160,6 +160,10 @@ Other
   (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
 - `GET /c/{token}/_api/events` → SSE `kv` events for this artifact.
 - `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?}` → `{text}` (if AI configured).
+- `GET /c/{token}/_api/room?name=` → SSE `hello {you, key, peers}`, `peer`, `leave`, `msg {topic, data, from}`;
+  `POST …/_api/room/emit {key, topic, data}` and `…/room/presence {key, state}`. In memory, one process.
+- `POST /c/{token}/_api/assets?name=` (raw body, `Content-Type` = file type) → `{id, url, …}`;
+  `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
 - `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
@@ -174,8 +178,10 @@ vitrine.storage.list(prefix, {shared})      // Promise<{key, value, updated_at}[
 vitrine.storage.subscribe(cb)               // shared changes, returns unsubscribe
 vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens}) // Promise<string>
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
+vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
+vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
 ```
-Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`,
+Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
 
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`
