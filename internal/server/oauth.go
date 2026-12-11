@@ -243,16 +243,22 @@ func (s *Server) oauthConsent(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) issueTokens(w http.ResponseWriter, r *http.Request, grant *store.Token) {
+// issueTokens rotates the grant's refresh secret, then mints an access token.
+func (s *Server) issueTokens(w http.ResponseWriter, r *http.Request, grant *store.Token, refreshSecret string) {
+	refresh := store.RandomToken("vtr_")
+	switch err := s.store.RotateGrant(r.Context(), grant.ID, refreshSecret, refresh, time.Now().Add(refreshTTL).UnixMilli()); err {
+	case nil:
+	case store.ErrNotFound:
+		oauthErr(w, 400, "invalid_grant", "invalid refresh token")
+		return
+	default:
+		oauthErr(w, 500, "server_error", "could not issue token")
+		return
+	}
 	access := store.RandomToken("vta_")
 	at := &store.Token{UserID: grant.UserID, Name: grant.Name, Kind: "access", Prefix: access[:8], ClientID: grant.ClientID,
 		GrantID: grant.ID, ExpiresAt: time.Now().Add(accessTTL).UnixMilli()}
 	if err := s.store.CreateToken(r.Context(), at, access); err != nil {
-		oauthErr(w, 500, "server_error", "could not issue token")
-		return
-	}
-	refresh := store.RandomToken("vtr_")
-	if err := s.store.RotateGrant(r.Context(), grant.ID, refresh, time.Now().Add(refreshTTL).UnixMilli()); err != nil {
 		oauthErr(w, 500, "server_error", "could not issue token")
 		return
 	}
@@ -290,18 +296,19 @@ func (s *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 		}
 		grant := &store.Token{UserID: c.UserID, Name: client.Name, Kind: "grant", Prefix: "oauth", ClientID: client.ID,
 			ExpiresAt: time.Now().Add(refreshTTL).UnixMilli()}
-		if err := s.store.CreateToken(r.Context(), grant, store.RandomToken("vtr_")); err != nil {
+		secret := store.RandomToken("vtr_")
+		if err := s.store.CreateToken(r.Context(), grant, secret); err != nil {
 			oauthErr(w, 500, "server_error", "could not issue token")
 			return
 		}
-		s.issueTokens(w, r, grant)
+		s.issueTokens(w, r, grant, secret)
 	case "refresh_token":
 		grant, _, err := s.store.TokenBySecret(r.Context(), f.Get("refresh_token"), "grant")
 		if err != nil || (clientID != "" && grant.ClientID != clientID) {
 			oauthErr(w, 400, "invalid_grant", "invalid refresh token")
 			return
 		}
-		s.issueTokens(w, r, grant)
+		s.issueTokens(w, r, grant, f.Get("refresh_token"))
 	default:
 		oauthErr(w, 400, "unsupported_grant_type", fmt.Sprintf("grant_type %q is not supported", f.Get("grant_type")))
 	}
@@ -339,7 +346,8 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		unauthorized("authentication required")
 		return
 	}
-	actor, err := s.resolveActor(r)
+	// OAuth access tokens are scoped to MCP; the REST API takes PATs only.
+	actor, err := s.resolveActor(r, "pat", "access")
 	if err != nil || actor.User == nil {
 		unauthorized("invalid or expired token")
 		return

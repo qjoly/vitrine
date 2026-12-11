@@ -11,8 +11,19 @@ import (
 	"github.com/qjoly/vitrine/internal/store"
 )
 
-// stream relays broker events as Server-Sent Events until the client leaves.
-func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, filter func(events.Event) (any, bool)) {
+// recheckEvery bounds how long a stream outlives a revoked access.
+const recheckEvery = 5 * time.Second
+
+// stream relays broker events as Server-Sent Events until the client leaves or `allowed` fails.
+func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool)) {
+	checked := time.Now()
+	stillAllowed := func() bool {
+		if time.Since(checked) < recheckEvery {
+			return true
+		}
+		checked = time.Now()
+		return allowed()
+	}
 	ch, cancel := b.Subscribe(topic)
 	defer cancel()
 	rc := http.NewResponseController(w)
@@ -31,10 +42,16 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 		case <-r.Context().Done():
 			return
 		case <-ping.C:
+			if !stillAllowed() {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
 				return
 			}
 		case ev := <-ch:
+			if !stillAllowed() {
+				return
+			}
 			data, ok := filter(ev)
 			if !ok {
 				continue
@@ -57,7 +74,20 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 	}
 	canSeeAll := role == "owner" || role == "editor"
 	mine := store.UserScope(actor.UserID())
-	stream(w, r, app.Topic(a.ID), s.svc.Events, func(ev events.Event) (any, bool) {
+	allowed := func() bool {
+		fresh := &app.Actor{}
+		if actor.User != nil {
+			u, err := s.store.User(r.Context(), actor.User.ID)
+			if err != nil || u.Disabled {
+				return false
+			}
+			fresh.User = u
+		}
+		_, role, err := s.svc.Load(r.Context(), fresh, a.ID, "viewer")
+		canSeeAll = role == "owner" || role == "editor"
+		return err == nil
+	}
+	stream(w, r, app.Topic(a.ID), s.svc.Events, allowed, func(ev events.Event) (any, bool) {
 		if ev.Type == "kv" {
 			ch, _ := ev.Data.(app.KVChange)
 			if ev.Scope != "shared" && ev.Scope != mine && !canSeeAll {
@@ -76,7 +106,14 @@ func (s *Server) runtimeEvents(w http.ResponseWriter, r *http.Request, c *app.Vi
 	if c.U != "" {
 		mine = store.UserScope(c.U)
 	}
-	stream(w, r, app.Topic(c.A), s.svc.Events, func(ev events.Event) (any, bool) {
+	allowed := func() bool {
+		if c.E < time.Now().Unix() {
+			return false
+		}
+		_, _, err := s.svc.CheckView(r.Context(), c)
+		return err == nil
+	}
+	stream(w, r, app.Topic(c.A), s.svc.Events, allowed, func(ev events.Event) (any, bool) {
 		if ev.Type != "kv" || (ev.Scope != "shared" && ev.Scope != mine) {
 			return nil, false
 		}

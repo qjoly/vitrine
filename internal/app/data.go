@@ -14,6 +14,9 @@ const (
 	maxValueBytes   = 256 << 10
 	maxArtifactKeys = 20000
 	maxArtifactData = 20 << 20
+	// One viewer's own scope, so nobody fills an artifact's storage for everyone.
+	maxUserKeys = 1000
+	maxUserData = 2 << 20
 )
 
 // KVChange is the payload of "kv" events.
@@ -24,7 +27,7 @@ type KVChange struct {
 	Deleted bool            `json:"deleted,omitempty"`
 }
 
-func (s *Service) kvViews(ctx context.Context, list []*store.KV) ([]*KVDTO, error) {
+func (s *Service) kvViews(ctx context.Context, actor *Actor, list []*store.KV) ([]*KVDTO, error) {
 	var uids []string
 	for _, kv := range list {
 		uids = append(uids, kv.UpdatedBy)
@@ -37,7 +40,7 @@ func (s *Service) kvViews(ctx context.Context, list []*store.KV) ([]*KVDTO, erro
 	for _, kv := range list {
 		d := &KVDTO{Scope: kv.Scope, Key: kv.Key, Value: json.RawMessage(kv.Value), UpdatedAt: ts(kv.UpdatedAt)}
 		if u := users[kv.UpdatedBy]; u != nil {
-			r := Ref(u)
+			r := refFor(actor, u)
 			d.UpdatedBy = &r
 		}
 		out = append(out, d)
@@ -72,7 +75,7 @@ func (s *Service) DataList(ctx context.Context, actor *Actor, id, scope, prefix 
 	if err != nil {
 		return nil, err
 	}
-	return s.kvViews(ctx, list)
+	return s.kvViews(ctx, actor, list)
 }
 
 // resolveScope maps "shared" | "mine" | "user" | "user:<id>" to a stored scope the actor may use.
@@ -116,7 +119,7 @@ func (s *Service) DataGet(ctx context.Context, actor *Actor, id, scope, key stri
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.kvViews(ctx, []*store.KV{kv})
+	v, err := s.kvViews(ctx, actor, []*store.KV{kv})
 	if err != nil {
 		return nil, err
 	}
@@ -167,14 +170,8 @@ func (s *Service) kvWrite(ctx context.Context, artifactID, scope, key string, va
 	if !json.Valid(value) {
 		return BadRequest("value must be valid JSON")
 	}
-	if _, err := s.Store.KVGet(ctx, artifactID, scope, key); err == store.ErrNotFound {
-		n, size, err := s.Store.KVCount(ctx, artifactID)
-		if err != nil {
-			return err
-		}
-		if n >= maxArtifactKeys || size+int64(len(value)) > maxArtifactData {
-			return &Error{Status: 413, Code: "too_large", Message: "this artifact's storage is full"}
-		}
+	if err := s.kvQuota(ctx, artifactID, scope, key, len(value)); err != nil {
+		return err
 	}
 	if err := s.Store.KVSet(ctx, &store.KV{ArtifactID: artifactID, Scope: scope, Key: key, Value: string(value), UpdatedBy: by}); err != nil {
 		return err
@@ -185,6 +182,32 @@ func (s *Service) kvWrite(ctx context.Context, artifactID, scope, key string, va
 	}
 	s.Events.Publish(Topic(artifactID), events.Event{Type: "kv", Data: ch, Scope: scope})
 	return nil
+}
+
+// kvQuota counts overwrites by their growth, so replacing a value cannot exceed the limits.
+func (s *Service) kvQuota(ctx context.Context, artifactID, scope, key string, size int) error {
+	isNew, grow := true, int64(size)
+	switch old, err := s.Store.KVGet(ctx, artifactID, scope, key); err {
+	case nil:
+		isNew, grow = false, int64(size-len(old.Value))
+	case store.ErrNotFound:
+	default:
+		return err
+	}
+	check := func(sc string, maxKeys int, maxData int64, msg string) error {
+		n, used, err := s.Store.KVCount(ctx, artifactID, sc)
+		if err != nil {
+			return err
+		}
+		if (isNew && n >= maxKeys) || (grow > 0 && used+grow > maxData) {
+			return &Error{Status: 413, Code: "too_large", Message: msg}
+		}
+		return nil
+	}
+	if err := check("", maxArtifactKeys, maxArtifactData, "this artifact's storage is full"); err != nil || scope == "shared" {
+		return err
+	}
+	return check(scope, maxUserKeys, maxUserData, "your storage for this artifact is full")
 }
 
 func (s *Service) kvDelete(ctx context.Context, artifactID, scope, key string) error {

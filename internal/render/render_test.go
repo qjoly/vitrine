@@ -1,6 +1,9 @@
 package render
 
 import (
+	"encoding/base64"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -47,6 +50,33 @@ func TestBundleRewritesBareImports(t *testing.T) {
 		return map[string][]byte{"App.jsx": []byte(`export default function App() { return <div> }`)}, nil
 	}, "App.jsx", true); err == nil || !strings.Contains(err.Error(), "App.jsx") {
 		t.Errorf("syntax errors must name the file, got %v", err)
+	}
+}
+
+func TestBundleNeverReadsHostFiles(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(dir, "secret.txt")
+	if err := os.WriteFile(secret, []byte("TOP-SECRET-CONTENT"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sourceMap := base64.StdEncoding.EncodeToString([]byte(`{"version":3,"sources":["file://` + secret + `"],"mappings":"AAAA"}`))
+	r := New("https://esm.sh", "19", "/_kit/runtime.js")
+	for name, src := range map[string]string{
+		"sourcemap": "export default function App() { return null }\n//# sourceMappingURL=data:application/json;base64," + sourceMap,
+		"glob":      "export default async function App() { return import(`." + dir + "/${globalThis.n}.txt`) }",
+	} {
+		out, err := r.Bundle(name, func() (map[string][]byte, error) { return map[string][]byte{"App.jsx": []byte(src)}, nil }, "App.jsx", true)
+		js := string(out)
+		if _, m, ok := strings.Cut(js, "sourceMappingURL=data:application/json;base64,"); ok {
+			b, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(m))
+			js += string(b)
+		}
+		if strings.Contains(js, "TOP-SECRET") || (err != nil && strings.Contains(err.Error(), "TOP-SECRET")) {
+			t.Errorf("%s: bundle leaked a host file", name)
+		}
 	}
 }
 

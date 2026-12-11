@@ -162,16 +162,19 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 		}
 		d := &ArtifactDTO{
 			ID: a.ID, Title: a.Title, Description: a.Description, Icon: a.Icon, Tags: a.Tags,
-			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: Ref(users[a.OwnerID]), Role: role,
+			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: refFor(actor, users[a.OwnerID]), Role: role,
 			VersionCount: a.VersionCount, Favorite: favs[a.ID], CommentCount: counts[a.ID],
 			CreatedAt: ts(a.CreatedAt), UpdatedAt: ts(a.UpdatedAt), DeletedAt: tsPtr(a.DeletedAt), URL: s.ArtifactURL(a.ID),
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
-			d.Version = versionView(v, users[v.AuthorID])
+			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))
 		}
 		if a.ForkedFrom != "" {
+			// The source's title only shows to those who may still open it.
 			if src, err := s.Store.Artifact(ctx, a.ForkedFrom); err == nil {
-				d.ForkedFrom = &ArtifactRef{ID: src.ID, Title: src.Title}
+				if r, _ := s.Role(ctx, src, actor); r != "" {
+					d.ForkedFrom = &ArtifactRef{ID: src.ID, Title: src.Title}
+				}
 			}
 		}
 		out = append(out, d)

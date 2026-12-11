@@ -402,7 +402,7 @@ func (s *Server) runtimeAI(w http.ResponseWriter, r *http.Request, c *app.ViewCl
 
 // embed is a frameable wrapper for public artifacts.
 func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
-	actor, _ := s.resolveActor(r)
+	actor, _ := s.resolveActor(r, "pat")
 	if actor == nil {
 		actor = &app.Actor{}
 	}

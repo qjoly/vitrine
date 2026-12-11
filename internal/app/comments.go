@@ -15,7 +15,7 @@ type CommentInput struct {
 	Version  string // number or id; defaults to the live version
 }
 
-func (s *Service) commentViews(ctx context.Context, artifactID string, list []*store.Comment) ([]*CommentDTO, error) {
+func (s *Service) commentViews(ctx context.Context, actor *Actor, list []*store.Comment) ([]*CommentDTO, error) {
 	var uids, vids []string
 	for _, c := range list {
 		uids = append(uids, c.AuthorID, c.ResolvedBy)
@@ -31,7 +31,7 @@ func (s *Service) commentViews(ctx context.Context, artifactID string, list []*s
 	}
 	out := make([]*CommentDTO, 0, len(list))
 	for _, c := range list {
-		d := &CommentDTO{ID: c.ID, Body: c.Body, Author: Ref(users[c.AuthorID]), Resolved: c.ResolvedAt > 0,
+		d := &CommentDTO{ID: c.ID, Body: c.Body, Author: refFor(actor, users[c.AuthorID]), Resolved: c.ResolvedAt > 0,
 			ResolvedAt: tsPtr(c.ResolvedAt), CreatedAt: ts(c.CreatedAt), UpdatedAt: ts(c.UpdatedAt), Replies: []*CommentDTO{}}
 		if c.ParentID != "" {
 			p := c.ParentID
@@ -47,7 +47,7 @@ func (s *Service) commentViews(ctx context.Context, artifactID string, list []*s
 			d.Version = &CommentVersion{ID: v.ID, Number: v.Number}
 		}
 		if c.ResolvedBy != "" {
-			r := Ref(users[c.ResolvedBy])
+			r := refFor(actor, users[c.ResolvedBy])
 			d.ResolvedBy = &r
 		}
 		out = append(out, d)
@@ -65,7 +65,7 @@ func (s *Service) Comments(ctx context.Context, actor *Actor, id string, include
 	if err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, list)
+	views, err := s.commentViews(ctx, actor, list)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	if err := s.Store.CreateComment(ctx, c); err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	views, err := s.commentViews(ctx, actor, []*store.Comment{c})
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +180,7 @@ func (s *Service) UpdateComment(ctx context.Context, actor *Actor, cid string, b
 	if err := s.Store.UpdateComment(ctx, c); err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	views, err := s.commentViews(ctx, actor, []*store.Comment{c})
 	if err != nil {
 		return nil, err
 	}

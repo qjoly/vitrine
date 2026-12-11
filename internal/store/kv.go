@@ -68,10 +68,15 @@ func (s *Store) KVList(ctx context.Context, artifactID, scope, prefix string, li
 	return out, rows.Err()
 }
 
-func (s *Store) KVCount(ctx context.Context, artifactID string) (int, int64, error) {
+// KVCount returns the number of keys and bytes stored; an empty scope means every scope.
+func (s *Store) KVCount(ctx context.Context, artifactID, scope string) (int, int64, error) {
 	var n int
 	var size int64
-	err := s.q().Row(ctx, `SELECT COUNT(*), COALESCE(SUM(LENGTH(value)), 0) FROM kv WHERE artifact_id = ?`, artifactID).Scan(&n, &size)
+	q, args := `SELECT COUNT(*), COALESCE(SUM(LENGTH(value)), 0) FROM kv WHERE artifact_id = ?`, []any{artifactID}
+	if scope != "" {
+		q, args = q+` AND scope = ?`, append(args, scope)
+	}
+	err := s.q().Row(ctx, q, args...).Scan(&n, &size)
 	return n, size, err
 }
 

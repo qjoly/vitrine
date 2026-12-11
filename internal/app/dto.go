@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/qjoly/vitrine/internal/store"
@@ -147,6 +148,18 @@ func Ref(u *store.User) UserRef {
 	return UserRef{ID: u.ID, Name: displayName(u), Email: u.Email, AvatarURL: u.AvatarURL}
 }
 
+// refFor hides emails from anonymous visitors of public artifacts.
+func refFor(actor *Actor, u *store.User) UserRef {
+	r := Ref(u)
+	if u != nil && (actor == nil || actor.User == nil) {
+		r.Email = ""
+		if u.Name == "" {
+			r.Name, _, _ = strings.Cut(u.Email, "@")
+		}
+	}
+	return r
+}
+
 func displayName(u *store.User) string {
 	if u.Name != "" {
 		return u.Name
@@ -163,11 +176,11 @@ func UserView(u *store.User) UserDTO {
 		CreatedAt: ts(u.CreatedAt), LastLoginAt: tsPtr(u.LastLoginAt)}
 }
 
-func versionView(v *store.Version, author *store.User) *VersionDTO {
+func versionView(v *store.Version, author UserRef) *VersionDTO {
 	if v == nil {
 		return nil
 	}
-	return &VersionDTO{ID: v.ID, Number: v.Number, Label: v.Label, Message: v.Message, Author: Ref(author),
+	return &VersionDTO{ID: v.ID, Number: v.Number, Label: v.Label, Message: v.Message, Author: author,
 		Via: v.Via, Client: v.Client, Size: v.Size, FileCount: v.FileCount, Entry: v.Entry, Kind: v.Kind, CreatedAt: ts(v.CreatedAt)}
 }
 

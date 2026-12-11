@@ -133,6 +133,10 @@ func Load(version string) (*Config, error) {
 	if c.ViewTokenTTL, err = envDuration("VITRINE_VIEW_TOKEN_TTL", 12*time.Hour); err != nil {
 		return nil, err
 	}
+	if c.Secret != "" && len(c.Secret) < 32 {
+		// View tokens are public HMACs: a short key falls to an offline guess.
+		return nil, fmt.Errorf("VITRINE_SECRET must be at least 32 characters")
+	}
 	switch c.Network {
 	case "cdn", "open", "none":
 	default:
