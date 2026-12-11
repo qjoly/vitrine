@@ -272,26 +272,7 @@ func (s *Server) defineTools() []*tool {
 				if !render.IsText(f.ContentType) {
 					return jsonResult(meta, fmt.Sprintf("%s is binary (%s, %d bytes).", f.Path, f.ContentType, f.Size)), nil
 				}
-				lines := strings.SplitAfter(string(data), "\n")
-				total := len(lines)
-				start, end := 0, total
-				if in.Offset > 0 {
-					start = min(in.Offset-1, total)
-				}
-				if in.Limit > 0 {
-					end = min(start+in.Limit, total)
-				} else if len(data) > 400<<10 && in.Offset == 0 {
-					end = min(2000, total)
-				}
-				meta["lines"] = total
-				header := fmt.Sprintf("%s · v%d (base_version %q) · %d lines", f.Path, v.Number, v.ID, total)
-				if start > 0 || end < total {
-					header += fmt.Sprintf(" · showing %d-%d", start+1, end)
-					if end < total {
-						header += fmt.Sprintf(", continue with offset %d", end+1)
-					}
-				}
-				return &result{Text: header + "\n\n" + strings.Join(lines[start:end], ""), Structured: nil}, nil
+				return textLines(f.Path, v.Number, v.ID, data, in.Offset, in.Limit), nil
 			}),
 		},
 		{
@@ -836,6 +817,29 @@ func (s *Server) defineTools() []*tool {
 			}),
 		},
 	}, s.dbTools()...)
+}
+
+// textLines renders a text file, or the lines offset..offset+limit of it (1-based).
+func textLines(path string, number int, versionID string, data []byte, offset, limit int) *result {
+	lines := strings.SplitAfter(string(data), "\n")
+	total := len(lines)
+	start, end := 0, total
+	if offset > 0 {
+		start = min(offset-1, total)
+	}
+	if limit > 0 {
+		end = min(start+limit, total)
+	} else if len(data) > 400<<10 && offset == 0 {
+		end = min(2000, total)
+	}
+	header := fmt.Sprintf("%s · v%d (base_version %q) · %d lines", path, number, versionID, total)
+	if start > 0 || end < total {
+		header += fmt.Sprintf(" · showing %d-%d", start+1, end)
+		if end < total {
+			header += fmt.Sprintf(", continue with offset %d", end+1)
+		}
+	}
+	return &result{Text: header + "\n\n" + strings.Join(lines[start:end], "")}
 }
 
 func principal(p principalArg) (string, string) {

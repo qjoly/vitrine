@@ -251,6 +251,7 @@ The parent must check `event.source === iframe.contentWindow`.
 `POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
+`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`,
 `edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`, `read_all_comments`,
 `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
 `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`, `db_whoami`,
