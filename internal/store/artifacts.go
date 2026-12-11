@@ -74,7 +74,14 @@ func (s *Store) CreateArtifact(ctx context.Context, a *Artifact, nv *NewVersion)
 		}
 		nv.ArtifactID = a.ID
 		var err error
-		v, err = createVersion(ctx, q, nv)
+		if v, err = createVersion(ctx, q, nv); err != nil {
+			return err
+		}
+		if a.ForkedFrom != "" {
+			// Uploaded files come along with their ids; the forker owns the copies.
+			_, err = q.Exec(ctx, `INSERT INTO assets (`+assetCols+`)
+				SELECT id, ?, ?, name, content_type, size, blob_sha, created_at FROM assets WHERE artifact_id = ?`, a.ID, a.OwnerID, a.ForkedFrom)
+		}
 		return err
 	})
 	if err != nil {

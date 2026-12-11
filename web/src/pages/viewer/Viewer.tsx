@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
@@ -43,6 +43,7 @@ import { DataPanel } from "./DataPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { InfoPanel } from "./InfoPanel";
 import { usePageBridge } from "./pageBridge";
+import { Facepile, othersFrom, PeoplePopover, type PresencePeer } from "./People";
 import { Stage, type StageHandle } from "./Stage";
 
 const CodePanel = lazy(() => import("./CodePanel"));
@@ -68,6 +69,8 @@ export default function Viewer() {
   const [picked, setPicked] = useState<Anchor | null>(null);
   const [ticks, setTicks] = useState({ comments: 0, versions: 0, data: 0 });
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
+  const [peers, setPeers] = useState<Record<string, PresencePeer>>({});
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
@@ -114,7 +117,26 @@ export default function Viewer() {
   // Live updates: new versions, comments, data, metadata.
   useEffect(() => {
     if (!a?.id) return;
+    setPeers({});
     const es = new EventSource(`/api/artifacts/${encodeURIComponent(a.id)}/events`);
+    // Who else is viewing: a fresh list on each (re)connection, then joins and leaves.
+    es.addEventListener("presence", (ev) => {
+      try {
+        const d = JSON.parse((ev as MessageEvent).data) as { type: string; peers?: PresencePeer[]; peer?: PresencePeer; id?: string };
+        setPeers((cur) => {
+          if (d.type === "hello") return Object.fromEntries((d.peers ?? []).map((p) => [p.id, p]));
+          if (d.type === "peer" && d.peer) return { ...cur, [d.peer.id]: d.peer };
+          if (d.type === "leave" && d.id) {
+            const next = { ...cur };
+            delete next[d.id];
+            return next;
+          }
+          return cur;
+        });
+      } catch {
+        /* ignore malformed events */
+      }
+    });
     es.addEventListener("version", (ev) => {
       try {
         const d = JSON.parse((ev as MessageEvent).data) as { artifact: Artifact; version: VersionSummary };
@@ -151,7 +173,8 @@ export default function Viewer() {
   const toggle = (p: PanelId) => setPanel((cur) => (cur === p ? null : p));
 
   useHotkey("escape", () => {
-    if (picking) {
+    if (peopleOpen) setPeopleOpen(false);
+    else if (picking) {
       stage.current?.post("pick:stop");
       setPicking(false);
     } else if (panel) setPanel(null);
@@ -178,7 +201,12 @@ export default function Viewer() {
     stage.current?.post("pick:stop");
   };
 
+  const others = useMemo(() => othersFrom(peers, user?.id), [peers, user?.id]);
+
   const bridge = usePageBridge({
+    people: others,
+    peopleOpen,
+    setPeopleOpen,
     artifact: a,
     viewing,
     user,
@@ -367,6 +395,12 @@ export default function Viewer() {
                 </button>
               </Tip>
             </div>
+            {others.length > 0 && !bridge.claims.has("people") && (
+              <>
+                <span className="vbar-sep" />
+                <Facepile people={others} open={peopleOpen} onToggle={() => setPeopleOpen((o) => !o)} />
+              </>
+            )}
             {!bridge.claims.has("share") && (
               <>
                 <span className="vbar-sep" />
@@ -453,6 +487,7 @@ export default function Viewer() {
           host={bridge.host}
           onRequest={bridge.onRequest}
         >
+          {peopleOpen && <PeoplePopover people={others} low={bridge.claims.has("people")} onClose={() => setPeopleOpen(false)} />}
           {picking && (
             <div className="stage-hint">
               <Crosshair /> Click anything on the page to pin your comment
