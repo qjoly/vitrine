@@ -56,7 +56,7 @@ Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too
 ```ts
 type UserRef = { id: string; name: string; email: string; avatar_url: string };
 type User = UserRef & {
-  role: "admin" | "member"; groups: string[]; auth: "password" | "oidc";
+  role: "admin" | "member" | "guest"; groups: string[]; auth: "password" | "oidc";
   disabled: boolean; created_at: string; last_login_at: string | null;
 };
 type VersionSummary = {
@@ -167,13 +167,18 @@ Other
   `POST …/_api/room/emit {key, topic, data}` and `…/room/presence {key, state}`. In memory, one process.
 - `POST /c/{token}/_api/assets?name=` (raw body, `Content-Type` = file type) → `{id, url, …}`;
   `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
+- `GET /c/{token}/_api/people?ids=a,b` → `{[id]: {id, name, avatar_url, guest}}`; `?q=` → up to 8 people
+  (members only, `[]` for guests and anonymous). Never emails.
 - `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
 
 ```js
 vitrine.artifact            // {id, title, version}
-vitrine.user()              // Promise<{id, name, email} | null>
+vitrine.user()              // Promise<{id, name, email, avatar_url, guest} | null>
+vitrine.user.isOwner() / canEdit() / can(name) / me() / id() / profiles(ids) / search(q)  // claude.use("user")
+vitrine.comments.openComposer({element}) / anchorFor(el) / create({anchor, text}) / reply / resolve / delete
+vitrine.ui.share({at, change}) / comment(…) / people(…) / claim(list|"all")  // + <claude-header|share|comment>
 vitrine.storage.get(key, {shared})          // Promise<value | null>
 vitrine.storage.set(key, value, {shared})
 vitrine.storage.delete(key, {shared})
@@ -191,8 +196,16 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`
 
-iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`
-parent → iframe: `theme {theme}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
+`comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`
+parent → iframe: `theme {theme}`, `host {host: {comments, ui}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
+`pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+
+The viewer answers `comments:*` with the viewer's session after a one-time consent per artifact, and only for
+threads of this artifact. Embeds and pages opened in their own tab get no `host`, so these resolve `null`.
+
+Guests (`role: guest`) see only what is shared with them (plus public links), cannot create or fork artifacts,
+cannot list users or groups, and get no emails. `default_role` in admin settings applies to new accounts.
 
 The parent must check `event.source === iframe.contentWindow`.
 

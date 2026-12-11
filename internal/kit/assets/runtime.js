@@ -341,6 +341,325 @@
   }
   var room = makeRoom("");
 
+  // User: who is viewing, and who the page's state names. Store ids only; resolve names when rendering.
+  var me0 = boot.user || null;
+  var role = (boot.artifact && boot.artifact.role) || "";
+  var abilities = boot.can || {};
+  var isOwner = !!me0 && role === "owner";
+  var canEdit = !!me0 && (role === "owner" || role === "editor");
+  var palette = ["#E2553A", "#2F7DD1", "#2E9E6A", "#B5622B", "#8A5CD6", "#C2417A", "#1F9AA8", "#6B7A1F"];
+  function colorOf(id) {
+    var h = 0;
+    id = String(id || "");
+    for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+    return palette[Math.abs(h) % palette.length];
+  }
+  function initialsAvatar(name, color) {
+    var t = String(name || "").trim().split(/\s+/).map(function (w) { return w.charAt(0); }).join("").slice(0, 2).toUpperCase();
+    t = t.replace(/[^\p{L}\p{N}]/gu, "") || "?";
+    return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="32" fill="' +
+      color + '"/><text x="32" y="41" font-family="system-ui,sans-serif" font-size="26" font-weight="600" text-anchor="middle" fill="#fff">' + t + "</text></svg>");
+  }
+  function profileOf(id, p) {
+    var color = colorOf(id), name = (p && p.name) || "";
+    return { id: id, name: name, avatarUrl: (p && p.avatar_url) || initialsAvatar(name, color), color: color, email: null,
+      isMe: !!me0 && id === me0.id, guest: !!(p && p.guest), roles: null };
+  }
+  function meNow() {
+    var color = colorOf(me0 ? me0.id : ""), name = me0 ? me0.name || "" : "";
+    return { id: me0 ? me0.id : null, name: name, avatarUrl: (me0 && me0.avatar_url) || initialsAvatar(name, me0 ? color : "#8A867E"),
+      color: color, email: (me0 && me0.email) || null, isOwner: isOwner, canEdit: canEdit };
+  }
+  var people = {};
+  function profiles(ids) {
+    ids = Array.from(new Set((typeof ids === "string" ? [ids] : ids || []).map(String)));
+    var missing = ids.filter(function (id) { return !(id in people); });
+    var chunks = [];
+    for (var i = 0; api && i < missing.length; i += 100) chunks.push(missing.slice(i, i + 100));
+    return Promise.all(chunks.map(function (c) {
+      return request("GET", "/people?ids=" + c.map(encodeURIComponent).join(",")).then(function (m) {
+        c.forEach(function (id) { people[id] = profileOf(id, m && m[id]); });
+      });
+    })).catch(function () { /* unresolved entries below */ }).then(function () {
+      var out = {};
+      ids.forEach(function (id) { out[id] = people[id] || profileOf(id, null); });
+      return out;
+    });
+  }
+  // A newer search() supersedes pending ones: every caller gets the latest list.
+  var searchTimer = null, searchWaiters = [];
+  function search(q) {
+    q = String(q || "").trim();
+    return new Promise(function (res) {
+      searchWaiters.push(res);
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        var waiters = searchWaiters;
+        searchWaiters = [];
+        var run = q && api ? request("GET", "/people?q=" + encodeURIComponent(q)).then(function (list) {
+          return (list || []).map(function (p) { return (people[p.id] = profileOf(p.id, p)); });
+        }) : Promise.resolve(Object.keys(people).map(function (id) { return people[id]; }).filter(function (p) { return p.name; }));
+        run.catch(function () { return []; }).then(function (list) {
+          if (!q && me0 && !list.some(function (p) { return p.isMe; })) list.unshift(profileOf(me0.id, me0));
+          list = list.slice(0, 8);
+          waiters.forEach(function (w) { w(list); });
+        });
+      }, q ? 150 : 0);
+    });
+  }
+  var user = {
+    isOwner: function () { return Promise.resolve(isOwner); },
+    canEdit: function () { return Promise.resolve(canEdit); },
+    can: function (name) { return Promise.resolve(me0 ? abilities[String(name)] === true : null); },
+    me: function () { return Promise.resolve(meNow()); },
+    id: function () { return Promise.resolve(me0 ? me0.id : null); },
+    name: function () { return Promise.resolve(me0 ? me0.name || "" : ""); },
+    avatarUrl: function () { return Promise.resolve(me0 ? meNow().avatarUrl : null); },
+    email: function () { return Promise.resolve((me0 && me0.email) || null); },
+    profiles: profiles,
+    search: search
+  };
+  // vitrine.user() keeps returning the raw viewer; its members are the Claude-style namespace.
+  var userFn = function () { return Promise.resolve(boot.user || null); };
+  // defineProperty: a function's own "name" is read-only.
+  Object.keys(user).forEach(function (k) { Object.defineProperty(userFn, k, { value: user[k], enumerable: true }); });
+
+
+  // Host bridge: the Vitrine viewer answers the page (comments, ui). Elsewhere (embed, own tab) nothing does.
+  var host = null, hostWaiters = [], rid = 0, pending = {};
+  function onHost(h) {
+    host = h || {};
+    hostWaiters.splice(0).forEach(function (w) { w(host); });
+  }
+  function hostReady() {
+    if (host || !inFrame) return Promise.resolve(host);
+    return new Promise(function (res) {
+      hostWaiters.push(res);
+      setTimeout(function () {
+        var i = hostWaiters.indexOf(res);
+        if (i >= 0) { hostWaiters.splice(i, 1); res(null); }
+      }, 4000);
+    });
+  }
+  function cErr(code, message) {
+    var e = new Error(message || code);
+    e.code = code;
+    return e;
+  }
+  // The viewer may ask for consent first, so answers can take a while.
+  function call(feature, type, data) {
+    return hostReady().then(function (h) {
+      if (!h || !h[feature]) throw cErr("unavailable", "Only available inside the Vitrine viewer");
+      return new Promise(function (res, rej) {
+        var id = ++rid;
+        pending[id] = { res: res, rej: rej };
+        post(type, Object.assign({ rid: id }, data));
+        setTimeout(function () {
+          if (pending[id]) { delete pending[id]; rej(cErr("unavailable", "The viewer did not answer")); }
+        }, 300000);
+      });
+    });
+  }
+  function onReply(d) {
+    var p = pending[d.rid];
+    if (!p) return;
+    delete pending[d.rid];
+    if (d.error) p.rej(cErr(String(d.error.code || "upstream_error"), String(d.error.message || "")));
+    else p.res(d.value);
+  }
+
+  // Comments: write-only, as the viewer. The viewer's panel shows every thread.
+  function anchorOf(el, text) {
+    if (!el || el.nodeType !== 1) throw cErr("invalid", "Expected an Element");
+    var t = String(text != null ? text : el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    var sel = selectorOf(el);
+    return { path: sel, selector: sel, text: t, x: 0.5, y: 0.5 };
+  }
+  function plainText(text) {
+    text = String(text == null ? "" : text);
+    if (!text.trim() || new TextEncoder().encode(text).length > 4096 || /[\u0000-\u0008\u000B-\u001F\u007F]/.test(text)) {
+      throw cErr("invalid", "Text must be 1 to 4096 bytes of plain text");
+    }
+    return text;
+  }
+  function threadRef(id) {
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw cErr("invalid", "Unknown threadId");
+    return id;
+  }
+  function later(fn) { return Promise.resolve().then(fn); }
+  var comments = {
+    openComposer: function (target) {
+      return later(function () {
+        var a;
+        if (target && target.range && typeof target.range.toString === "function") {
+          var n = target.range.commonAncestorContainer;
+          a = anchorOf(n && n.nodeType === 1 ? n : n && n.parentElement, target.range.toString());
+        } else {
+          a = anchorOf(target && target.element);
+        }
+        return call("comments", "comments:compose", { anchor: a });
+      });
+    },
+    anchorFor: function (el) { return later(function () { return anchorOf(el); }); },
+    create: function (opts) {
+      return later(function () {
+        var a = opts && opts.anchor;
+        if (!a || typeof (a.selector || a.path) !== "string") throw cErr("invalid", "Pass the anchor anchorFor() returned");
+        var anchor = { selector: String(a.selector || a.path), text: String(a.text || ""), x: +a.x || 0.5, y: +a.y || 0.5 };
+        return call("comments", "comments:create", { anchor: anchor, text: plainText(opts.text) });
+      });
+    },
+    reply: function (threadId, text) {
+      return later(function () { return call("comments", "comments:reply", { threadId: threadRef(threadId), text: plainText(text) }); });
+    },
+    resolve: function (threadId, resolved) {
+      return later(function () { return call("comments", "comments:resolve", { threadId: threadRef(threadId), resolved: !!resolved }); }).then(function () {});
+    },
+    delete: function (threadId) {
+      return later(function () { return call("comments", "comments:delete", { threadId: threadRef(threadId) }); }).then(function () {});
+    },
+    canSendToClaude: function () { return Promise.resolve("off"); },
+    sendToClaude: function () { return Promise.reject(cErr("claude_unavailable", "Vitrine has no Claude session to send this to")); }
+  };
+
+  // UI: the page draws the viewer's Share and Comment buttons; the viewer draws what they open.
+  var CONTROLS = ["share", "comment", "people"];
+  var uiClaims = {}, uiStates = {}, uiWatchers = { share: [], comment: [], people: [] };
+  function claim(list) {
+    var add = list === "all" ? CONTROLS : [].concat(list || []);
+    var changed = false;
+    add.forEach(function (c) {
+      if (CONTROLS.indexOf(c) >= 0 && !uiClaims[c]) { uiClaims[c] = true; changed = true; }
+    });
+    if (changed) hostReady().then(function (h) { if (h && h.ui) post("ui:claim", { claims: Object.keys(uiClaims) }); });
+  }
+  function onUiState(control, state) {
+    if (CONTROLS.indexOf(control) < 0) return;
+    uiStates[control] = state || null;
+    uiWatchers[control].slice().forEach(function (w) { try { w(uiStates[control]); } catch (e) { /* page error */ } });
+  }
+  function control(name) {
+    return function (opts) {
+      if (!opts || typeof opts.change !== "function" || (opts.at != null && !(opts.at instanceof Element))) {
+        return Promise.reject(Object.assign(cErr("invalid_argument", "Pass {change} and, optionally, an Element as at"), {}));
+      }
+      var cb = function (st) { opts.change(st); };
+      var ctl = {
+        set: function (patch) {
+          patch = patch || {};
+          var clean = {};
+          ["open", "menu", "list"].forEach(function (k) { if (typeof patch[k] === "boolean") clean[k] = patch[k]; });
+          return hostReady().then(function (h) { if (h && h.ui) post("ui:set", { control: name, patch: clean }); });
+        },
+        release: function () { uiWatchers[name] = uiWatchers[name].filter(function (w) { return w !== cb; }); }
+      };
+      return hostReady().then(function (h) {
+        if (!h || !h.ui) { cb(null); return ctl; }
+        claim([name]);
+        uiWatchers[name].push(cb);
+        post("ui:watch", { control: name });
+        cb(uiStates[name] || null);
+        return ctl;
+      });
+    };
+  }
+  var ui = { share: control("share"), comment: control("comment"), people: control("people"), claim: claim };
+
+  // <claude-share>, <claude-comment>, <claude-people>: empty, they draw a button; around one, they drive it.
+  var TAG_CSS = ":host{display:inline-flex}:host([hidden]){display:none}button{font:500 13px/1 var(--claude-font-family,system-ui,sans-serif);" +
+    "height:var(--claude-height,30px);padding:0 12px;border-radius:var(--claude-radius,8px);border:1px solid rgba(127,127,127,.32);" +
+    "background:var(--claude-background,transparent);color:var(--claude-color,inherit);cursor:pointer;display:inline-flex;align-items:center;gap:6px}" +
+    "button[aria-pressed=true]{background:rgba(127,127,127,.16)}button:disabled{opacity:.5;cursor:default}.n{font-size:11px;opacity:.7}";
+  var REFLECT = ["action", "access", "label", "description", "disabled", "badge", "count", "total"];
+  // Children of a parser-created element are not there yet when it connects.
+  function whenParsed(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn, { once: true });
+    else fn();
+  }
+  function controlTag(name) {
+    return class extends HTMLElement {
+      connectedCallback() {
+        if (this._started) return;
+        this._started = true;
+        this.setAttribute("hidden", "");
+        whenParsed(this._setup.bind(this));
+      }
+      _setup() {
+        var el = this;
+        if (!el.isConnected || el._ctl) return;
+        var own = el.firstElementChild, btn = own;
+        if (el.shadowRoot) {
+          own = null;
+          btn = el.shadowRoot.querySelector("button");
+        } else if (!own) {
+          var root = el.attachShadow({ mode: "open" });
+          root.innerHTML = "<style>" + TAG_CSS + '</style><button type="button" part="button"><span class="l"></span><span class="n"></span></button>';
+          btn = root.querySelector("button");
+        }
+        ui[name]({ at: btn, change: function (st) {
+          el._state = st;
+          if (!st) { el.setAttribute("hidden", ""); return; }
+          el.removeAttribute("hidden");
+          REFLECT.forEach(function (k) { if (st[k] != null && st[k] !== "") el.setAttribute(k, String(st[k])); else el.removeAttribute(k); });
+          if (st.open) el.setAttribute("open", ""); else el.removeAttribute("open");
+          if (!own) {
+            btn.querySelector(".l").textContent = st.label || name;
+            btn.querySelector(".n").textContent = name === "comment" && st.count ? String(st.count) : name === "people" && st.total ? String(st.total) : "";
+            btn.title = st.disabled || st.description || st.label || "";
+            btn.disabled = !!st.disabled;
+            btn.setAttribute("aria-pressed", st.open ? "true" : "false");
+          }
+        } }).then(function (ctl) {
+          el._ctl = ctl;
+          if (btn._vitrineClick) return;
+          btn._vitrineClick = true;
+          btn.addEventListener("click", function () {
+            if (el._state && !el._state.disabled && el._ctl) el._ctl.set({ open: !el._state.open });
+          });
+        });
+      }
+      disconnectedCallback() {
+        if (this._ctl) this._ctl.release();
+        this._ctl = null;
+        this._started = false;
+      }
+    };
+  }
+  // <claude-header>: the page's own tools, then each control the page does not draw elsewhere.
+  class HeaderTag extends HTMLElement {
+    connectedCallback() {
+      if (this._started) return;
+      this._started = true;
+      var el = this;
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.gap = "8px";
+      claim("all");
+      whenParsed(function () {
+        var spacer = document.createElement("span");
+        spacer.style.flex = "1";
+        el.appendChild(spacer);
+        CONTROLS.forEach(function (n) {
+          if (!document.querySelector("claude-" + n + ",vitrine-" + n)) el.appendChild(document.createElement("claude-" + n));
+        });
+      });
+    }
+  }
+  if (window.customElements) {
+    CONTROLS.forEach(function (n) {
+      ["claude-", "vitrine-"].forEach(function (p) {
+        if (!customElements.get(p + n)) customElements.define(p + n, controlTag(n));
+      });
+    });
+    ["claude-header", "vitrine-header"].forEach(function (t) {
+      if (!customElements.get(t)) customElements.define(t, class extends HeaderTag {});
+    });
+  }
+  function autoClaim() {
+    var m = document.querySelector('meta[name="vitrine-ui"]');
+    if (m) claim(m.content.trim() === "all" ? "all" : m.content.split(/[\s,]+/).filter(Boolean));
+  }
+
   var themeListeners = [];
   function systemTheme() {
     return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -349,12 +668,14 @@
     __runtime: 1,
     artifact: boot.artifact || null,
     theme: boot.theme || systemTheme(),
-    user: function () { return Promise.resolve(boot.user || null); },
+    user: userFn,
     storage: storage,
     ai: ai,
     room: room,
     assets: assets,
     sample: limits ? sample : null,
+    comments: comments,
+    ui: ui,
     onTheme: function (cb) {
       themeListeners.push(cb);
       return function () { themeListeners = themeListeners.filter(function (l) { return l !== cb; }); };
@@ -386,7 +707,10 @@
       complete: function (prompt) { return ai.complete(prompt); },
       // Capability namespaces resolve later, never synchronously; unknown or unavailable ones resolve null.
       use: function (name) {
-        var ns = { sample: limits ? sample : null, room: api ? room : null, assets: assets.available ? assets : null }[name] || null;
+        if (name === "comments" || name === "ui") {
+          return hostReady().then(function (h) { return h && h[name] ? Object.freeze(name === "ui" ? ui : comments) : null; });
+        }
+        var ns = { sample: limits ? sample : null, room: api ? room : null, assets: assets.available ? assets : null, user: Object.freeze(user) }[name] || null;
         return new Promise(function (res) { setTimeout(function () { res(ns); }, 0); });
       }
     };
@@ -554,6 +878,9 @@
       case "pick:stop": stopPick(); break;
       case "highlight": highlight(d.anchor); break;
       case "reload": location.reload(); break;
+      case "host": onHost(d.host); break;
+      case "reply": onReply(d); break;
+      case "ui:state": onUiState(d.control, d.state); break;
     }
   });
 
@@ -563,6 +890,7 @@
   });
 
   function ready() {
+    autoClaim();
     post("ready", { title: document.title });
     if (typeof ResizeObserver !== "undefined" && document.body) {
       var last = 0, t = null;

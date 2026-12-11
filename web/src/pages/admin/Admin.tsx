@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
 import { Activity, ChartColumn, Ellipsis, FileText, HardDrive, KeyRound, MessageSquare, Plus, Search, Settings2, ShieldCheck, Trash, UserRound, Users } from "lucide-react";
-import { api, errorMessage, type AdminSettings, type AdminUser, type AuditEntry, type Stats } from "../../api";
+import { api, errorMessage, type AdminSettings, type AdminUser, type AuditEntry, type Stats, type UserRole } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { confirm } from "../../components/Confirm";
 import { Switch } from "../../components/Controls";
@@ -183,7 +183,17 @@ function UsersTab() {
                     </span>
                   </div>
                 </td>
-                <td>{u.role === "admin" ? <span className="badge badge-accent"><ShieldCheck /> Admin</span> : <span className="muted">Member</span>}</td>
+                <td>
+                  {u.role === "admin" ? (
+                    <span className="badge badge-accent">
+                      <ShieldCheck /> Admin
+                    </span>
+                  ) : u.role === "guest" ? (
+                    <span className="badge">Guest</span>
+                  ) : (
+                    <span className="muted">Member</span>
+                  )}
+                </td>
                 <td>
                   <span className="badge">{u.auth === "oidc" ? <><KeyRound /> SSO</> : "Password"}</span>
                   {u.disabled && <span className="badge badge-danger" style={{ marginLeft: 6 }}>Disabled</span>}
@@ -207,9 +217,13 @@ function UsersTab() {
                     </MenuItem>
                     {u.id !== me.id && (
                       <>
-                        <MenuItem icon={<ShieldCheck />} onSelect={() => patch(u, { role: u.role === "admin" ? "member" : "admin" })}>
-                          {u.role === "admin" ? "Make member" : "Make admin"}
-                        </MenuItem>
+                        {(["member", "guest", "admin"] as const)
+                          .filter((r) => r !== u.role)
+                          .map((r) => (
+                            <MenuItem key={r} icon={<ShieldCheck />} onSelect={() => patch(u, { role: r })}>
+                              Make {r}
+                            </MenuItem>
+                          ))}
                         <MenuItem icon={<UserRound />} onSelect={() => patch(u, { disabled: !u.disabled })}>
                           {u.disabled ? "Enable account" : "Disable account"}
                         </MenuItem>
@@ -244,7 +258,7 @@ function UserModal({ user, onClose, onSaved }: { user: AdminUser | null; onClose
   const toast = useToast();
   const [email, setEmail] = useState(user?.email ?? "");
   const [name, setName] = useState(user?.name ?? "");
-  const [role, setRole] = useState<"admin" | "member">(user?.role ?? "member");
+  const [role, setRole] = useState<UserRole>(user?.role ?? "member");
   const [groups, setGroups] = useState(user?.groups.join(", ") ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -301,8 +315,9 @@ function UserModal({ user, onClose, onSaved }: { user: AdminUser | null; onClose
         </div>
         <div className="field">
           <label htmlFor="urole">Role</label>
-          <select id="urole" className="select" value={role} onChange={(e) => setRole(e.target.value as "admin" | "member")}>
+          <select id="urole" className="select" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
             <option value="member">Member</option>
+            <option value="guest">Guest: only sees what is shared with them</option>
             <option value="admin">Admin</option>
           </select>
         </div>
@@ -549,6 +564,18 @@ function Instance() {
         </div>
         <div className="setting-control">
           <Switch checked={s.signup} onChange={(v) => set({ signup: v })} label="Allow sign-up" />
+        </div>
+      </section>
+      <section className="setting">
+        <div className="setting-label">
+          <h3>New accounts</h3>
+          <p className="muted">Guests only see what is shared with them and cannot create artifacts. Use it when anyone can sign up.</p>
+        </div>
+        <div className="setting-control">
+          <select className="select" value={s.default_role ?? "member"} onChange={(e) => set({ default_role: e.target.value as "member" | "guest" })} aria-label="Role of new accounts">
+            <option value="member">Join as members</option>
+            <option value="guest">Join as guests</option>
+          </select>
         </div>
       </section>
       <div className="settings-save">

@@ -27,7 +27,7 @@ func (s *Server) roomStream(w http.ResponseWriter, r *http.Request, c *app.ViewC
 		if n == "" {
 			n, _, _ = strings.Cut(u.Email, "@")
 		}
-		info = room.Info{ID: u.ID, Name: n, Avatar: u.AvatarURL}
+		info = room.Info{ID: u.ID, Name: n, Avatar: u.AvatarURL, Guest: u.IsGuest()}
 	}
 	p, err := s.rooms.Join(c.A+"/"+name, info)
 	if err != nil {

@@ -148,10 +148,10 @@ func Ref(u *store.User) UserRef {
 	return UserRef{ID: u.ID, Name: displayName(u), Email: u.Email, AvatarURL: u.AvatarURL}
 }
 
-// refFor hides emails from anonymous visitors of public artifacts.
+// refFor hides emails from anonymous visitors and guests (except their own).
 func refFor(actor *Actor, u *store.User) UserRef {
 	r := Ref(u)
-	if u != nil && (actor == nil || actor.User == nil) {
+	if u != nil && (actor == nil || actor.User == nil || (actor.User.IsGuest() && actor.User.ID != u.ID)) {
 		r.Email = ""
 		if u.Name == "" {
 			r.Name, _, _ = strings.Cut(u.Email, "@")

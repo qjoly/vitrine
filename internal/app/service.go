@@ -76,10 +76,9 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 		if r := roles[a.ID]; r != "" {
 			return r, nil
 		}
-		if a.Visibility == "org" || a.Visibility == "public" {
+		if !u.IsGuest() && (a.Visibility == "org" || a.Visibility == "public") {
 			return "viewer", nil
 		}
-		return "", nil
 	}
 	if a.Visibility == "public" && s.Settings(ctx).AllowPublic {
 		return "viewer", nil
@@ -157,7 +156,9 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 		switch {
 		case actor.User != nil && a.OwnerID == actor.User.ID:
 			role = "owner"
-		case role == "" && (a.Visibility == "org" || a.Visibility == "public"):
+		case role == "" && !actor.User.IsGuest() && (a.Visibility == "org" || a.Visibility == "public"):
+			role = "viewer"
+		case role == "" && a.Visibility == "public":
 			role = "viewer"
 		}
 		d := &ArtifactDTO{

@@ -152,6 +152,7 @@ func (s *Store) PurgeTrash(ctx context.Context, before int64) error {
 type ListParams struct {
 	UserID string
 	Groups []string
+	Guest  bool
 	Filter string // all | mine | shared | org | favorites | recent | templates | trash
 	Query  string
 	Tag    string
@@ -186,6 +187,9 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 	}
 	share, shareArgs := shareMatch(p.UserID, p.Groups)
 	access := `(a.owner_id = ? OR a.visibility IN ('org', 'public') OR ` + share + `)`
+	if p.Guest {
+		access = `(a.owner_id = ? OR ` + share + `)`
+	}
 	accessArgs := append([]any{p.UserID}, shareArgs...)
 
 	switch p.Filter {
@@ -197,6 +201,9 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 	case "org":
 		// Includes the viewer's own: Explore lists everything published to the organization.
 		where = append(where, "a.is_template = 0", "a.visibility IN ('org', 'public')")
+		if p.Guest {
+			where = append(where, "1 = 0")
+		}
 	case "favorites":
 		join = "JOIN favorites f ON f.artifact_id = a.id AND f.user_id = ?"
 		args = append(args, p.UserID)

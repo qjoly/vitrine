@@ -32,6 +32,7 @@ import { ShareDialog } from "../../components/ShareDialog";
 import { Tip } from "../../components/Tooltip";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime, viaLabel } from "../../lib/format";
+import { useAuth } from "../../lib/auth";
 import { useHotkey } from "../../lib/hooks";
 import { useInstance } from "../../lib/instance";
 import { useTheme } from "../../lib/theme";
@@ -41,6 +42,7 @@ import { CommentsPanel } from "./CommentsPanel";
 import { DataPanel } from "./DataPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { InfoPanel } from "./InfoPanel";
+import { usePageBridge } from "./pageBridge";
 import { Stage, type StageHandle } from "./Stage";
 
 const CodePanel = lazy(() => import("./CodePanel"));
@@ -54,6 +56,7 @@ export default function Viewer() {
   const toast = useToast();
   const { theme } = useTheme();
   const { instance } = useInstance();
+  const { user } = useAuth();
   const stage = useRef<StageHandle>(null);
 
   const [a, setA] = useState<ArtifactDetail | null>(null);
@@ -174,6 +177,26 @@ export default function Viewer() {
     setPicking(false);
     stage.current?.post("pick:stop");
   };
+
+  const bridge = usePageBridge({
+    artifact: a,
+    viewing,
+    user,
+    url,
+    stage,
+    shareOpen,
+    panel,
+    picking,
+    openShare: () => setShareOpen(true),
+    openComments: (anchor) => {
+      if (anchor) setPicked(anchor);
+      setPanel("comments");
+    },
+    closeComments: () => {
+      if (picking) stopPick();
+      setPanel((p) => (p === "comments" ? null : p));
+    },
+  });
 
   const update = async (patch: Parameters<typeof api.update>[1]) => {
     if (!a) return;
@@ -310,12 +333,14 @@ export default function Viewer() {
         {a && (
           <div className="vbar-right">
             <div className="vbar-tools">
-              <Tip label="Comments" shortcut="C">
-                <button className="btn btn-ghost btn-sm vtool" data-active={panel === "comments"} onClick={() => toggle("comments")} aria-label="Comments">
-                  <MessageSquare />
-                  {a.comment_count > 0 && <span className="vtool-count">{a.comment_count}</span>}
-                </button>
-              </Tip>
+              {!bridge.claims.has("comment") && (
+                <Tip label="Comments" shortcut="C">
+                  <button className="btn btn-ghost btn-sm vtool" data-active={panel === "comments"} onClick={() => toggle("comments")} aria-label="Comments">
+                    <MessageSquare />
+                    {a.comment_count > 0 && <span className="vtool-count">{a.comment_count}</span>}
+                  </button>
+                </Tip>
+              )}
               <Tip label="History" shortcut="H">
                 <button className="btn btn-ghost btn-icon btn-sm" data-active={panel === "history"} onClick={() => toggle("history")} aria-label="History">
                   <RotateCcwClock />
@@ -342,10 +367,14 @@ export default function Viewer() {
                 </button>
               </Tip>
             </div>
-            <span className="vbar-sep" />
-            <button className="btn btn-secondary btn-sm" onClick={() => setShareOpen(true)}>
-              <Share2 /> Share
-            </button>
+            {!bridge.claims.has("share") && (
+              <>
+                <span className="vbar-sep" />
+                <button className="btn btn-secondary btn-sm" onClick={() => setShareOpen(true)}>
+                  <Share2 /> Share
+                </button>
+              </>
+            )}
             <Menu
               align="end"
               width={232}
@@ -355,6 +384,11 @@ export default function Viewer() {
                 </button>
               )}
             >
+              {bridge.claims.has("share") && (
+                <MenuItem icon={<Share2 />} onSelect={() => setShareOpen(true)}>
+                  Share…
+                </MenuItem>
+              )}
               <MenuItem icon={a.is_template ? <LayoutTemplate /> : <GitFork />} onSelect={() => actions.fork(a)}>
                 {a.is_template ? "Use this template" : "Duplicate"}
               </MenuItem>
@@ -416,6 +450,8 @@ export default function Viewer() {
             setPanel("comments");
           }}
           onPickCancel={() => setPicking(false)}
+          host={bridge.host}
+          onRequest={bridge.onRequest}
         >
           {picking && (
             <div className="stage-hint">

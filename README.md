@@ -36,11 +36,12 @@ An open-source take on Claude Artifacts, built to run inside the company.
   `.md` documents with callouts and Mermaid.
 - **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows
   your brand accent.
-- **Runtime for pages**: per-user and shared storage with live updates, optional AI completions, theme,
-  current user. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
+- **Runtime for pages**: per-user and shared storage with live updates, live rooms, uploads, optional AI,
+  comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
 - **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash.
 - **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
-- **Auth**: native OIDC (groups → admin/allowed), local accounts, personal tokens, OAuth 2.1 for MCP clients.
+- **Auth**: native OIDC (groups → admin/allowed), local accounts, guests who only see what is shared with them,
+  personal tokens, OAuth 2.1 for MCP clients.
 - **Ops**: single binary, SQLite or Postgres, audit log, Helm chart.
 
 ## Quick start
