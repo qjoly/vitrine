@@ -95,7 +95,8 @@ More skeletons (dashboard, document, deck, live board, form): `references/snippe
 
 - Relative paths for your own files (`./data.json`), absolute only for `/_kit/…`.
 - Sandbox: no cookies; `localStorage` works (persisted per user). Shared data → `window.vitrine.storage`
-  with `{shared: true}`; live updates via `vitrine.storage.subscribe`.
+  with `{shared: true}`; live updates via `vitrine.storage.subscribe`. Presence and live messages
+  between current viewers → `vitrine.room`; uploads → `vitrine.assets` (see the `runtime` guide).
 - External scripts only from jsDelivr, unpkg, cdnjs, esm.sh (pin versions). External `fetch` may be blocked:
   embed data in the page.
 - React artifacts: default-export a component in `App.jsx`; bare imports come from esm.sh; Tailwind v4 and the

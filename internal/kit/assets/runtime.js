@@ -23,11 +23,20 @@
     }
     return fetch(api + path, init).then(function (r) {
       if (r.status === 404 && method === "GET") return null;
-      if (r.status === 204) return null;
-      return r.json().catch(function () { return null; }).then(function (j) {
-        if (!r.ok) throw new Error((j && j.error && j.error.message) || "Request failed (" + r.status + ")");
-        return j;
-      });
+      return parse(r);
+    });
+  }
+
+  // Errors carry the server's code (e.g. unsupported_type, rate_limited) and HTTP status.
+  function parse(r) {
+    if (r.status === 204) return null;
+    return r.json().catch(function () { return null; }).then(function (j) {
+      if (r.ok) return j;
+      var e = (j && j.error) || {};
+      var err = new Error(e.message || "Request failed (" + r.status + ")");
+      err.code = e.code || "error";
+      err.status = r.status;
+      throw err;
     });
   }
 
@@ -83,6 +92,130 @@
     }
   };
 
+  // Assets: files the page uploads, kept with the artifact outside its versions.
+  var contentBase = api.replace(/_api$/, "");
+  function assetOut(j) {
+    return { id: j.id, url: j.url, name: j.name, contentType: j.content_type, sizeBytes: j.size, createdAt: j.created_at, mine: !!j.mine };
+  }
+  var assets = {
+    available: !!(api && boot.user),
+    upload: function (blob, opts) {
+      if (!api) return Promise.reject(new Error("Vitrine assets are unavailable outside Vitrine"));
+      if (!blob || typeof blob.size !== "number") return Promise.reject(new TypeError("upload expects a File or Blob"));
+      opts = opts || {};
+      var name = opts.name || blob.name || "";
+      return fetch(api + "/assets?name=" + encodeURIComponent(name), {
+        method: "POST", headers: { "Content-Type": opts.type || blob.type || "application/octet-stream" }, body: blob
+      }).then(parse).then(assetOut);
+    },
+    list: function () {
+      return request("GET", "/assets").then(function (j) {
+        return { assets: ((j && j.assets) || []).map(assetOut), usage: (j && j.usage) || null };
+      });
+    },
+    delete: function (id) { return request("DELETE", "/assets/" + encodeURIComponent(id)).then(function () { return true; }); },
+    url: function (id) { return contentBase + "_blob/" + encodeURIComponent(id); }
+  };
+
+  // Room: live messages and presence between the people who have the page open. Nothing persists.
+  var rooms = {};
+  function makeRoom(name) {
+    if (rooms[name]) return rooms[name];
+    var src = null, key = null, you = null, peers = {}, mine = null;
+    var topics = {}, peerFns = [], waiting = [], timer = null, lastSent = 0;
+    function list() {
+      return Object.keys(peers).map(function (id) {
+        var p = peers[id];
+        return { id: p.id, user: p.user, state: p.state === undefined ? null : p.state, you: id === you };
+      });
+    }
+    function firePeers() {
+      var l = list();
+      peerFns.slice().forEach(function (f) { try { f(l); } catch (err) { console.error(err); } });
+    }
+    function on(type, fn) {
+      src.addEventListener(type, function (e) {
+        var d;
+        try { d = JSON.parse(e.data); } catch (_) { return; }
+        fn(d);
+      });
+    }
+    function connect() {
+      if (src || !api || typeof EventSource === "undefined") return;
+      src = new EventSource(api + "/room?name=" + encodeURIComponent(name));
+      src.onerror = function () {
+        if (!src || src.readyState !== 2) return; // 2 = closed: refused, not a dropped connection
+        src = null; key = null;
+        var err = new Error("could not join the room");
+        waiting.splice(0).forEach(function (w) { w[1](err); });
+      };
+      on("hello", function (d) {
+        key = d.key; you = d.you; peers = {};
+        (d.peers || []).forEach(function (p) { peers[p.id] = p; });
+        if (mine !== null) { peers[you].state = mine; sendPresence(); } // reconnected: restore our state
+        firePeers();
+        waiting.splice(0).forEach(function (w) { w[0](); });
+      });
+      on("peer", function (p) { peers[p.id] = p; firePeers(); });
+      on("leave", function (d) { delete peers[d.id]; firePeers(); });
+      on("msg", function (d) {
+        (topics[d.topic] || []).concat(topics["*"] || []).forEach(function (f) {
+          try { f(d.data, d.from, d.topic); } catch (err) { console.error(err); }
+        });
+      });
+    }
+    function joined() {
+      connect();
+      if (!src) return Promise.reject(new Error("Vitrine rooms are unavailable outside Vitrine"));
+      return key ? Promise.resolve() : new Promise(function (res, rej) { waiting.push([res, rej]); });
+    }
+    function sendPresence() {
+      timer = null; lastSent = Date.now();
+      return request("POST", "/room/presence", { key: key, state: mine }).catch(function (e) {
+        console.warn("[vitrine] presence not sent:", e.message);
+      });
+    }
+    var r = {
+      name: name,
+      // emit reaches everyone else in the room; late joiners miss it.
+      emit: function (topic, data) {
+        return joined().then(function () {
+          return request("POST", "/room/emit", { key: key, topic: String(topic), data: data === undefined ? null : data });
+        }).then(function () {});
+      },
+      on: function (topic, fn) {
+        connect();
+        (topics[topic] = topics[topic] || []).push(fn);
+        return function () { topics[topic] = (topics[topic] || []).filter(function (f) { return f !== fn; }); };
+      },
+      // presence merges into your state, which every peer sees (cursor, selection, status).
+      presence: function (patch) {
+        mine = Object.assign({}, mine || {}, patch || {});
+        if (you && peers[you]) { peers[you].state = mine; firePeers(); }
+        return joined().then(function () {
+          if (!timer) timer = setTimeout(sendPresence, Math.max(0, 50 - (Date.now() - lastSent)));
+        });
+      },
+      onPeers: function (fn) {
+        connect();
+        peerFns.push(fn);
+        if (key) fn(list());
+        return function () { peerFns = peerFns.filter(function (f) { return f !== fn; }); };
+      },
+      peers: function () { return list(); },
+      join: function (n) { return makeRoom(String(n)); },
+      leave: function () {
+        if (src) src.close();
+        src = null; key = null; you = null; peers = {};
+        delete rooms[name];
+      },
+      canSendToClaudeSession: function () { return Promise.resolve("unavailable"); }
+    };
+    rooms[name] = r;
+    return r;
+  }
+  var room = makeRoom("");
+
   var themeListeners = [];
   function systemTheme() {
     return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -94,6 +227,8 @@
     user: function () { return Promise.resolve(boot.user || null); },
     storage: storage,
     ai: ai,
+    room: room,
+    assets: assets,
     onTheme: function (cb) {
       themeListeners.push(cb);
       return function () { themeListeners = themeListeners.filter(function (l) { return l !== cb; }); };
@@ -101,7 +236,7 @@
   };
   window.vitrine = vitrine;
 
-  // Claude artifact compatibility: window.storage and window.claude.complete.
+  // Claude artifact compatibility: window.storage, window.claude.complete and window.claude.use.
   if (!("storage" in window)) {
     window.storage = {
       get: function (key, shared) {
@@ -121,7 +256,14 @@
     };
   }
   if (!window.claude) {
-    window.claude = { complete: function (prompt) { return ai.complete(prompt); } };
+    window.claude = {
+      complete: function (prompt) { return ai.complete(prompt); },
+      // Capability namespaces resolve later, never synchronously; unknown or unavailable ones resolve null.
+      use: function (name) {
+        var ns = { room: api ? room : null, assets: assets.available ? assets : null }[name] || null;
+        return new Promise(function (res) { setTimeout(function () { res(ns); }, 0); });
+      }
+    };
   }
 
   // Sandboxed pages have no real localStorage: provide one persisted per viewer.
