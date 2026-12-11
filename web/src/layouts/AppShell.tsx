@@ -6,6 +6,7 @@ import { Avatar } from "../components/Avatar";
 import { CommandPaletteProvider, usePalette } from "../components/CommandPalette";
 import { Logo } from "../components/Logo";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../components/Menu";
+import { NotificationsBell, NotificationsProvider } from "../components/Notifications";
 import { useAuth, useUser } from "../lib/auth";
 import { modKey } from "../lib/hooks";
 import { useTheme, type ThemeMode } from "../lib/theme";
@@ -13,7 +14,9 @@ import { useTheme, type ThemeMode } from "../lib/theme";
 export function AppShell() {
   return (
     <CommandPaletteProvider>
-      <Shell />
+      <NotificationsProvider>
+        <Shell />
+      </NotificationsProvider>
     </CommandPaletteProvider>
   );
 }
@@ -33,6 +36,8 @@ function Shell() {
             <MenuIcon />
           </button>
           <Logo size={22} />
+          <span className="spacer" />
+          <NotificationsBell />
         </div>
         <Outlet />
       </main>
@@ -68,6 +73,8 @@ function Sidebar() {
         <NavLink to="/" className="sidebar-brand" aria-label="Home">
           <Logo size={24} />
         </NavLink>
+        <span className="spacer" />
+        <NotificationsBell />
       </div>
       <button className="sidebar-search" onClick={palette.open}>
         <Search />

@@ -61,6 +61,15 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/artifacts/{id}/data", s.authed(s.deleteData))
 	m.HandleFunc("GET /api/artifacts/{id}/assets", s.authed(s.listAssets))
 	m.HandleFunc("DELETE /api/artifacts/{id}/assets/{asset}", s.authed(s.deleteAsset))
+	m.HandleFunc("POST /api/artifacts/{id}/assets/copy", s.authed(s.copyAssets))
+	m.HandleFunc("POST /api/artifacts/{id}/files/copy", s.authed(s.copyFiles))
+	m.HandleFunc("GET /api/artifacts/{id}/follow", s.authed(s.getFollow))
+	m.HandleFunc("PUT /api/artifacts/{id}/follow", s.authed(s.setFollow))
+	m.HandleFunc("GET /api/notifications", s.authed(s.listNotifications))
+	m.HandleFunc("GET /api/notifications/unread", s.authed(s.unreadNotifications))
+	m.HandleFunc("POST /api/notifications/read", s.authed(s.readNotifications))
+	m.HandleFunc("GET /api/notifications/prefs", s.authed(s.notifyPrefs))
+	m.HandleFunc("PUT /api/notifications/prefs", s.authed(s.saveNotifyPrefs))
 	m.HandleFunc("GET /api/tags", s.authed(s.tags))
 	m.HandleFunc("GET /api/users/search", s.authed(s.searchUsers))
 	m.HandleFunc("GET /api/groups", s.authed(s.groups))
@@ -121,8 +130,9 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 			"name":          s.cfg.OIDC.Name,
 			"auto_redirect": s.cfg.OIDC.AutoRedirect,
 		},
-		"ai_enabled":   s.ai != nil,
-		"allow_public": st.AllowPublic,
+		"ai_enabled":    s.ai != nil,
+		"allow_public":  st.AllowPublic,
+		"email_enabled": s.svc.Mail != nil,
 	})
 	return nil
 }

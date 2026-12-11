@@ -71,7 +71,10 @@ func newClient(t *testing.T, base string) *client {
 func setup(t *testing.T) string { return setupAI(t, nil) }
 
 // setupAI starts a server whose AI client is fake, or built from the env when nil.
-func setupAI(t *testing.T, fake ai.Client) string {
+func setupAI(t *testing.T, fake ai.Client) string { return setupWith(t, fake, nil) }
+
+// setupWith lets a test adjust the service before the server starts.
+func setupWith(t *testing.T, fake ai.Client, tweak func(*app.Service)) string {
 	ts := httptest.NewUnstartedServer(nil)
 	base := "http://" + ts.Listener.Addr().String()
 	t.Setenv("VITRINE_PUBLIC_URL", base)
@@ -89,6 +92,9 @@ func setupAI(t *testing.T, fake ai.Client) string {
 		t.Fatal(err)
 	}
 	svc := &app.Service{Cfg: cfg, Store: store.New(d), Events: events.New(), Log: slog.New(slog.DiscardHandler), Secret: []byte(cfg.Secret)}
+	if tweak != nil {
+		tweak(svc)
+	}
 	spa, _ := fs.Sub(web.Dist, "dist")
 	kitFS, _ := fs.Sub(kit.FS, "assets")
 	skillFS, _ := fs.Sub(skills.FS, "vitrine")

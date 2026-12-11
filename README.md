@@ -38,7 +38,8 @@ An open-source take on Claude Artifacts, built to run inside the company.
   your brand accent.
 - **Runtime for pages**: per-user and shared storage with live updates, live rooms, uploads, optional AI,
   comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
-- **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash.
+- **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash, files copied
+  between artifacts, notifications (in the app, and by email when SMTP is set) on artifacts you own or follow.
 - **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
 - **Auth**: native OIDC (groups → admin/allowed), local accounts, guests who only see what is shared with them,
   personal tokens, OAuth 2.1 for MCP clients.
@@ -111,6 +112,8 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_AI_IMAGES` | `true` | Accept image inputs (turn off for text-only models) |
 | `VITRINE_AI_EFFORT` | `medium` | Anthropic effort level; `none` to omit it |
 | `VITRINE_AI_RATE_LIMIT` | `20` | AI calls per user per minute |
+| `VITRINE_SMTP_URL` | | `smtp://user:pass@host:587` (STARTTLS) or `smtps://…:465` — enables notification emails |
+| `VITRINE_SMTP_FROM` | | Sender, e.g. `Vitrine <vitrine@example.com>` (required with `VITRINE_SMTP_URL`) |
 | `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |
 | `VITRINE_SESSION_TTL` | `720h` | Session lifetime |
 | `VITRINE_VIEW_TOKEN_TTL` | `12h` | Lifetime of signed content URLs |

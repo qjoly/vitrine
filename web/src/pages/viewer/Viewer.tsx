@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
+  Bell,
+  BellOff,
   Check,
   ChevronDown,
   CodeXml,
@@ -70,6 +72,7 @@ export default function Viewer() {
   const [ticks, setTicks] = useState({ comments: 0, versions: 0, data: 0 });
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [peers, setPeers] = useState<Record<string, PresencePeer>>({});
+  const [following, setFollowing] = useState<boolean | null>(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const pinnedRef = useRef(pinned);
@@ -113,6 +116,15 @@ export default function Viewer() {
       document.title = instance.name || "Vitrine";
     };
   }, [a?.title, instance.name, a]);
+
+  useEffect(() => {
+    setFollowing(null);
+    if (!a?.id) return;
+    api
+      .following(a.id)
+      .then(setFollowing)
+      .catch(() => {});
+  }, [a?.id]);
 
   // Live updates: new versions, comments, data, metadata.
   useEffect(() => {
@@ -421,6 +433,22 @@ export default function Viewer() {
               {bridge.claims.has("share") && (
                 <MenuItem icon={<Share2 />} onSelect={() => setShareOpen(true)}>
                   Share…
+                </MenuItem>
+              )}
+              {following !== null && (
+                <MenuItem
+                  icon={following ? <BellOff /> : <Bell />}
+                  onSelect={async () => {
+                    try {
+                      const r = await api.follow(a.id, !following);
+                      setFollowing(r.following);
+                      toast.success(r.following ? "You'll be notified of new comments and versions" : "You won't be notified about this artifact");
+                    } catch (e) {
+                      toast.error(errorMessage(e));
+                    }
+                  }}
+                >
+                  {following ? "Unfollow" : "Follow"}
                 </MenuItem>
               )}
               <MenuItem icon={a.is_template ? <LayoutTemplate /> : <GitFork />} onSelect={() => actions.fork(a)}>

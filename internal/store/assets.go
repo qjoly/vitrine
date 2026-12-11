@@ -107,3 +107,20 @@ func (s *Store) DeleteAsset(ctx context.Context, artifactID, id string) error {
 	}
 	return nil
 }
+
+// AddAssets inserts asset rows whose blobs already exist (copies between artifacts).
+func (s *Store) AddAssets(ctx context.Context, list []*Asset) error {
+	return s.DB.InTx(ctx, func(q db.Q) error {
+		for _, a := range list {
+			if a.ID == "" {
+				a.ID = NewID(24)
+			}
+			a.CreatedAt = Now()
+			if _, err := q.Exec(ctx, `INSERT INTO assets (`+assetCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				a.ID, a.ArtifactID, a.OwnerID, a.Name, a.ContentType, a.Size, a.SHA, a.CreatedAt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

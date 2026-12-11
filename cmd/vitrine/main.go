@@ -26,6 +26,7 @@ import (
 	"github.com/qjoly/vitrine/internal/db"
 	"github.com/qjoly/vitrine/internal/events"
 	"github.com/qjoly/vitrine/internal/kit"
+	"github.com/qjoly/vitrine/internal/mail"
 	"github.com/qjoly/vitrine/internal/server"
 	"github.com/qjoly/vitrine/internal/store"
 	"github.com/qjoly/vitrine/internal/templates"
@@ -117,7 +118,15 @@ func setup(ctx context.Context) (*app.Service, error) {
 			return nil, err
 		}
 	}
-	return &app.Service{Cfg: cfg, Store: st, Events: events.New(), Log: log, Secret: []byte(secret)}, nil
+	svc := &app.Service{Cfg: cfg, Store: st, Events: events.New(), Log: log, Secret: []byte(secret)}
+	if cfg.SMTP.Enabled() {
+		m, err := mail.New(cfg.SMTP, log)
+		if err != nil {
+			return nil, err
+		}
+		svc.Mail = m
+	}
+	return svc, nil
 }
 
 func serve() error {
@@ -178,6 +187,9 @@ func janitor(ctx context.Context, svc *app.Service) {
 		}
 		if err := svc.Store.GCBlobs(ctx); err != nil {
 			svc.Log.Warn("gc blobs", "err", err)
+		}
+		if err := svc.Store.PruneNotifications(ctx, time.Now().Add(-app.NotificationTTL).UnixMilli()); err != nil {
+			svc.Log.Warn("prune notifications", "err", err)
 		}
 	}
 	t := time.NewTicker(time.Hour)

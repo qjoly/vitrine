@@ -1,0 +1,321 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/qjoly/vitrine/internal/mail"
+	"github.com/qjoly/vitrine/internal/store"
+)
+
+// Who hears about what: followers get new threads and versions, thread participants get replies,
+// a user added to an artifact gets a share notice. The owner follows by default; anyone can
+// follow or mute. Nobody is told about their own actions or about artifacts they cannot open.
+
+// NotificationTTL is how long notifications are kept.
+const NotificationTTL = 90 * 24 * time.Hour
+
+type NotificationDTO struct {
+	ID        string   `json:"id"`
+	Kind      string   `json:"kind"`
+	Artifact  NoteRef  `json:"artifact"`
+	Actor     *UserRef `json:"actor"`
+	CommentID string   `json:"comment_id,omitempty"`
+	Version   int      `json:"version,omitempty"`
+	Excerpt   string   `json:"excerpt"`
+	URL       string   `json:"url"`
+	CreatedAt string   `json:"created_at"`
+	Read      bool     `json:"read"`
+}
+
+type NoteRef struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
+}
+
+type NotifyPrefs struct {
+	Email          bool `json:"email"`
+	EmailAvailable bool `json:"email_available"`
+}
+
+// following resolves a user's follow state from their explicit choice.
+func following(a *store.Artifact, userID string, on, set bool) bool {
+	if set {
+		return on
+	}
+	return a.OwnerID == userID
+}
+
+func (s *Service) Following(ctx context.Context, actor *Actor, id string) (bool, error) {
+	if actor.User == nil {
+		return false, Unauthorized()
+	}
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return false, err
+	}
+	on, set, err := s.Store.Follow(ctx, actor.User.ID, a.ID)
+	return following(a, actor.User.ID, on, set), err
+}
+
+func (s *Service) SetFollowing(ctx context.Context, actor *Actor, id string, on bool) error {
+	if actor.User == nil {
+		return Unauthorized()
+	}
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return err
+	}
+	return s.Store.SetFollow(ctx, actor.User.ID, a.ID, on)
+}
+
+func (s *Service) NotifyPrefs(ctx context.Context, actor *Actor) (*NotifyPrefs, error) {
+	if actor.User == nil {
+		return nil, Unauthorized()
+	}
+	on, err := s.Store.NotifyEmail(ctx, actor.User.ID)
+	return &NotifyPrefs{Email: on, EmailAvailable: s.Mail != nil}, err
+}
+
+func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, email bool) (*NotifyPrefs, error) {
+	if actor.User == nil {
+		return nil, Unauthorized()
+	}
+	if err := s.Store.SetNotifyEmail(ctx, actor.User.ID, email); err != nil {
+		return nil, err
+	}
+	return s.NotifyPrefs(ctx, actor)
+}
+
+// Notifications lists the actor's latest notifications on artifacts they can still open.
+func (s *Service) Notifications(ctx context.Context, actor *Actor, unread bool, limit int) ([]*NotificationDTO, int, error) {
+	if actor.User == nil {
+		return nil, 0, Unauthorized()
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	list, err := s.visibleNotifications(ctx, actor, unread, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	count, err := s.UnreadNotifications(ctx, actor)
+	if err != nil {
+		return nil, 0, err
+	}
+	var uids []string
+	arts := map[string]*store.Artifact{}
+	for _, n := range list {
+		uids = append(uids, n.ActorID)
+		if arts[n.ArtifactID] == nil {
+			if a, err := s.Store.Artifact(ctx, n.ArtifactID); err == nil {
+				arts[n.ArtifactID] = a
+			}
+		}
+	}
+	users, err := s.Store.UsersByIDs(ctx, uids)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]*NotificationDTO, 0, len(list))
+	for _, n := range list {
+		a := arts[n.ArtifactID]
+		if a == nil {
+			continue
+		}
+		d := &NotificationDTO{ID: n.ID, Kind: n.Kind, Artifact: NoteRef{ID: a.ID, Title: a.Title, Icon: a.Icon}, Excerpt: n.Excerpt,
+			URL: s.notificationURL(n), CreatedAt: ts(n.CreatedAt), Read: n.ReadAt > 0}
+		if u := users[n.ActorID]; u != nil {
+			r := refFor(actor, u)
+			d.Actor = &r
+		}
+		switch n.Kind {
+		case "comment", "reply":
+			d.CommentID = n.Ref
+		case "version":
+			d.Version, _ = strconv.Atoi(n.Ref)
+		}
+		out = append(out, d)
+	}
+	return out, count, nil
+}
+
+// visibleNotifications drops notifications on artifacts the actor can no longer open.
+func (s *Service) visibleNotifications(ctx context.Context, actor *Actor, unread bool, limit int) ([]*store.Notification, error) {
+	list, err := s.Store.Notifications(ctx, actor.User.ID, unread, limit)
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]bool{}
+	out := list[:0]
+	for _, n := range list {
+		ok, seen := open[n.ArtifactID]
+		if !seen {
+			if a, err := s.Store.Artifact(ctx, n.ArtifactID); err == nil {
+				role, _ := s.Role(ctx, a, actor)
+				ok = role != ""
+			}
+			open[n.ArtifactID] = ok
+		}
+		if ok {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// UnreadNotifications counts unread notifications, up to 100.
+func (s *Service) UnreadNotifications(ctx context.Context, actor *Actor) (int, error) {
+	if actor.User == nil {
+		return 0, Unauthorized()
+	}
+	list, err := s.visibleNotifications(ctx, actor, true, 100)
+	return len(list), err
+}
+
+// MarkNotificationsRead marks some, or all when ids is empty, as read.
+func (s *Service) MarkNotificationsRead(ctx context.Context, actor *Actor, ids []string) error {
+	if actor.User == nil {
+		return Unauthorized()
+	}
+	if len(ids) > 100 {
+		return BadRequest("at most 100 ids")
+	}
+	return s.Store.MarkNotificationsRead(ctx, actor.User.ID, ids)
+}
+
+func (s *Service) notificationURL(n *store.Notification) string {
+	u := s.ArtifactURL(n.ArtifactID)
+	if n.Kind == "comment" || n.Kind == "reply" {
+		u += "?panel=comments"
+	}
+	return u
+}
+
+// notifyComment tells followers about a new thread, and participants and followers about a reply.
+func (s *Service) notifyComment(ctx context.Context, actor *Actor, a *store.Artifact, c *store.Comment) {
+	kind := "comment"
+	var participants []string
+	if c.ParentID != "" {
+		kind = "reply"
+		all, err := s.Store.Comments(ctx, a.ID)
+		if err != nil {
+			s.Log.Warn("notify", "err", err)
+			return
+		}
+		for _, x := range all {
+			if x.ID == c.ParentID || x.ParentID == c.ParentID {
+				participants = append(participants, x.AuthorID)
+			}
+		}
+	}
+	s.notify(ctx, actor, a, &store.Notification{Kind: kind, Ref: c.ID, Excerpt: excerpt(c.Body)}, participants, false)
+}
+
+func (s *Service) notifyVersion(ctx context.Context, actor *Actor, a *store.Artifact, v *store.Version) {
+	if v.Number <= 1 {
+		return
+	}
+	s.notify(ctx, actor, a, &store.Notification{Kind: "version", Ref: strconv.Itoa(v.Number), Excerpt: excerpt(v.Message)}, nil, true)
+}
+
+func (s *Service) notifyShare(ctx context.Context, actor *Actor, a *store.Artifact, userID string) {
+	s.deliver(ctx, actor, a, &store.Notification{Kind: "share"}, []string{userID}, false)
+}
+
+// notify sends n to followers plus extra (unless they muted the artifact).
+func (s *Service) notify(ctx context.Context, actor *Actor, a *store.Artifact, n *store.Notification, extra []string, coalesce bool) {
+	follows, err := s.Store.Follows(ctx, a.ID)
+	if err != nil {
+		s.Log.Warn("notify", "err", err)
+		return
+	}
+	var to []string
+	if on, set := follows[a.OwnerID]; following(a, a.OwnerID, on, set) {
+		to = append(to, a.OwnerID)
+	}
+	for uid, on := range follows {
+		if on {
+			to = append(to, uid)
+		}
+	}
+	for _, uid := range extra {
+		if on, set := follows[uid]; !set || on {
+			to = append(to, uid)
+		}
+	}
+	s.deliver(ctx, actor, a, n, to, coalesce)
+}
+
+// deliver stores n for each recipient who can open the artifact, and emails new ones.
+func (s *Service) deliver(ctx context.Context, actor *Actor, a *store.Artifact, n *store.Notification, to []string, coalesce bool) {
+	users, err := s.Store.UsersByIDs(ctx, to)
+	if err != nil {
+		s.Log.Warn("notify", "err", err)
+		return
+	}
+	for _, u := range users {
+		if u.ID == actor.UserID() || u.Disabled || u.System {
+			continue
+		}
+		if role, _ := s.Role(ctx, a, &Actor{User: u}); role == "" {
+			continue
+		}
+		x := *n
+		x.UserID, x.ArtifactID, x.ActorID = u.ID, a.ID, actor.UserID()
+		created, err := s.Store.AddNotification(ctx, &x, coalesce)
+		if err != nil {
+			s.Log.Warn("notify", "err", err)
+			continue
+		}
+		if created {
+			s.email(ctx, actor, a, u, &x)
+		}
+	}
+}
+
+func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to *store.User, n *store.Notification) {
+	if s.Mail == nil || to.Email == "" {
+		return
+	}
+	if on, err := s.Store.NotifyEmail(ctx, to.ID); err != nil || !on {
+		return
+	}
+	who := "Someone"
+	if actor.User != nil {
+		who = actor.User.Name
+		if who == "" {
+			who = actor.User.Email
+		}
+	}
+	var subject string
+	switch n.Kind {
+	case "comment":
+		subject = fmt.Sprintf("%s commented on %s", who, a.Title)
+	case "reply":
+		subject = fmt.Sprintf("%s replied on %s", who, a.Title)
+	case "version":
+		subject = fmt.Sprintf("%s published version %s of %s", who, n.Ref, a.Title)
+	case "share":
+		subject = fmt.Sprintf("%s shared %s with you", who, a.Title)
+	default:
+		return
+	}
+	var b strings.Builder
+	b.WriteString(subject + ".\n\n")
+	if n.Excerpt != "" {
+		b.WriteString("> " + strings.ReplaceAll(n.Excerpt, "\n", "\n> ") + "\n\n")
+	}
+	b.WriteString("Open: " + s.notificationURL(n) + "\n\n-- \n")
+	b.WriteString("Unfollow from the artifact's menu, or turn off emails: " + s.Cfg.PublicURL.String() + "/settings/notifications\n")
+	s.Mail.Send(mail.Message{To: to.Email, Subject: "[" + s.Settings(ctx).InstanceName + "] " + subject, Body: b.String()})
+}
+
+func excerpt(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return clip(s, 280)
+}

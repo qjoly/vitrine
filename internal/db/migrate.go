@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -227,6 +227,37 @@ DROP TABLE assets;
 ALTER TABLE assets_v3 RENAME TO assets;
 CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
 CREATE INDEX assets_blob ON assets(blob_sha);
+`
+
+// schemaV4 adds follows, the notification inbox and email preferences.
+const schemaV4 = `
+CREATE TABLE follows (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  active INTEGER NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, artifact_id)
+);
+CREATE INDEX follows_artifact ON follows(artifact_id);
+
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  actor_id TEXT NOT NULL DEFAULT '',
+  ref TEXT NOT NULL DEFAULT '',
+  excerpt TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  read_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX notifications_user ON notifications(user_id, created_at);
+CREATE INDEX notifications_ref ON notifications(artifact_id, ref);
+
+CREATE TABLE notify_prefs (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email INTEGER NOT NULL
+);
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

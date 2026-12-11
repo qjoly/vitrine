@@ -141,6 +141,7 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	}
 	s.Audit(ctx, actor, "comment.create", "artifact", a.ID, a.Title, map[string]any{"comment": c.ID})
 	s.publish(a.ID, "comment", views[0])
+	s.notifyComment(ctx, actor, a, c)
 	return views[0], nil
 }
 
@@ -200,8 +201,21 @@ func (s *Service) DeleteComment(ctx context.Context, actor *Actor, cid string) e
 	if c.AuthorID != actor.UserID() && role != "owner" {
 		return Forbidden("only the author or the owner can delete a comment")
 	}
+	refs := []string{c.ID}
+	if c.ParentID == "" {
+		if all, err := s.Store.Comments(ctx, a.ID); err == nil {
+			for _, x := range all {
+				if x.ParentID == c.ID {
+					refs = append(refs, x.ID)
+				}
+			}
+		}
+	}
 	if err := s.Store.DeleteComment(ctx, c.ID); err != nil {
 		return err
+	}
+	if err := s.Store.DeleteNotifications(ctx, a.ID, refs); err != nil {
+		s.Log.Warn("delete notifications", "err", err)
 	}
 	s.publish(a.ID, "comment", map[string]any{"id": c.ID, "deleted": true})
 	return nil

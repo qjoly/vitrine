@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Database, Download, FileUp, Trash, Users } from "lucide-react";
+import { ChevronRight, Copy, Database, Download, FileUp, Trash, Users } from "lucide-react";
 import { api, errorMessage, type Artifact, type AssetEntry, type KVEntry } from "../../api";
 import { Avatar } from "../../components/Avatar";
+import { CopyToDialog } from "../../components/CopyToDialog";
 import { Segmented } from "../../components/Controls";
-import { downloadBlob } from "../../lib/clipboard";
+import { copyText, downloadBlob } from "../../lib/clipboard";
 import { formatBytes, relativeTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
@@ -133,6 +134,7 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
 function FileList({ artifact, tick }: { artifact: Artifact; tick: number }) {
   const toast = useToast();
   const [files, setFiles] = useState<AssetEntry[] | null>(null);
+  const [copying, setCopying] = useState<AssetEntry | null>(null);
 
   useEffect(() => {
     api
@@ -192,12 +194,27 @@ function FileList({ artifact, tick }: { artifact: Artifact; tick: number }) {
               {f.content_type} · {formatBytes(f.size)}
             </span>
             <span className="spacer" />
+            <button className="btn btn-ghost btn-sm" onClick={() => setCopying(f)} title="Copy this file into another artifact">
+              <Copy /> Copy to…
+            </button>
             <button className="btn btn-danger-ghost btn-sm" onClick={() => del(f)}>
               <Trash /> Delete
             </button>
           </div>
         </div>
       ))}
+      <CopyToDialog
+        open={copying !== null}
+        onClose={() => setCopying(null)}
+        sourceId={artifact.id}
+        what={copying?.name || "file"}
+        onPick={async (dest) => {
+          const [c] = await api.copyAssets(dest.id, { from: artifact.id, ids: [copying!.id] });
+          toast.success(c.existing ? `${dest.title} already has this file` : `Copied to ${dest.title}`, {
+            action: { label: "Copy path", onClick: () => copyText(c.path) },
+          });
+        }}
+      />
     </div>
   );
 }
