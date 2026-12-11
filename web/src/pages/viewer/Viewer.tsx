@@ -178,6 +178,7 @@ export default function Viewer() {
     });
     es.addEventListener("comment", () => setTicks((t) => ({ ...t, comments: t.comments + 1 })));
     es.addEventListener("kv", () => setTicks((t) => ({ ...t, data: t.data + 1 })));
+    es.addEventListener("db", () => setTicks((t) => ({ ...t, data: t.data + 1 })));
     return () => es.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a?.id]);

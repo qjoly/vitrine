@@ -169,7 +169,7 @@ func filesFrom(content, p string, files []fileArg) (map[string][]byte, error) {
 func (s *Server) defineTools() []*tool {
 	svc := s.svc
 	topics := guideTopics()
-	return []*tool{
+	return append([]*tool{
 		{
 			Name: "guide", Title: "Read authoring guide",
 			Description: "Read Vitrine's authoring guides. Call without topic for the index and golden rules. Read `pages` and `design` before your first publish in a session; `kit` before writing CSS; `runtime` for storage, live updates and AI; `react` or `markdown` for those formats; `workflow` for the full tool reference.",
@@ -835,7 +835,7 @@ func (s *Server) defineTools() []*tool {
 				return jsonResult(compact(d), publishedHint(d, true)), nil
 			}),
 		},
-	}
+	}, s.dbTools()...)
 }
 
 func principal(p principalArg) (string, string) {

@@ -80,7 +80,132 @@
       var ev = { key: d.key, value: d.value, deleted: !!d.deleted, shared: d.scope === "shared", scope: d.scope === "shared" ? "shared" : "user" };
       listeners.slice().forEach(function (l) { try { l(ev); } catch (err) { console.error(err); } });
     });
+    es.addEventListener("db", function (e) {
+      try { dbChanged(JSON.parse(e.data).path); } catch (_) { /* ignore */ }
+    });
+    es.addEventListener("dbrules", function () { dbChanged(null); });
+    // Changes made while the stream was down are not replayed: refetch every subscription.
+    var dropped = false;
+    es.addEventListener("error", function () { dropped = true; });
+    es.addEventListener("open", function () { if (dropped) dbChanged(null); dropped = false; });
   }
+
+  // Page database (claude.use("db")): JSON documents at slash paths, guarded by the artifact's rules.
+  // Even segment counts are documents (tasks/t1), odd ones collections (tasks).
+  var dbSubs = [];
+  function dbChanged(path) {
+    dbSubs.forEach(function (s) {
+      var parent = path === null ? null : path.slice(0, path.lastIndexOf("/"));
+      if (path === null || (s.coll ? parent === s.path : path === s.path)) dbRefresh(s);
+    });
+  }
+  function dbRefresh(s) {
+    clearTimeout(s.timer);
+    s.timer = setTimeout(function () {
+      s.run().then(function (snap) { if (s.live) s.next(snap); }, function (e) {
+        if (!s.live) return;
+        if (s.error) s.error(e); else console.warn("[vitrine] db snapshot failed:", e.message);
+      });
+    }, 30);
+  }
+  function dbSubscribe(path, coll, run, next, error) {
+    var s = { path: path, coll: coll, run: run, next: next, error: error, live: true, timer: null };
+    dbSubs.push(s);
+    openEvents();
+    dbRefresh(s);
+    return function () { s.live = false; clearTimeout(s.timer); dbSubs = dbSubs.filter(function (x) { return x !== s; }); };
+  }
+  function dbPath(p) { return String(p).replace(/^\/+|\/+$/g, ""); }
+  function dbId() {
+    var a = new Uint8Array(15), chars = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", out = "";
+    crypto.getRandomValues(a);
+    for (var i = 0; i < a.length; i++) out += chars[a[i] % chars.length];
+    return out;
+  }
+  function deepFreeze(o) {
+    if (o && typeof o === "object" && !Object.isFrozen(o)) { Object.keys(o).forEach(function (k) { deepFreeze(o[k]); }); Object.freeze(o); }
+    return o;
+  }
+  var dbMeta = Object.freeze({ fromCache: false, hasPendingWrites: false });
+  function docSnap(path, d) {
+    var data = d ? deepFreeze(d.data) : undefined;
+    return Object.freeze({
+      id: path.slice(path.lastIndexOf("/") + 1), path: path, ref: docRef(path), exists: !!d,
+      version: d ? d.version : 0, updatedAt: d ? d.updated_at : null, updatedBy: d ? d.updated_by || null : null,
+      data: function () { return data; },
+      get: function (field) { return data ? data[field] : undefined; },
+      metadata: dbMeta
+    });
+  }
+  function dbOp(op, path, data, opts) {
+    var o = { op: op, path: path };
+    if (data !== undefined) o.data = data;
+    if (opts && opts.ifVersion) o.if_version = opts.ifVersion;
+    return o;
+  }
+  function dbWrite(ops) { return request("POST", "/db/write", { ops: ops }).then(function (j) { return j.results; }); }
+  function first(list) { return list[0]; }
+  function docRef(path) {
+    var p = dbPath(path);
+    var ref = {
+      id: p.slice(p.lastIndexOf("/") + 1), path: p,
+      get: function () {
+        return request("GET", "/db/doc?path=" + encodeURIComponent(p)).then(function (j) { return docSnap(p, j && j.exists ? j.doc : null); });
+      },
+      set: function (data, opts) { return dbWrite([dbOp(opts && opts.merge ? "merge" : "set", p, data, opts)]).then(first); },
+      update: function (data, opts) { return dbWrite([dbOp("update", p, data, opts)]).then(first); },
+      delete: function (opts) { return dbWrite([dbOp("delete", p, undefined, opts)]).then(first); },
+      onSnapshot: function (next, error) { return dbSubscribe(p, false, ref.get, next, error); },
+      collection: function (name) { return dbQuery(p + "/" + dbPath(name)); }
+    };
+    return Object.freeze(ref);
+  }
+  function querySnap(docs) {
+    return Object.freeze({ docs: docs, size: docs.length, empty: !docs.length, metadata: dbMeta, forEach: function (f) { docs.forEach(f); } });
+  }
+  function dbQuery(coll, state) {
+    var c = dbPath(coll);
+    state = state || { where: [], order_by: null, limit: 0 };
+    function next(patch) { return dbQuery(c, Object.assign({}, state, patch)); }
+    function run() {
+      var all = [];
+      function page(cursor) {
+        var body = { collection: c, where: state.where, order_by: state.order_by, limit: state.limit || 1000, cursor: cursor };
+        return request("POST", "/db/query", body).then(function (j) {
+          all = all.concat(j.docs || []);
+          return j.next_cursor && !state.limit ? page(j.next_cursor) : all;
+        });
+      }
+      return page("").then(function (docs) { return querySnap(docs.map(function (d) { return docSnap(d.path, d); })); });
+    }
+    var q = {
+      id: c.slice(c.lastIndexOf("/") + 1), path: c,
+      where: function (field, op, value) { return next({ where: state.where.concat([{ field: field, op: op, value: value }]) }); },
+      orderBy: function (field, direction) { return next({ order_by: { field: field, direction: direction || "asc" } }); },
+      limit: function (n) { return next({ limit: n }); },
+      get: run,
+      onSnapshot: function (cb, error) { return dbSubscribe(c, true, run, cb, error); },
+      doc: function (id) { return docRef(c + "/" + (id ? dbPath(id) : dbId())); },
+      add: function (data) { var ref = docRef(c + "/" + dbId()); return ref.set(data).then(function () { return ref; }); }
+    };
+    return Object.freeze(q);
+  }
+  var db = api && boot.user ? Object.freeze({
+    uid: boot.user.id,
+    doc: docRef,
+    collection: function (path) { return dbQuery(path); },
+    deleteField: function () { return { __delete__: true }; },
+    batch: function () {
+      var ops = [];
+      var b = {
+        set: function (ref, data, opts) { ops.push(dbOp(opts && opts.merge ? "merge" : "set", ref.path, data, opts)); return b; },
+        update: function (ref, data, opts) { ops.push(dbOp("update", ref.path, data, opts)); return b; },
+        delete: function (ref, opts) { ops.push(dbOp("delete", ref.path, undefined, opts)); return b; },
+        commit: function () { return dbWrite(ops); }
+      };
+      return b;
+    }
+  }) : null;
 
   // AI: sample() streams over SSE and runs page-side tools in a loop.
   var limits = boot.ai && typeof boot.ai === "object" ? boot.ai : null;
@@ -692,6 +817,7 @@
     storage: storage,
     ai: ai,
     room: room,
+    db: db,
     assets: assets,
     sample: limits ? sample : null,
     comments: comments,
@@ -730,7 +856,7 @@
         if (name === "comments" || name === "ui") {
           return hostReady().then(function (h) { return h && h[name] ? Object.freeze(name === "ui" ? ui : comments) : null; });
         }
-        var ns = { sample: limits ? sample : null, room: api ? room : null, assets: assets.available ? assets : null, user: Object.freeze(user) }[name] || null;
+        var ns = { sample: limits ? sample : null, room: api ? room : null, db: db, assets: assets.available ? assets : null, user: Object.freeze(user) }[name] || null;
         return new Promise(function (res) { setTimeout(function () { res(ns); }, 0); });
       }
     };

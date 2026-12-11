@@ -8,7 +8,7 @@ prototypes, small apps. Each artifact is versioned, shareable, commentable, and 
 - `pages` — how a page is built, served and sandboxed. **Read before the first publish.**
 - `design` — what makes a page look crafted; anti-patterns to avoid. **Read before the first publish.**
 - `kit` — the `/_kit/kit.css` design system: tokens, layout, components, snippets.
-- `runtime` — `window.vitrine`: storage (per-user and shared), live updates, AI, theme, user.
+- `runtime` — `window.vitrine`: storage (per-user and shared), database with access rules, live updates, AI, theme, user.
 - `react` — publishing a React component (`App.jsx`/`App.tsx`), imports, Tailwind.
 - `markdown` — publishing a `.md` document: callouts, mermaid, tables.
 - `dataviz` — charts that read well: choosing, Chart.js/Recharts setup with kit colors.

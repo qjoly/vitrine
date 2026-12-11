@@ -133,7 +133,11 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 		canSeeAll = role == "owner" || role == "editor"
 		return err == nil
 	}
+	db := &dbWatch{load: func() (*app.DBAccess, error) { return s.svc.DBAccessFor(r.Context(), actor, a.ID, "") }}
 	stream(w, r, app.Topic(a.ID), s.svc.Events, allowed, func(ev events.Event) (any, bool) {
+		if ev.Type == "db" || ev.Type == "dbrules" {
+			return db.filter(ev)
+		}
 		if ev.Type == "kv" {
 			ch, _ := ev.Data.(app.KVChange)
 			if ev.Scope != "shared" && ev.Scope != mine && !canSeeAll {
@@ -159,7 +163,11 @@ func (s *Server) runtimeEvents(w http.ResponseWriter, r *http.Request, c *app.Vi
 		_, _, err := s.svc.CheckView(r.Context(), c)
 		return err == nil
 	}
+	db := &dbWatch{load: func() (*app.DBAccess, error) { return s.svc.DBAccessForView(r.Context(), c) }}
 	stream(w, r, app.Topic(c.A), s.svc.Events, allowed, func(ev events.Event) (any, bool) {
+		if ev.Type == "db" || ev.Type == "dbrules" {
+			return db.filter(ev)
+		}
 		if ev.Type != "kv" || (ev.Scope != "shared" && ev.Scope != mine) {
 			return nil, false
 		}
