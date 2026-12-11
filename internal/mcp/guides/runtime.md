@@ -49,6 +49,46 @@ const off = vitrine.storage.subscribe(() => refresh());                      // 
 `subscribe` fires when any viewer changes shared data. Treat the callback as "something changed":
 re-read with `list`/`get` (debounce if writes are frequent).
 
+## Database (`vitrine.db`, same as `await claude.use("db")`)
+
+Documents for anything with rows, owners or access rules: tasks, sign-ups, votes, per-person state.
+Paths alternate collection and document: `tasks` is a collection, `tasks/t1` a document,
+`tasks/t1/notes` a collection again. `null` for anonymous viewers.
+
+```js
+const db = vitrine.db;                                    // or await claude.use("db")
+const ref = await db.collection("tasks").add({ title, done: false, by: db.uid });
+await db.doc("tasks/" + ref.id).update({ done: true });   // merge; set() replaces; set(d, { merge: true })
+await db.doc("tasks/t1").update({ note: db.deleteField() });
+const snap = await db.collection("tasks").where("done", "==", false).orderBy("title").limit(50).get();
+snap.docs.forEach((d) => render(d.id, d.data()));        // data() is frozen: copy before editing
+const off = db.collection("tasks").onSnapshot((s) => render(s.docs), (e) => showError(e));
+await db.batch().set(db.doc("a/1"), x).delete(db.doc("a/2")).commit();   // all or none
+```
+
+- `where` ops: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not-in`, `array-contains`, on top-level fields.
+  `orderBy` drops documents without the field. Each document is at most 256 KB.
+- `snap.exists` is a boolean; `version` increments on every write. Pass `{ ifVersion }` to `set`,
+  `update` or `delete` to refuse the write if someone changed the document since you read it.
+- A viewer's private items go in `db.collection("data/users/" + db.uid)`: only that person reads or
+  writes them, not even the owner.
+- Subscribe once per query (never in render) and patch rows in place. Never seed data on load:
+  seed with the `db_write` tool after publishing, and render an empty database gracefully.
+
+**Rules** (`db_rules_set`, editors): by default every viewer reads and writes. A rule sets the minimum
+level for a path and everything under it; per level, the longest matching rule wins. Levels:
+`viewer` < `editor` < `owner`, and `self`, which nobody holds. `{self}` matches the caller's id.
+
+```js
+// All read, each writes their own vote, the owner tidies:
+[{ path: "votes", read: "viewer", write: "owner" }, { path: "votes/{self}", write: "viewer" }]
+// Sign-offs nobody else can change, the owner included:
+[{ path: "signoffs", read: "viewer", write: "self" }, { path: "signoffs/{self}", write: "viewer" }]
+```
+
+Set rules before publishing code that relies on them. Shared data comes from other viewers: treat it
+as untrusted text (`textContent`, never `innerHTML`).
+
 ## Room (live, nothing persists)
 
 Reaches whoever has the page open right now: cursors, "who is here", live reactions, multiplayer moves.
@@ -176,7 +216,7 @@ The runtime also sets `<html data-theme>`, so kit tokens update by themselves; o
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `await window.claude.use("sample" | "room" | "assets" | "user" | "comments" | "ui")` are provided so pages written for Claude.ai
+  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui")` are provided so pages written for Claude.ai
   work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.

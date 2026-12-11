@@ -505,6 +505,7 @@ func (s *Service) Fork(ctx context.Context, actor *Actor, id, title string) (*Ar
 	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
 		return nil, err
 	}
+	s.copyDBRules(ctx, src.ID, a.ID, actor.User.ID)
 	s.Audit(ctx, actor, "artifact.fork", "artifact", a.ID, a.Title, map[string]any{"source": src.ID})
 	return s.View(ctx, actor, a)
 }

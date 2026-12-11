@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -267,6 +267,27 @@ ALTER TABLE notify_prefs ADD COLUMN webhook_format TEXT NOT NULL DEFAULT '';
 ALTER TABLE notify_prefs ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT '';
 ALTER TABLE notify_prefs ADD COLUMN webhook_status TEXT NOT NULL DEFAULT '';
 ALTER TABLE notify_prefs ADD COLUMN webhook_at BIGINT NOT NULL DEFAULT 0
+`
+
+// schemaV6 adds the page database: JSON documents by path, and per-artifact access rules.
+const schemaV6 = `
+CREATE TABLE db_docs (
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  parent TEXT NOT NULL,
+  data TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (artifact_id, path)
+);
+CREATE INDEX db_docs_parent ON db_docs(artifact_id, parent, path);
+CREATE TABLE db_rules (
+  artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+  rules TEXT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT ''
+)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

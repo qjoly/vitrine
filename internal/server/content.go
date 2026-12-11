@@ -324,6 +324,14 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 		s.roomStream(w, r, c, u)
 	case segs[0] == "room" && len(segs) == 2 && r.Method == http.MethodPost:
 		s.roomCall(w, r, c, segs[1])
+	case segs[0] == "db" && len(segs) == 2:
+		x, err := s.svc.DBAccessForView(ctx, c)
+		if err == nil {
+			err = s.dbCall(w, r, x, segs[1])
+		}
+		if err != nil {
+			fail(err)
+		}
 	case segs[0] == "kv" && len(segs) == 2 && r.Method == http.MethodGet:
 		items, err := s.svc.RuntimeKVList(ctx, c, segs[1], r.URL.Query().Get("prefix"))
 		if err != nil {

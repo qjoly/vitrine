@@ -73,6 +73,19 @@ export type KVEntry = {
   updated_at: string;
   updated_by: UserRef | null;
 };
+export type DocEntry = {
+  id: string;
+  path: string;
+  data: Record<string, unknown>;
+  version: number;
+  updated_at: string;
+  updated_by?: string;
+};
+export type DBListing = {
+  docs: DocEntry[];
+  usage: { documents: number; bytes: number; max_documents: number; max_bytes: number };
+  user_id: string;
+};
 export type AssetEntry = {
   id: string;
   name: string;
@@ -291,6 +304,9 @@ export const api = {
   data: (id: string, scope: "shared" | "mine" | "all") => request<KVEntry[]>(`/api/artifacts/${enc(id)}/data${qs({ scope })}`),
   deleteData: (id: string, scope: string, key: string) =>
     request<void>(`/api/artifacts/${enc(id)}/data${qs({ scope, key })}`, { method: "DELETE" }),
+  db: (id: string) => request<DBListing>(`/api/artifacts/${enc(id)}/db`),
+  deleteDoc: (id: string, path: string, version: number) =>
+    request<unknown>(`/api/artifacts/${enc(id)}/db/write`, { body: { ops: [{ op: "delete", path, if_version: version }] } }),
   assets: (id: string) => request<{ assets: AssetEntry[] }>(`/api/artifacts/${enc(id)}/assets`).then((r) => r.assets),
   deleteAsset: (id: string, asset: string) =>
     request<void>(`/api/artifacts/${enc(id)}/assets/${enc(asset)}`, { method: "DELETE" }),

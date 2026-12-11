@@ -169,7 +169,10 @@ Other
 - `GET /c/{token}/{path...}` → file of the pinned version (`/` → entry document).
 - `GET|PUT|DELETE /c/{token}/_api/kv/{scope}/{key}`, `GET /c/{token}/_api/kv/{scope}?prefix=`
   (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
-- `GET /c/{token}/_api/events` → SSE `kv` events for this artifact.
+- `GET /c/{token}/_api/events` → SSE `kv` events for this artifact, `db {path, version, deleted?}` for documents the
+  viewer may read, `dbrules` when the rules change.
+- `GET /c/{token}/_api/db/doc?path=` → `{exists, doc?}`; `POST …/_api/db/query {collection, where?, order_by?, limit?, cursor?}`
+  → `{docs, next_cursor}`; `POST …/_api/db/write {ops: [{op, path, data?, if_version?}]}` → `{results}`. Signed-in viewers only.
 - `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?, model_tier?, images?, tools?, turns?, stream?}`
   → `{text, truncated, tool_calls?, turn?}`, or with `stream: true` SSE `text {delta}` … `done {…}` | `error {code, message}`.
   `images`: `[{media_type, data (base64)}]` on the last user message. A tool call returns a sealed `turn`
@@ -201,6 +204,7 @@ vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
 vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
 vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
+vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // claude.use("db"), Firestore-like
 ```
 Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
@@ -224,6 +228,12 @@ get replies, a user added to an artifact gets `share`. Muting an artifact (`foll
 Nobody hears about their own actions or about artifacts they cannot open. New ones are emailed when SMTP is set
 and the user kept email on; kept 90 days.
 
+Page database: JSON documents at slash paths (even segment counts are documents), 256 KB each, 10 000 documents
+and 20 MB per artifact. Rules (`[{path, read?, write?}]`, levels `viewer` < `editor` < `owner`, plus `self` that
+nobody holds, `{self}` = caller's id) pick per level the longest matching rule; default viewer for both.
+`data/users/<id>/…` belongs to that user alone. Rules follow forks. REST: `GET /api/artifacts/{id}/db` (readable
+documents and usage), `GET|POST /api/artifacts/{id}/db/{doc|query|write}`, `GET|PUT /api/artifacts/{id}/db/rules`.
+
 Webhooks (members only): each new notification is POSTed to the user's https URL as `chat` (`{text}`, Slack,
 Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Title` and `Click` headers) or `json`
 (`{event, title, excerpt, url, artifact, actor, version?, comment_id?, created_at}`). Every request carries
@@ -243,7 +253,8 @@ Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
 `edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`, `read_all_comments`,
 `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
-`read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
+`read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`, `db_whoami`,
+`db_get`, `db_list`, `db_query`, `db_write`, `db_str_replace`, `db_usage`, `db_rules_get`, `db_rules_set`, `db_profiles`.
 
 ## Visual identity (shared by app and kit)
 

@@ -45,6 +45,11 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `data_get` | `{id, key, scope?}` | `scope` defaults to `shared` |
 | `data_set` | `{id, key, value, scope?}` | Seed or fix data (e.g. initial poll options) |
 | `data_delete` | `{id, key, scope?}` | |
+| `db_get` / `db_list` / `db_query` | `{id, path}` / `{id, collection, limit?, cursor?}` / `{…, where?, order_by?}` | Page database documents you may read, each with its `version`. `as_level?: viewer\|editor` tests the rules |
+| `db_write` | `{id, ops: [{op: set\|merge\|update\|delete, path, data?, if_version?}]}` | All or none. `if_version` is required on documents that exist |
+| `db_str_replace` | `{id, path, field, old_str, new_str, replace_all?, if_version?}` | Edit one text field in place |
+| `db_rules_get` / `db_rules_set` | `{id}` / `{id, rules: [{path, read?, write?}]}` | Who reads and writes which path (editors). See the `runtime` guide |
+| `db_whoami` / `db_usage` / `db_profiles` | `{id}` / `{id}` / `{id, ids}` | Your id and level, document count and limits, names behind user ids |
 | `list_assets` | `{id}` | Uploaded files `{id, path, name, content_type, size}`; use `path` (`_blob/<id>`) in the page |
 | `upload_asset` | `{id, files: [{name, content, encoding?: utf8\|base64}]}` | Add 1-10 files outside versions; returns each `path` |
 | `read_asset` | `{id, asset_id, byte_offset?, max_bytes?}` | Text as text, pictures as images, other types as base64; large files in parts (`next_byte_offset`, `sha256`) |

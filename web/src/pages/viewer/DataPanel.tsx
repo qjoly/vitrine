@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, Copy, Database, Download, FileUp, Trash, Users } from "lucide-react";
-import { api, errorMessage, type Artifact, type AssetEntry, type KVEntry } from "../../api";
+import { api, errorMessage, type Artifact, type AssetEntry, type DBListing, type DocEntry, type KVEntry } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { CopyToDialog } from "../../components/CopyToDialog";
 import { Segmented } from "../../components/Controls";
@@ -8,7 +8,7 @@ import { copyText, downloadBlob } from "../../lib/clipboard";
 import { formatBytes, relativeTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 
-type Scope = "all" | "shared" | "mine" | "files";
+type Scope = "all" | "shared" | "mine" | "db" | "files";
 
 function preview(v: unknown): string {
   const s = typeof v === "string" ? v : JSON.stringify(v);
@@ -23,7 +23,7 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
-    if (scope === "files") return;
+    if (scope === "files" || scope === "db") return;
     api
       .data(artifact.id, scope)
       .then(setRows)
@@ -52,16 +52,17 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
     ...(manager ? [{ value: "all" as Scope, label: "All" }] : []),
     { value: "shared" as Scope, label: "Shared" },
     { value: "mine" as Scope, label: "Mine" },
+    { value: "db" as Scope, label: "Database" },
     { value: "files" as Scope, label: "Files" },
   ];
 
-  if (scope === "files") {
+  if (scope === "files" || scope === "db") {
     return (
       <div className="dpanel">
         <div className="dpanel-bar">
           <Segmented value={scope} onChange={setScope} options={opts} label="Scope" />
         </div>
-        <FileList artifact={artifact} tick={tick} />
+        {scope === "files" ? <FileList artifact={artifact} tick={tick} /> : <DocList artifact={artifact} tick={tick} manager={manager} />}
       </div>
     );
   }
@@ -216,5 +217,85 @@ function FileList({ artifact, tick }: { artifact: Artifact; tick: number }) {
         }}
       />
     </div>
+  );
+}
+
+// DocList shows the page database (claude.use("db")): the documents this viewer may read.
+function DocList({ artifact, tick, manager }: { artifact: Artifact; tick: number; manager: boolean }) {
+  const toast = useToast();
+  const [db, setDb] = useState<DBListing | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .db(artifact.id)
+      .then(setDb)
+      .catch((e) => {
+        setDb({ docs: [], usage: { documents: 0, bytes: 0, max_documents: 0, max_bytes: 0 }, user_id: "" });
+        toast.error(errorMessage(e));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artifact.id, tick]);
+
+  const del = async (d: DocEntry) => {
+    try {
+      await api.deleteDoc(artifact.id, d.path, d.version);
+      setDb((x) => x && { ...x, docs: x.docs.filter((y) => y.path !== d.path) });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  if (db === null) {
+    return (
+      <div className="stack" style={{ padding: 16 }}>
+        <div className="skeleton" style={{ height: 36 }} />
+      </div>
+    );
+  }
+  if (db.docs.length === 0) {
+    return (
+      <div className="panel-empty">
+        <div className="panel-empty-icon">
+          <Database />
+        </div>
+        <h3>No documents</h3>
+        <p>Pages keep shared rows and per-person state in a database guarded by the artifact's rules.</p>
+        <pre className="panel-snippet">{`const db = await claude.use("db")\nawait db.collection("tasks").add({ title, done: false })`}</pre>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="dpanel-note faint">
+        {db.usage.documents} documents · {formatBytes(db.usage.bytes)} of {formatBytes(db.usage.max_bytes)}
+      </div>
+      <div className="kv-list">
+        {db.docs.map((d) => (
+          <div key={d.path} className={`kv ${open === d.path ? "open" : ""}`}>
+            <button className="kv-row" onClick={() => setOpen(open === d.path ? null : d.path)} aria-expanded={open === d.path}>
+              <ChevronRight className="kv-chev" />
+              <span className="kv-key mono truncate">{d.path}</span>
+              <span className="kv-time faint">{relativeTime(d.updated_at)}</span>
+            </button>
+            {open !== d.path && <div className="kv-preview mono truncate">{preview(d.data)}</div>}
+            {open === d.path && (
+              <div className="kv-detail">
+                <pre className="mono">{JSON.stringify(d.data, null, 2)}</pre>
+                <div className="row">
+                  <span className="faint">Version {d.version}</span>
+                  <span className="spacer" />
+                  {manager && (
+                    <button className="btn btn-danger-ghost btn-sm" onClick={() => del(d)}>
+                      <Trash /> Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

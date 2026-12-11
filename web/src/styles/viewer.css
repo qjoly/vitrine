@@ -865,6 +865,10 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-soft);
 }
+.dpanel-note {
+  padding: 8px 14px 0;
+  font-size: var(--fs-sm);
+}
 .kv-list {
   flex: 1;
   overflow-y: auto;

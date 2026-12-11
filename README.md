@@ -36,8 +36,8 @@ An open-source take on Claude Artifacts, built to run inside the company.
   `.md` documents with callouts and Mermaid.
 - **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows
   your brand accent.
-- **Runtime for pages**: per-user and shared storage with live updates, live rooms, uploads, optional AI,
-  comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
+- **Runtime for pages**: per-user and shared storage with live updates, a document database with access rules,
+  live rooms, uploads, optional AI, comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
 - **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash, files copied
   between artifacts, notifications (in the app, by email when SMTP is set, and to a Slack, Discord, ntfy or signed JSON webhook)
   on artifacts you own or follow.
