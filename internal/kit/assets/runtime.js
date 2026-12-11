@@ -73,15 +73,148 @@
     });
   }
 
+  // AI: sample() streams over SSE and runs page-side tools in a loop.
+  var limits = boot.ai && typeof boot.ai === "object" ? boot.ai : null;
+  var JSON_RULE = "Reply with a single valid JSON value only: no prose, no Markdown code fences.";
+
+  function aiError(code, message, text) {
+    var e = new Error(message);
+    e.code = code;
+    if (text) e.text = text;
+    return e;
+  }
+
+  function readImage(blob) {
+    if (!limits || !limits.images) return Promise.reject(aiError("images_unsupported", "Image inputs are not enabled on this instance"));
+    if (!blob || !blob.type || blob.size > limits.maxImageBytes) {
+      return Promise.reject(aiError("invalid_input", "Images must be typed Blobs of at most " + (limits.maxImageBytes >> 20) + " MB"));
+    }
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve({ media_type: blob.type, data: String(fr.result).split(",")[1] || "" }); };
+      fr.onerror = function () { reject(aiError("invalid_input", "Could not read an image")); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function aiCall(body, signal, onDelta) {
+    return fetch(api + "/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: signal }).then(function (r) {
+      if (!r.ok || (r.headers.get("Content-Type") || "").indexOf("text/event-stream") !== 0) {
+        return r.json().catch(function () { return null; }).then(function (j) {
+          var err = j && j.error;
+          if (!r.ok) throw aiError((err && err.code) || "ai_error", (err && err.message) || "AI request failed (" + r.status + ")");
+          return j;
+        });
+      }
+      var reader = r.body.getReader(), dec = new TextDecoder(), buf = "", result = null;
+      function handle(block) {
+        var ev = "message", data = "";
+        block.split("\n").forEach(function (l) {
+          if (l.indexOf("event:") === 0) ev = l.slice(6).trim();
+          else if (l.indexOf("data:") === 0) data += l.slice(5).trim();
+        });
+        var d = data ? JSON.parse(data) : {};
+        if (ev === "text") onDelta(d.delta || "");
+        else if (ev === "error") throw aiError(d.code || "ai_error", d.message || "AI request failed");
+        else if (ev === "done") result = d;
+      }
+      function pump() {
+        return reader.read().then(function (x) {
+          if (!x.done) buf += dec.decode(x.value, { stream: true });
+          var i;
+          while ((i = buf.indexOf("\n\n")) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 2); }
+          if (!x.done) return pump();
+          if (!result) throw aiError("ai_error", "The AI stream ended early");
+          return result;
+        });
+      }
+      return pump();
+    });
+  }
+
+  function sample(input, opts) {
+    opts = opts || {};
+    if (!limits) return Promise.reject(aiError("not_configured", "AI is not available on this page"));
+    var messages;
+    if (typeof input === "string") messages = [{ role: "user", content: input }];
+    else if (Array.isArray(input)) messages = input.map(function (m) { return { role: m.role, content: m.content }; });
+    else return Promise.reject(aiError("invalid_input", "input must be a string or an array of messages"));
+    var tools = opts.tools || [];
+    var text = "", turns = [], base;
+
+    function emit(delta) {
+      text += delta;
+      if (opts.onText) { try { opts.onText({ text: text, delta: delta }); } catch (e) { console.error(e); } }
+    }
+    function runTool(call) {
+      var tool = tools.filter(function (t) { return t.name === call.name; })[0];
+      if (!tool) return Promise.resolve({ id: call.id, content: "Unknown tool " + call.name, is_error: true });
+      return Promise.resolve().then(function () { return tool.execute(call.input); }).then(function (v) {
+        return { id: call.id, content: typeof v === "string" ? v : JSON.stringify(v === undefined ? null : v) };
+      }, function (e) {
+        return { id: call.id, content: String((e && e.message) || e), is_error: true };
+      });
+    }
+    function step() {
+      var first = true;
+      function onDelta(d) {
+        if (!d) return;
+        // Text from successive tool turns reads as one answer.
+        if (first && text && !/\n$/.test(text)) d = "\n\n" + d;
+        first = false;
+        emit(d);
+      }
+      return aiCall(Object.assign({}, base, { turns: turns }), opts.signal, onDelta).then(function (res) {
+        if (first) onDelta(res.text);
+        if (!res.tool_calls || !res.tool_calls.length) return { text: text, truncated: !!res.truncated };
+        if (opts.signal && opts.signal.aborted) throw aiError("aborted", "The request was aborted");
+        return Promise.all(res.tool_calls.map(runTool)).then(function (results) {
+          turns.push({ turn: res.turn, results: results });
+          return step();
+        });
+      });
+    }
+    return Promise.all((opts.images || []).map(readImage)).then(function (images) {
+      base = {
+        messages: messages, system: opts.system, max_tokens: opts.maxTokens || opts.max_tokens, model_tier: opts.modelTier,
+        images: images, stream: true,
+        tools: tools.map(function (t) { return { name: t.name, description: t.description || "", input_schema: t.inputSchema }; })
+      };
+      return step();
+    }).catch(function (e) {
+      if (e && e.name === "AbortError") e = aiError("aborted", "The request was aborted");
+      else if (!e || !e.code) e = aiError("ai_error", String((e && e.message) || e));
+      if (text && !e.text) e.text = text;
+      throw e;
+    });
+  }
+  sample.json = function (input, opts) {
+    opts = Object.assign({}, opts);
+    opts.system = (opts.system ? opts.system + "\n\n" : "") + JSON_RULE;
+    return sample(input, opts).then(function (r) {
+      var t = r.text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      try { return JSON.parse(t); } catch (e) { throw aiError("invalid_json", "The model did not return valid JSON", r.text); }
+    });
+  };
+  sample.limits = function () {
+    return Promise.resolve(limits ? Object.assign({}, limits) : { images: false, tools: false, stream: false, modelTiers: [] });
+  };
+
   var ai = {
-    available: !!boot.ai,
+    available: !!limits,
     complete: function (input, opts) {
       opts = opts || {};
-      var body = { system: opts.system, max_tokens: opts.max_tokens || opts.maxTokens };
-      if (typeof input === "string") body.prompt = input; else body.messages = input;
-      return request("POST", "/ai", body).then(function (j) { return j.text; });
+      return sample(input, { system: opts.system, maxTokens: opts.max_tokens || opts.maxTokens }).then(function (r) { return r.text; });
     }
   };
+
+  // claude.use(name): capability name → value, resolved asynchronously; unknown names give null.
+  var capabilities = {
+    sample: function () { return limits ? sample : null; }
+  };
+  function use(name) {
+    return Promise.resolve().then(function () { var f = capabilities[name]; return f ? f() : null; });
+  }
 
   var themeListeners = [];
   function systemTheme() {
@@ -94,6 +227,7 @@
     user: function () { return Promise.resolve(boot.user || null); },
     storage: storage,
     ai: ai,
+    sample: limits ? sample : null,
     onTheme: function (cb) {
       themeListeners.push(cb);
       return function () { themeListeners = themeListeners.filter(function (l) { return l !== cb; }); };
@@ -101,7 +235,7 @@
   };
   window.vitrine = vitrine;
 
-  // Claude artifact compatibility: window.storage and window.claude.complete.
+  // Claude artifact compatibility: window.storage, window.claude.complete and window.claude.use.
   if (!("storage" in window)) {
     window.storage = {
       get: function (key, shared) {
@@ -121,7 +255,7 @@
     };
   }
   if (!window.claude) {
-    window.claude = { complete: function (prompt) { return ai.complete(prompt); } };
+    window.claude = { complete: function (prompt) { return ai.complete(prompt); }, use: use };
   }
 
   // Sandboxed pages have no real localStorage: provide one persisted per viewer.

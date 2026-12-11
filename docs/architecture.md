@@ -159,7 +159,10 @@ Other
 - `GET|PUT|DELETE /c/{token}/_api/kv/{scope}/{key}`, `GET /c/{token}/_api/kv/{scope}?prefix=`
   (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
 - `GET /c/{token}/_api/events` → SSE `kv` events for this artifact.
-- `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?}` → `{text}` (if AI configured).
+- `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?, model_tier?, images?, tools?, turns?, stream?}`
+  → `{text, truncated, tool_calls?, turn?}`, or with `stream: true` SSE `text {delta}` … `done {…}` | `error {code, message}`.
+  `images`: `[{media_type, data (base64)}]` on the last user message. A tool call returns a sealed `turn`
+  (HMAC, bound to user and artifact, 1 h); the page replays it in `turns: [{turn, results: [{id, content, is_error?}]}]`.
 - `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
@@ -172,10 +175,12 @@ vitrine.storage.set(key, value, {shared})
 vitrine.storage.delete(key, {shared})
 vitrine.storage.list(prefix, {shared})      // Promise<{key, value, updated_at}[]>
 vitrine.storage.subscribe(cb)               // shared changes, returns unsubscribe
+vitrine.sample(input, {system, maxTokens, modelTier, onText, signal, images, tools}) // Promise<{text, truncated}> | null
+vitrine.sample.json(input, opts) / vitrine.sample.limits()
 vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens}) // Promise<string>
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
 ```
-Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`,
+Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use("sample")`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
 
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`

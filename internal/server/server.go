@@ -327,16 +327,21 @@ func internalIP(s string) bool {
 
 // Signed cookies carry short-lived state (OIDC flow).
 
-func (s *Server) seal(v any) string {
+func (s *Server) seal(v any) string { return s.sealAs("cookie:", v) }
+
+func (s *Server) unseal(raw string, v any) bool { return s.unsealAs("cookie:", raw, v) }
+
+// sealAs signs v under a purpose prefix, so a value sealed for one use is refused by another.
+func (s *Server) sealAs(purpose string, v any) string {
 	b, _ := json.Marshal(v)
 	mac := hmac.New(sha256.New, s.svc.Secret)
-	mac.Write([]byte("cookie:"))
+	mac.Write([]byte(purpose))
 	mac.Write(b)
 	enc := base64.RawURLEncoding
 	return enc.EncodeToString(b) + "." + enc.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Server) unseal(raw string, v any) bool {
+func (s *Server) unsealAs(purpose, raw string, v any) bool {
 	body, sig, ok := strings.Cut(raw, ".")
 	if !ok {
 		return false
@@ -347,7 +352,7 @@ func (s *Server) unseal(raw string, v any) bool {
 		return false
 	}
 	mac := hmac.New(sha256.New, s.svc.Secret)
-	mac.Write([]byte("cookie:"))
+	mac.Write([]byte(purpose))
 	mac.Write(b)
 	if !hmac.Equal([]byte(sig), []byte(enc.EncodeToString(mac.Sum(nil)))) {
 		return false

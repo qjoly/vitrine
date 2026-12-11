@@ -104,8 +104,10 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_ARTIFACT_NETWORK` | `cdn` | Network allowed to pages: `cdn` (known CDNs), `open`, `none` |
 | `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call |
 | `VITRINE_ESM_CDN` | `https://esm.sh` | Where React artifacts resolve npm imports (point to a mirror if needed) |
-| `VITRINE_AI_PROVIDER` | | `anthropic` or `openai` (any OpenAI-compatible API) — enables `vitrine.ai` in pages |
+| `VITRINE_AI_PROVIDER` | | `anthropic` or `openai` (any OpenAI-compatible API) — enables `vitrine.sample` in pages |
 | `VITRINE_AI_BASE_URL` / `_API_KEY` / `_MODEL` | | Provider endpoint, key and model (Anthropic default: `claude-opus-5-5`) |
+| `VITRINE_AI_MODEL_QUICK` / `_COMPLEX` | `_MODEL` | Models for the `quick` and `complex` tiers pages can ask for |
+| `VITRINE_AI_IMAGES` | `true` | Accept image inputs (turn off for text-only models) |
 | `VITRINE_AI_EFFORT` | `medium` | Anthropic effort level; `none` to omit it |
 | `VITRINE_AI_RATE_LIMIT` | `20` | AI calls per user per minute |
 | `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |

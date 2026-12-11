@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/qjoly/vitrine/internal/ai"
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/render"
 	"github.com/qjoly/vitrine/internal/store"
@@ -162,7 +161,7 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 		"app":      s.cfg.PublicOrigin(),
 		"artifact": map[string]any{"id": a.ID, "title": a.Title, "version": v.Number, "role": role},
 		"user":     nil,
-		"ai":       s.ai != nil && u != nil,
+		"ai":       s.aiLimits(u),
 		"ls":       s.svc.LocalStorageSnapshot(r.Context(), c),
 	}
 	if u != nil {
@@ -308,7 +307,7 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 		writeJSON(w, 200, map[string]string{"id": u.ID, "name": u.Name, "email": u.Email})
 	case segs[0] == "events" && r.Method == http.MethodGet:
 		s.runtimeEvents(w, r, c)
-	case segs[0] == "ai" && r.Method == http.MethodPost:
+	case segs[0] == "ai" && len(segs) == 1 && r.Method == http.MethodPost:
 		s.runtimeAI(w, r, c, u)
 	case segs[0] == "kv" && len(segs) == 2 && r.Method == http.MethodGet:
 		items, err := s.svc.RuntimeKVList(ctx, c, segs[1], r.URL.Query().Get("prefix"))
@@ -350,54 +349,6 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 	default:
 		writeErr(w, app.NotFound("endpoint"))
 	}
-}
-
-func (s *Server) runtimeAI(w http.ResponseWriter, r *http.Request, c *app.ViewClaims, u *store.User) {
-	if s.ai == nil {
-		writeErr(w, &app.Error{Status: 501, Code: "not_configured", Message: "AI is not configured on this instance"})
-		return
-	}
-	if u == nil {
-		writeErr(w, app.Unauthorized())
-		return
-	}
-	if !s.aiLimit.Allow(u.ID) {
-		writeErr(w, &app.Error{Status: 429, Code: "rate_limited", Message: "too many AI requests, slow down"})
-		return
-	}
-	var in struct {
-		Prompt    string       `json:"prompt"`
-		Messages  []ai.Message `json:"messages"`
-		System    string       `json:"system"`
-		MaxTokens int          `json:"max_tokens"`
-	}
-	if err := readJSON(r, &in, 1<<20); err != nil {
-		writeErr(w, err)
-		return
-	}
-	msgs := in.Messages
-	if in.Prompt != "" {
-		msgs = append(msgs, ai.Message{Role: "user", Content: in.Prompt})
-	}
-	if len(msgs) == 0 {
-		writeErr(w, app.BadRequest("prompt or messages is required"))
-		return
-	}
-	if in.MaxTokens <= 0 || in.MaxTokens > 16000 {
-		in.MaxTokens = 4096
-	}
-	text, err := s.ai.Complete(r.Context(), ai.Request{System: in.System, Messages: msgs, MaxTokens: in.MaxTokens})
-	if err != nil {
-		s.log.Warn("ai", "err", err, "artifact", c.A)
-		msg := "the AI request failed"
-		if errors.Is(err, ai.ErrRefused) {
-			msg = err.Error()
-		}
-		writeErr(w, &app.Error{Status: 502, Code: "ai_error", Message: msg})
-		return
-	}
-	s.svc.Audit(r.Context(), &app.Actor{User: u}, "ai.complete", "artifact", c.A, "", nil)
-	writeJSON(w, 200, map[string]string{"text": text})
 }
 
 // embed is a frameable wrapper for public artifacts.

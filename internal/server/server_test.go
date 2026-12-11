@@ -68,7 +68,10 @@ func newClient(t *testing.T, base string) *client {
 	return &client{t: t, base: base, http: &http.Client{Jar: jar}}
 }
 
-func setup(t *testing.T) string {
+func setup(t *testing.T) string { return setupAI(t, nil) }
+
+// setupAI starts a server whose AI client is fake, or built from the env when nil.
+func setupAI(t *testing.T, fake ai.Client) string {
 	ts := httptest.NewUnstartedServer(nil)
 	base := "http://" + ts.Listener.Addr().String()
 	t.Setenv("VITRINE_PUBLIC_URL", base)
@@ -89,7 +92,11 @@ func setup(t *testing.T) string {
 	spa, _ := fs.Sub(web.Dist, "dist")
 	kitFS, _ := fs.Sub(kit.FS, "assets")
 	skillFS, _ := fs.Sub(skills.FS, "vitrine")
-	ts.Config.Handler = server.New(server.Options{Service: svc, AI: ai.New(cfg.AI), SPA: spa, Kit: kitFS, Skill: skillFS}).Handler()
+	client := fake
+	if client == nil {
+		client = ai.New(cfg.AI)
+	}
+	ts.Config.Handler = server.New(server.Options{Service: svc, AI: client, SPA: spa, Kit: kitFS, Skill: skillFS}).Handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
 	return base

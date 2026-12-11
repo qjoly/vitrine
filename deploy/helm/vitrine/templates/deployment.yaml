@@ -110,6 +110,16 @@ spec:
             - name: VITRINE_AI_MODEL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.ai.modelQuick }}
+            - name: VITRINE_AI_MODEL_QUICK
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.ai.modelComplex }}
+            - name: VITRINE_AI_MODEL_COMPLEX
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VITRINE_AI_IMAGES
+              value: {{ .Values.ai.images | quote }}
             {{- end }}
             - name: VITRINE_SECRET
               valueFrom:
