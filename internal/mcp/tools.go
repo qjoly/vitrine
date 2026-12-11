@@ -73,6 +73,10 @@ func jsonResult(v any, hint string) *result {
 	if hint != "" {
 		text = hint + "\n\n" + text
 	}
+	// structuredContent must be a JSON object.
+	if len(b) == 0 || b[0] != '{' {
+		return &result{Text: text, Structured: map[string]any{"items": v}}
+	}
 	return &result{Text: text, Structured: v}
 }
 
