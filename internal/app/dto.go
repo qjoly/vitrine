@@ -69,11 +69,19 @@ type ArtifactDTO struct {
 	ForkedFrom   *ArtifactRef `json:"forked_from"`
 	Favorite     bool         `json:"favorite"`
 	CommentCount int          `json:"comment_count"`
+	ViewerCount  *int         `json:"viewer_count,omitempty"` // owner and editors only
 	CreatedAt    string       `json:"created_at"`
 	UpdatedAt    string       `json:"updated_at"`
 	DeletedAt    *string      `json:"deleted_at"`
 	URL          string       `json:"url"`
 	Files        []FileDTO    `json:"files,omitempty"`
+}
+
+// broadcast drops editor-only fields before d goes to everyone watching the artifact.
+func (d *ArtifactDTO) broadcast() *ArtifactDTO {
+	c := *d
+	c.ViewerCount = nil
+	return &c
 }
 
 type ShareDTO struct {

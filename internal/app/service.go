@@ -151,6 +151,10 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 	if err != nil {
 		return nil, err
 	}
+	viewers, err := s.Store.ViewerCounts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	roles := map[string]string{}
 	if actor.User != nil {
 		if roles, err = s.Store.ShareRoles(ctx, ids, actor.User.ID, actor.User.Groups); err != nil {
@@ -175,6 +179,10 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
 			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))
+		}
+		if rank(role) >= rank("editor") {
+			n := viewers[a.ID]
+			d.ViewerCount = &n
 		}
 		if a.ForkedFrom != "" {
 			// The source's title only shows to those who may still open it.

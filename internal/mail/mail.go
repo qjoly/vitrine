@@ -3,6 +3,7 @@ package mail
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
@@ -65,6 +66,16 @@ func (s *SMTP) Send(m Message) {
 	case s.queue <- m:
 	default:
 		s.log.Warn("mail queue full, dropping message", "to", m.To)
+	}
+}
+
+// Queue is Send for batches: it waits for room instead of dropping m.
+func (s *SMTP) Queue(ctx context.Context, m Message) error {
+	select {
+	case s.queue <- m:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

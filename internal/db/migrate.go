@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -288,6 +288,15 @@ CREATE TABLE db_rules (
   updated_at BIGINT NOT NULL,
   updated_by TEXT NOT NULL DEFAULT ''
 )
+`
+
+// schemaV7 adds the weekly digest preference (off for those who turned email off) and first views.
+const schemaV7 = `
+ALTER TABLE notify_prefs ADD COLUMN digest INTEGER NOT NULL DEFAULT 1;
+UPDATE notify_prefs SET digest = email;
+ALTER TABLE artifact_views ADD COLUMN first_viewed_at BIGINT NOT NULL DEFAULT 0;
+UPDATE artifact_views SET first_viewed_at = viewed_at;
+CREATE INDEX artifact_views_artifact ON artifact_views(artifact_id, viewed_at)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

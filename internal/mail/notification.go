@@ -43,19 +43,22 @@ func (n Notification) Headline() string {
 	return strings.Join(strings.Fields(n.Actor+" "+n.Verb+" "+n.Artifact+" "+n.Suffix), " ")
 }
 
-// Message renders n for one recipient.
-func (n Notification) Message(to string) (Message, error) {
-	accent := n.Accent
+// brand checks the accent colour and picks the logo: an http(s) URL, or the embedded mark.
+func brand(m *Message, accent, logoURL string) (template.CSS, template.URL) {
 	if !hexColor.MatchString(accent) {
 		accent = "#E2553A"
 	}
-	m := Message{To: to, Subject: "[" + n.Instance + "] " + n.Headline()}
-	logo := template.URL("cid:" + logoCID)
-	if strings.HasPrefix(n.LogoURL, "https://") || strings.HasPrefix(n.LogoURL, "http://") {
-		logo = template.URL(n.LogoURL)
-	} else {
-		m.Inline = []Inline{{ID: logoCID, Type: "image/png", Name: "logo.png", Data: logoPNG}}
+	if strings.HasPrefix(logoURL, "https://") || strings.HasPrefix(logoURL, "http://") {
+		return template.CSS(accent), template.URL(logoURL)
 	}
+	m.Inline = []Inline{{ID: logoCID, Type: "image/png", Name: "logo.png", Data: logoPNG}}
+	return template.CSS(accent), template.URL("cid:" + logoCID)
+}
+
+// Message renders n for one recipient.
+func (n Notification) Message(to string) (Message, error) {
+	m := Message{To: to, Subject: "[" + n.Instance + "] " + n.Headline()}
+	accent, logo := brand(&m, n.Accent, n.LogoURL)
 
 	var t strings.Builder
 	t.WriteString(n.Headline() + ".\n\n")
@@ -78,7 +81,7 @@ func (n Notification) Message(to string) (Message, error) {
 		Headline  string
 		Preheader string
 		Initials  string
-	}{n, template.CSS(accent), logo, n.Headline(), preheader, initials(n.Actor)})
+	}{n, accent, logo, n.Headline(), preheader, initials(n.Actor)})
 	if err != nil {
 		return Message{}, err
 	}

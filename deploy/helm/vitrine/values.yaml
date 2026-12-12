@@ -54,6 +54,8 @@ ai:
 smtp:
   # Sender, e.g. "Vitrine <vitrine@example.com>"; required with smtp-url.
   from: ""
+  # Weekly digest email: UTC weekday and time, or "off".
+  digest: "mon 08:00"
 
 # Notification webhooks set by each member in Settings.
 webhooks:
