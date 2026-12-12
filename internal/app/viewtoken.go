@@ -20,6 +20,7 @@ type ViewClaims struct {
 	U string `json:"u,omitempty"` // user id, empty when anonymous
 	E int64  `json:"e"`           // expiry, unix seconds
 	M bool   `json:"m,omitempty"` // embeddable anywhere
+	L bool   `json:"l,omitempty"` // shows unsaved live edits (editors only)
 }
 
 var b64 = base64.RawURLEncoding
@@ -63,7 +64,8 @@ func (s *Service) ContentBase(tok string) string {
 }
 
 // ViewURL issues a signed iframe URL for a version (live version when ref is empty).
-func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, embed bool) (string, time.Time, error) {
+// draft adds unsaved live edits to the live version, for editors.
+func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, embed, draft bool) (string, time.Time, error) {
 	a, v, err := s.ResolveVersion(ctx, actor, id, ref)
 	if err != nil {
 		return "", time.Time{}, err
@@ -71,8 +73,12 @@ func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, emb
 	if embed && a.Visibility != "public" {
 		embed = false
 	}
+	if draft {
+		role, err := s.Role(ctx, a, actor)
+		draft = err == nil && rank(role) >= rank("editor") && v.ID == a.CurrentVersionID && !embed
+	}
 	exp := time.Now().Add(s.Cfg.ViewTokenTTL)
-	tok := s.SignView(ViewClaims{A: a.ID, V: v.ID, U: actor.UserID(), E: exp.Unix(), M: embed})
+	tok := s.SignView(ViewClaims{A: a.ID, V: v.ID, U: actor.UserID(), E: exp.Unix(), M: embed, L: draft})
 	if actor.User != nil {
 		_ = s.Store.RecordView(ctx, actor.User.ID, a.ID)
 	}

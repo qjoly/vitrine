@@ -77,11 +77,21 @@ export default function Viewer() {
   const [emojiAnchor, setEmojiAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
+  const [draftRev, setDraftRev] = useState(0);
+  const draftTimer = useRef(0);
 
   const canEdit = a?.role === "owner" || a?.role === "editor";
   const latest = a?.version?.number ?? 0;
   const viewing = pinned ?? latest;
   const isOld = !!pinned && pinned !== latest;
+  // Editors with the code open preview unsaved live edits.
+  const draft = panel === "code" && canEdit && !isOld;
+  const onDraft = useCallback(() => {
+    clearTimeout(draftTimer.current);
+    draftTimer.current = window.setTimeout(() => setDraftRev((r) => r + 1), 700);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -104,11 +114,11 @@ export default function Viewer() {
 
   useEffect(() => {
     if (!a) return;
-    viewUrl(a.id, pinned)
+    viewUrl(a.id, pinned, draft)
       .then(setUrl)
       .catch((e) => toast.error(errorMessage(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [a?.id, pinned, a?.version?.id]);
+  }, [a?.id, pinned, a?.version?.id, draft]);
 
   useEffect(() => {
     if (a) document.title = `${a.title || "Untitled"} · ${instance.name || "Vitrine"}`;
@@ -159,6 +169,8 @@ export default function Viewer() {
         api.get(d.artifact.id).then((full) => setA(full)).catch(() => {});
         const by = d.version.author?.name || "Someone";
         const via = d.version.via !== "web" ? ` · ${viaLabel(d.version.via, d.version.client)}` : "";
+        // The code panel already shows live saves.
+        if (d.version.via === "live" && panelRef.current === "code") return;
         if (pinnedRef.current) {
           toast.show(`v${d.version.number} published by ${by}${via}`, "info", { action: { label: "View", onClick: () => nav(`/a/${d.artifact.id}`) } });
         } else {
@@ -505,7 +517,7 @@ export default function Viewer() {
       <div className="vbody">
         <Stage
           ref={stage}
-          url={url}
+          url={url && draft && draftRev ? `${url}?draft=${draftRev}` : url}
           theme={theme}
           onPick={(anchor) => {
             setPicked(anchor);
@@ -600,7 +612,7 @@ export default function Viewer() {
             )}
             {panel === "code" && (
               <Suspense fallback={<div className="vpanel-loading"><span className="spinner" /></div>}>
-                <CodePanel artifact={a} viewing={viewing} isOld={isOld} canEdit={canEdit} onPublished={onPublished} />
+                <CodePanel artifact={a} viewing={viewing} isOld={isOld} canEdit={canEdit} onPublished={onPublished} onDraft={onDraft} />
               </Suspense>
             )}
             {panel === "data" && <DataPanel artifact={a} tick={ticks.data} />}

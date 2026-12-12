@@ -238,6 +238,7 @@ func (s *Server) defineTools() []*tool {
 			Description: "Get an artifact's metadata, live version (use its id as base_version), file list and URL.",
 			Schema:      obj(props{"id": str("Artifact id.")}, "id"), Annotations: readOnly,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct{ ID string }) (*result, error) {
+				svc.LiveFlush(ctx, a, in.ID, "")
 				d, err := svc.Get(ctx, a, in.ID)
 				if err != nil {
 					return nil, err
@@ -264,6 +265,7 @@ func (s *Server) defineTools() []*tool {
 				Version       json.RawMessage
 				Offset, Limit int
 			}) (*result, error) {
+				svc.LiveFlush(ctx, a, in.ID, rawString(in.Version))
 				f, data, v, err := svc.ReadFile(ctx, a, in.ID, rawString(in.Version), in.Path)
 				if err != nil {
 					return nil, err
@@ -357,7 +359,7 @@ func (s *Server) defineTools() []*tool {
 		},
 		{
 			Name: "edit_artifact", Title: "Edit artifact",
-			Description: "Apply exact text replacements to one file and publish the result as a new version. Each old_text must appear exactly once in the file (copy it from read_artifact, whitespace included, with enough context to be unique). Edits apply in order. Cheaper and safer than republishing whole files for small changes.",
+			Description: "Apply exact text replacements to one file and publish the result as a new version. Each old_text must appear exactly once in the file (copy it from read_artifact, whitespace included, with enough context to be unique). Edits apply in order. Cheaper and safer than republishing whole files for small changes. If people are editing the artifact live, their unsaved changes become a version first: on a version conflict, read the file again.",
 			Schema: obj(props{
 				"id":           str("Artifact id."),
 				"base_version": str("Id of the live version (from your last result)."),

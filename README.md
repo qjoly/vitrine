@@ -32,6 +32,8 @@ An open-source take on Claude Artifacts, built to run inside the company.
   agent skill that teaches the model to make pages that look crafted.
 - **Versioned artifacts**: every publish is a version, with history, diff, restore and live reload while
   the model iterates.
+- **Live co-editing**: editors change the code together in the browser, with each other's cursors and a live
+  preview; edits are saved as versions.
 - **HTML, React, Markdown, SVG**: `index.html`, `App.jsx` (compiled server-side, npm imports via esm.sh),
   `.md` documents with callouts and Mermaid.
 - **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows

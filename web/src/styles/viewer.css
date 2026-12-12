@@ -826,6 +826,51 @@
   height: 30px;
   flex: 1;
 }
+.code-live {
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.code-live .input {
+  flex-basis: 140px;
+}
+.code-live-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.code-live-status {
+  flex: 1;
+  min-width: 120px;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.live-dot.on {
+  background: var(--success, #30a46c);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--success, #30a46c) 25%, transparent);
+}
+.peer-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 600;
+}
+.peer-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
 
 /* Syntax colors used by CodeMirror */
 :root {

@@ -177,6 +177,7 @@ func serve() error {
 	log.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	svc.LiveSaveAll(sctx)
 	return httpSrv.Shutdown(sctx)
 }
 

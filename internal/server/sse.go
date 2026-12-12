@@ -50,8 +50,8 @@ func sendSSE(w http.ResponseWriter, rc *http.ResponseController, typ string, dat
 }
 
 // stream relays broker events as Server-Sent Events until the client leaves or `allowed` fails.
-// presence, when set, also relays who else is viewing (as "presence" events).
-func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool), presence <-chan room.Event) {
+// presence, when set, also relays who else is there (as "presence" events); withKey gives the peer its room key.
+func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Broker, allowed func() bool, filter func(events.Event) (any, bool), presence <-chan room.Event, withKey bool) {
 	stillAllowed := throttled(allowed)
 	ch, cancel := b.Subscribe(topic)
 	defer cancel()
@@ -82,19 +82,22 @@ func stream(w http.ResponseWriter, r *http.Request, topic string, b *events.Brok
 				return
 			}
 		case ev := <-presence:
-			if !stillAllowed() || sendSSE(w, rc, "presence", presenceView(ev)) != nil {
+			if !stillAllowed() || sendSSE(w, rc, "presence", presenceView(ev, withKey)) != nil {
 				return
 			}
 		}
 	}
 }
 
-// presenceView drops the room key: viewers only watch, they never send.
-func presenceView(ev room.Event) map[string]any {
+// presenceView drops the room key unless the peer sends with it.
+func presenceView(ev room.Event, withKey bool) map[string]any {
 	out := map[string]any{"type": ev.Type}
 	switch d := ev.Data.(type) {
 	case map[string]any:
 		out["you"], out["peers"] = d["you"], d["peers"]
+		if withKey {
+			out["key"] = d["key"]
+		}
 	case map[string]string:
 		out["id"] = d["id"]
 	default:
@@ -146,7 +149,7 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 			return map[string]any{"scope": ch.Scope, "key": ch.Key}, true
 		}
 		return ev.Data, true
-	}, presence)
+	}, presence, false)
 	return nil
 }
 
@@ -177,5 +180,5 @@ func (s *Server) runtimeEvents(w http.ResponseWriter, r *http.Request, c *app.Vi
 			scope = "shared"
 		}
 		return map[string]any{"scope": scope, "key": ch.Key, "value": ch.Value, "deleted": ch.Deleted}, true
-	}, nil)
+	}, nil, false)
 }

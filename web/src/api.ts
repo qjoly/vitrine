@@ -10,7 +10,7 @@ export type User = UserRef & {
   last_login_at: string | null;
 };
 export type UserRole = "admin" | "member" | "guest";
-export type Via = "web" | "mcp" | "api" | "cli";
+export type Via = "web" | "mcp" | "api" | "cli" | "live";
 export type VersionSummary = {
   id: string;
   number: number;
@@ -176,6 +176,10 @@ export type ListFilter = "all" | "mine" | "shared" | "org" | "favorites" | "rece
 export type ListSort = "updated" | "created" | "title";
 export type PublishResult = { artifact: Artifact; version: VersionSummary };
 
+export type LiveUpdate = { clientID: string; changes: unknown };
+export type LiveBatch = { path: string; from: number; updates: LiveUpdate[] };
+export type LiveFile = { path: string; text: string; version: number; base: string; new?: boolean; pending: boolean };
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -287,7 +291,16 @@ export const api = {
     request<PublishResult>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/restore`, { body: {} }),
   fork: (id: string, title?: string) => request<Artifact>(`/api/artifacts/${enc(id)}/fork`, { body: { title } }),
   downloadUrl: (id: string, version?: number) => `/api/artifacts/${enc(id)}/download${qs({ version })}`,
-  viewToken: (id: string, b: { version?: number; embed?: boolean } = {}) =>
+  liveOpen: (id: string, path: string) => request<LiveFile>(`/api/artifacts/${enc(id)}/live/open`, { body: { path } }),
+  livePull: (id: string, path: string, version: number) =>
+    request<LiveBatch>(`/api/artifacts/${enc(id)}/live/pull?path=${encodeURIComponent(path)}&version=${version}`),
+  livePush: (id: string, b: { path: string; version: number; updates: LiveUpdate[] }) =>
+    request<{ version: number }>(`/api/artifacts/${enc(id)}/live/push`, { body: b }),
+  liveCursor: (id: string, b: { key: string; path: string; anchor: number; head: number }) =>
+    request<void>(`/api/artifacts/${enc(id)}/live/cursor`, { body: b }),
+  liveSave: (id: string, message?: string) =>
+    request<{ saved: boolean; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/live/save`, { body: { message } }),
+  viewToken: (id: string, b: { version?: number; embed?: boolean; draft?: boolean } = {}) =>
     request<{ url: string; expires_at: string }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
   favorite: (id: string, on: boolean) => request<void>(`/api/artifacts/${enc(id)}/favorite`, { method: on ? "PUT" : "DELETE" }),
   shares: (id: string) => request<Share[]>(`/api/artifacts/${enc(id)}/shares`),
