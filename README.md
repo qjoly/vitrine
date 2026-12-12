@@ -1,13 +1,30 @@
-<img src="web/public/favicon.svg" width="72" alt="Vitrine logo">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
+    <img alt="Vitrine: self-hosted artifacts for your team and its AI" src="docs/images/banner-light.webp" width="100%">
+  </picture>
+</p>
 
-# Vitrine
+<p align="center">
+  <b>Your AI makes dashboards, docs, decks and small apps. Vitrine is where they live.</b><br>
+  Open source and self-hosted. Publish from any MCP client, review and share behind your own SSO.
+</p>
 
-[![CI](https://github.com/qjoly/vitrine/actions/workflows/ci.yml/badge.svg)](https://github.com/qjoly/vitrine/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://github.com/qjoly/vitrine/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/qjoly/vitrine/ci.yml?branch=main&label=CI&labelColor=2B2825"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/qjoly/vitrine?labelColor=2B2825&color=E2553A"></a>
+  <a href="go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/qjoly/vitrine?logo=go&logoColor=white&labelColor=2B2825&color=E2553A"></a>
+  <a href="https://github.com/qjoly/vitrine/pkgs/container/vitrine"><img alt="Container image" src="https://img.shields.io/badge/docker-ghcr.io%2Fqjoly%2Fvitrine-E2553A?logo=docker&logoColor=white&labelColor=2B2825"></a>
+  <a href="#connect-your-ai"><img alt="Works with Claude, Codex and Mistral" src="https://img.shields.io/badge/MCP-Claude%20%C2%B7%20Codex%20%C2%B7%20Mistral-E2553A?labelColor=2B2825"></a>
+</p>
 
-Self-hosted artifacts for your company: AI assistants publish web pages — dashboards, docs, decks,
-small apps — that your team can open, comment on and share, behind your own SSO.
-
-An open-source take on Claude Artifacts, built to run inside the company.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#connect-your-ai">Connect your AI</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="docs/architecture.md">Architecture</a>
+</p>
 
 https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
 
