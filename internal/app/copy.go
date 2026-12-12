@@ -199,6 +199,11 @@ func (s *Service) CopyFiles(ctx context.Context, actor *Actor, id, base, from st
 	if len(files) == 0 || len(files) > maxCopyFiles {
 		return nil, nil, BadRequest("copy 1 to %d files at a time", maxCopyFiles)
 	}
+	done, err := s.liveHold(ctx, dst)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	cur, err := s.Store.VersionByID(ctx, dst.CurrentVersionID)
 	if err != nil {
 		return nil, nil, err

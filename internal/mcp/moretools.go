@@ -26,6 +26,7 @@ func (s *Server) moreTools() []*tool {
 				ID      string          `json:"id"`
 				Version json.RawMessage `json:"version"`
 			}) (*result, error) {
+				svc.LiveFlush(ctx, a, in.ID, rawString(in.Version))
 				v, err := svc.Version(ctx, a, in.ID, rawString(in.Version))
 				if err != nil {
 					return nil, err
@@ -60,6 +61,7 @@ func (s *Server) moreTools() []*tool {
 				Offset64 *int64          `json:"byte_offset"`
 			}) (*result, error) {
 				ref := rawString(in.Version)
+				svc.LiveFlush(ctx, a, in.ID, ref)
 				if len(in.Paths) == 0 {
 					f, data, v, err := svc.ReadFile(ctx, a, in.ID, ref, in.Path)
 					if err != nil {

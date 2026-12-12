@@ -274,6 +274,11 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 	if len(in.Files) == 0 && len(in.Remove) == 0 && !in.Meta.empty() {
 		return s.metaOnly(ctx, actor, a, role, in.Meta)
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	nv := s.newVersion(actor, in.Files)
 	nv.ArtifactID, nv.BaseVersion, nv.Remove, nv.Replace, nv.Message, nv.Label = a.ID, in.BaseVersion, in.Remove, in.Replace, in.Message, in.Label
 	v, err := s.Store.CreateVersion(ctx, nv)
@@ -339,6 +344,11 @@ func (s *Service) Edit(ctx context.Context, actor *Actor, id, base, path string,
 	if len(edits) == 0 {
 		return nil, nil, BadRequest("edits are required")
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	cur, err := s.Store.VersionByID(ctx, a.CurrentVersionID)
 	if err != nil {
 		return nil, nil, err
@@ -462,6 +472,11 @@ func (s *Service) RestoreVersion(ctx context.Context, actor *Actor, id, ref stri
 	if err != nil {
 		return nil, nil, err
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	v, err := s.Store.Version(ctx, a.ID, ref)
 	if err == store.ErrNotFound {
 		return nil, nil, NotFound("version")

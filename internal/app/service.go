@@ -28,6 +28,8 @@ type Service struct {
 	settingsMu sync.Mutex
 	settings   *Settings
 	settingsAt time.Time
+
+	live liveHub
 }
 
 // Actor is whoever performs an operation.

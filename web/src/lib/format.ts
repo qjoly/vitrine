@@ -51,7 +51,7 @@ export function initials(name: string, email = ""): string {
   return src.slice(0, 2).toUpperCase();
 }
 
-const VIA: Record<string, string> = { mcp: "MCP", api: "API", cli: "CLI", web: "Web" };
+const VIA: Record<string, string> = { mcp: "MCP", api: "API", cli: "CLI", web: "Web", live: "Live editing" };
 
 export function viaLabel(via: string, client: string): string {
   if (client && via !== "web") return `${client} · ${VIA[via] ?? via}`;

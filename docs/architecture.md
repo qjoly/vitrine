@@ -130,14 +130,22 @@ Artifacts
 - `POST /api/artifacts/{id}/files/copy {base_version, from, files: [{from_path, as?}], message?}` (1-6) →
   `{artifact, version}`: published files of `from` in a new version. Entry documents are neither copied nor replaced.
 - `GET /api/artifacts/{id}/download?version=n` → zip
-- `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean}` → `{url, expires_at}`
-  (`url` is the iframe src on the content origin, ends with `/`)
+- `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean, draft?: boolean}` → `{url, expires_at}`
+  (`url` is the iframe src on the content origin, ends with `/`). `draft` (editors, live version) serves unsaved
+  live edits over the version's files, uncached.
 - `PUT|DELETE /api/artifacts/{id}/favorite` → 204
 - `GET /api/artifacts/{id}/shares` → `Share[]`; `POST /api/artifacts/{id}/shares {type, principal, role}`
   (`principal` = email for users, name for groups) → `Share`; `DELETE /api/artifacts/{id}/shares/{type}/{principal}` → 204
 - `GET /api/artifacts/{id}/events` → SSE: `version` (`{artifact, version}`), `meta` (`Artifact`),
   `comment` (`Comment`), `kv` (`{scope, key}`)
 - `GET /api/artifacts/{id}/comments?resolved=true` → `Comment[]` (threads, replies nested)
+- Live co-editing (editors, live version only), see below:
+  `GET /api/artifacts/{id}/live` → SSE `presence {type: hello (with your room key)|peer|leave, …}` (peer `state` is
+  `{path, anchor, head}`), `updates {path, from, updates}`, `saved {id, number}`, `file {path}`, `gone {path}`, `error {message}`;
+  `POST …/live/open {path}` → `{path, text, version, base, new?, pending}` (a missing text file is created);
+  `GET …/live/pull?path&version` → `{path, from, updates}`; `POST …/live/push {path, version, updates}` → `{version}`
+  or 409 `behind` (pull, then push again) / `live_closed` | `live_reset` (open the file again);
+  `POST …/live/cursor {key, path, anchor, head}` → 204; `POST …/live/save {message?}` → `{saved, version?}`
 - `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
 - `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
   `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
@@ -215,6 +223,17 @@ iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resi
 `comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`
 parent → iframe: `theme {theme}`, `host {host: {comments, ui}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
 `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+
+### Live co-editing
+
+Editors of the live version edit its text files together in the Code panel (CodeMirror `@codemirror/collab`).
+`internal/live` keeps each open file as text plus the updates since it was opened; updates are CodeMirror
+ChangeSet JSON with UTF-16 lengths. The server is the authority: a push made against an older version gets 409
+`behind`, and the client rebases with `receiveUpdates` before pushing again. Sessions live in memory (one
+process) and are saved as a normal version (`via: live`, author: last editor) on "Save version", after a minute
+without edits, when the last editor leaves, and on shutdown. Any other write (publish, `edit`, restore, file
+copy) first saves pending live edits, so a stale `base_version` conflicts; afterwards the open files follow the
+new version through a server update. MCP reads of the live version save pending edits first.
 
 `GET /api/artifacts/{id}/events` also sends `presence {type: hello|peer|leave, …}` to signed-in viewers: who else
 has the artifact open (names and avatars only). The viewer shows them and feeds `ui.people`.
