@@ -90,8 +90,13 @@ Full demo with Postgres and an OIDC provider (Dex):
 docker compose -f deploy/docker-compose.yml up --build
 ```
 
-Kubernetes: `helm install vitrine deploy/helm/vitrine --set publicUrl=https://vitrine.example.com`
-(see `deploy/helm/vitrine/values.yaml`).
+Kubernetes:
+
+```bash
+helm install vitrine oci://ghcr.io/qjoly/charts/vitrine --version 0.1.0 --set publicUrl=https://vitrine.example.com
+```
+
+See `deploy/helm/vitrine/values.yaml` for every value. `latest` is the newest release; `main` follows the main branch.
 
 ### Try the demo
 
