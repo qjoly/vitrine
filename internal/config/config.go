@@ -57,6 +57,54 @@ type SMTP struct {
 
 func (m SMTP) Enabled() bool { return m.URL != nil }
 
+// Digest is when the weekly digest goes out, in UTC; Off disables it.
+type Digest struct {
+	Off     bool
+	Weekday time.Weekday
+	Hour    int
+	Minute  int
+}
+
+// In returns the digest time of the ISO week (Monday to Sunday, UTC) that holds t.
+func (d Digest) In(t time.Time) time.Time {
+	t = t.UTC()
+	monday := time.Date(t.Year(), t.Month(), t.Day()-(int(t.Weekday())+6)%7, 0, 0, 0, 0, time.UTC)
+	return monday.AddDate(0, 0, (int(d.Weekday)+6)%7).Add(time.Duration(d.Hour)*time.Hour + time.Duration(d.Minute)*time.Minute)
+}
+
+// String reads like "Monday 08:00 UTC".
+func (d Digest) String() string {
+	if d.Off {
+		return "off"
+	}
+	return fmt.Sprintf("%s %02d:%02d UTC", d.Weekday, d.Hour, d.Minute)
+}
+
+// ParseDigest reads "mon 08:00" (any weekday, 24-hour UTC time) or "off".
+func ParseDigest(v string) (Digest, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "off" {
+		return Digest{Off: true}, nil
+	}
+	bad := fmt.Errorf("VITRINE_DIGEST must look like \"mon 08:00\" (UTC) or \"off\"")
+	day, hm, ok := strings.Cut(v, " ")
+	if !ok || len(day) < 3 {
+		return Digest{}, bad
+	}
+	d := Digest{Weekday: -1}
+	for w := time.Sunday; w <= time.Saturday; w++ {
+		if name := strings.ToLower(w.String()); strings.HasPrefix(name, day) {
+			d.Weekday = w
+		}
+	}
+	at, err := time.Parse("15:04", strings.TrimSpace(hm))
+	if d.Weekday < 0 || err != nil {
+		return Digest{}, bad
+	}
+	d.Hour, d.Minute = at.Hour(), at.Minute()
+	return d, nil
+}
+
 type Config struct {
 	Listen          string
 	PublicURL       *url.URL
@@ -75,6 +123,7 @@ type Config struct {
 	ReactVersion    string
 	AI              AI
 	SMTP            SMTP
+	Digest          Digest
 	Webhooks        bool // users may send notifications to a webhook
 	WebhookPrivate  bool // webhooks may reach private networks and plain http
 	MaxFileSize     int64
@@ -157,6 +206,9 @@ func Load(version string) (*Config, error) {
 		if c.SMTP.From == "" {
 			return nil, fmt.Errorf("VITRINE_SMTP_FROM is required with VITRINE_SMTP_URL")
 		}
+	}
+	if c.Digest, err = ParseDigest(env("VITRINE_DIGEST", "mon 08:00")); err != nil {
+		return nil, err
 	}
 	if c.AI.RateLimit, err = envInt("VITRINE_AI_RATE_LIMIT", 20); err != nil {
 		return nil, err

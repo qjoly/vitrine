@@ -143,6 +143,10 @@ spec:
             - name: VITRINE_SMTP_FROM
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.smtp.digest }}
+            - name: VITRINE_DIGEST
+              value: {{ . | quote }}
+            {{- end }}
             - name: VITRINE_WEBHOOKS
               value: {{ .Values.webhooks.enabled | quote }}
             - name: VITRINE_WEBHOOK_ALLOW_PRIVATE

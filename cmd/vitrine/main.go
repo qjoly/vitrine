@@ -162,10 +162,16 @@ func serve() error {
 		IdleTimeout:       120 * time.Second,
 	}
 	go janitor(ctx, svc)
+	digest := "off"
+	if svc.DigestAvailable() {
+		digest = cfg.Digest.String()
+		go svc.DigestLoop(ctx)
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
 	log.Info("vitrine started", "version", version, "listen", cfg.Listen, "url", cfg.PublicURL.String(),
-		"content_url", cfg.ContentURL.String(), "db", svc.Store.DB.Dialect, "oidc", cfg.OIDC.Enabled(), "ai", cfg.AI.Enabled())
+		"content_url", cfg.ContentURL.String(), "db", svc.Store.DB.Dialect, "oidc", cfg.OIDC.Enabled(), "ai", cfg.AI.Enabled(),
+		"digest", digest)
 	if !cfg.SplitOrigins() {
 		log.Info("artifacts share the app origin; set VITRINE_CONTENT_URL to a separate host for defence in depth")
 	}

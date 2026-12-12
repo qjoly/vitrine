@@ -40,6 +40,9 @@ type NoteRef struct {
 type NotifyPrefs struct {
 	Email            bool          `json:"email"`
 	EmailAvailable   bool          `json:"email_available"`
+	Digest           bool          `json:"digest"`
+	DigestAvailable  bool          `json:"digest_available"`
+	DigestSchedule   string        `json:"digest_schedule"`
 	Webhook          *WebhookPrefs `json:"webhook"` // null when none is set
 	WebhookAvailable bool          `json:"webhook_available"`
 }
@@ -55,6 +58,7 @@ type WebhookPrefs struct {
 // PrefsInput changes only the fields given; an empty webhook_url removes the webhook.
 type PrefsInput struct {
 	Email         *bool   `json:"email"`
+	Digest        *bool   `json:"digest"`
 	WebhookURL    *string `json:"webhook_url"`
 	WebhookFormat *string `json:"webhook_format"`
 }
@@ -110,7 +114,11 @@ func (s *Service) NotifyPrefs(ctx context.Context, actor *Actor) (*NotifyPrefs, 
 	if err != nil {
 		return nil, err
 	}
-	out := &NotifyPrefs{Email: p.Email, EmailAvailable: s.Mail != nil, WebhookAvailable: s.webhooksFor(actor.User)}
+	out := &NotifyPrefs{Email: p.Email, EmailAvailable: s.Mail != nil, Digest: p.Digest, DigestAvailable: s.DigestAvailable(),
+		WebhookAvailable: s.webhooksFor(actor.User)}
+	if out.DigestAvailable {
+		out.DigestSchedule = s.Cfg.Digest.String()
+	}
 	if p.WebhookURL != "" {
 		out.Webhook = &WebhookPrefs{URL: p.WebhookURL, Format: p.WebhookFormat, Secret: p.WebhookSecret, Status: p.WebhookStatus, At: tsPtr(p.WebhookAt)}
 	}
@@ -127,6 +135,9 @@ func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, in PrefsInpu
 	}
 	if in.Email != nil {
 		p.Email = *in.Email
+	}
+	if in.Digest != nil {
+		p.Digest = *in.Digest
 	}
 	if in.WebhookURL != nil || in.WebhookFormat != nil {
 		if !s.webhooksFor(actor.User) {

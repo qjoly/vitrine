@@ -49,6 +49,7 @@ import { HistoryPanel } from "./HistoryPanel";
 import { InfoPanel } from "./InfoPanel";
 import { usePageBridge } from "./pageBridge";
 import { Facepile, othersFrom, PeoplePopover, type PresencePeer } from "./People";
+import { SeenBy } from "./SeenBy";
 import { Stage, type StageHandle } from "./Stage";
 
 const CodePanel = lazy(() => import("./CodePanel"));
@@ -439,6 +440,12 @@ export default function Viewer() {
                 </button>
               </Tip>
             </div>
+            {a.viewer_count !== undefined && (
+              <>
+                <span className="vbar-sep" />
+                <SeenBy id={a.id} count={a.viewer_count} />
+              </>
+            )}
             {others.length > 0 && !bridge.claims.has("people") && (
               <>
                 <span className="vbar-sep" />

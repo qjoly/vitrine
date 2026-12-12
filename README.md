@@ -63,7 +63,7 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
   live rooms, uploads, optional AI, dictation and reading aloud, comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
 - **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash, files copied
   between artifacts, notifications (in the app, by email when SMTP is set, and to a Slack, Discord, ntfy or signed JSON webhook)
-  on artifacts you own or follow.
+  on artifacts you own or follow, who has seen your pages, and a weekly email digest.
 - **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
 - **Link previews**: pasted links unfurl in Slack, Teams, Discord or Notion with a generated card image and oEmbed;
   private pages show a generic card.
@@ -140,6 +140,7 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_AI_RATE_LIMIT` | `20` | AI calls per user per minute |
 | `VITRINE_SMTP_URL` | | `smtp://user:pass@host:587` (STARTTLS) or `smtps://…:465` — enables notification emails |
 | `VITRINE_SMTP_FROM` | | Sender, e.g. `Vitrine <vitrine@example.com>` (required with `VITRINE_SMTP_URL`) |
+| `VITRINE_DIGEST` | `mon 08:00` | When the weekly digest email goes out (UTC weekday and time), or `off` |
 | `VITRINE_WEBHOOKS` | `true` | Let members send their notifications to a webhook |
 | `VITRINE_WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private and loopback addresses (self-hosted chat) |
 | `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |

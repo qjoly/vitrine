@@ -42,11 +42,13 @@ export type Artifact = {
   forked_from: { id: string; title: string } | null;
   favorite: boolean;
   comment_count: number;
+  viewer_count?: number; // owner and editors only
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
   url: string;
 };
+export type Viewers = { count: number; viewers: { user: UserRef; viewed_at: string }[] };
 export type FileEntry = { path: string; size: number; content_type: string };
 export type ArtifactDetail = Artifact & { files: FileEntry[] };
 export type VersionDetail = VersionSummary & { files: FileEntry[] };
@@ -121,6 +123,9 @@ export type WebhookFormat = "chat" | "discord" | "text" | "json";
 export type NotifyPrefs = {
   email: boolean;
   email_available: boolean;
+  digest: boolean;
+  digest_available: boolean;
+  digest_schedule: string;
   webhook: { url: string; format: WebhookFormat; secret: string; status: string; at: string | null } | null;
   webhook_available: boolean;
 };
@@ -335,9 +340,11 @@ export const api = {
   unreadNotifications: () => request<{ unread: number }>("/api/notifications/unread", { quiet401: true }).then((r) => r.unread),
   readNotifications: (ids?: string[]) => request<void>("/api/notifications/read", { body: { ids } }),
   notifyPrefs: () => request<NotifyPrefs>("/api/notifications/prefs"),
-  saveNotifyPrefs: (b: { email?: boolean; webhook_url?: string; webhook_format?: WebhookFormat }) =>
+  saveNotifyPrefs: (b: { email?: boolean; digest?: boolean; webhook_url?: string; webhook_format?: WebhookFormat }) =>
     request<NotifyPrefs>("/api/notifications/prefs", { method: "PUT", body: b }),
   testWebhook: () => request<{ status: string }>("/api/notifications/webhook/test", { body: {} }).then((r) => r.status),
+  sendDigest: () => request<{ sent: boolean }>("/api/notifications/digest", { body: {} }).then((r) => r.sent),
+  viewers: (id: string) => request<Viewers>(`/api/artifacts/${enc(id)}/viewers`),
   tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
   searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
   groups: () => request<string[]>("/api/groups"),

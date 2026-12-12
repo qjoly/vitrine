@@ -75,6 +75,7 @@ type Artifact = {
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
   favorite: boolean; comment_count: number; // open threads
+  viewer_count?: number; // signed-in people who opened it, owner excluded; owner and editors only
   created_at: string; updated_at: string; deleted_at: string | null;
   url: string; // absolute viewer URL
 };
@@ -150,11 +151,15 @@ Artifacts
   or 409 `behind` (pull, then push again) / `live_closed` | `live_reset` (open the file again);
   `POST …/live/cursor {key, path, anchor, head}` → 204; `POST …/live/save {message?}` → `{saved, version?}`
 - `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
+- `GET /api/artifacts/{id}/viewers` (owner, editors) → `{count, viewers: {user: UserRef, viewed_at}[]}`: the 50 latest
+  signed-in viewers, owner excluded; anonymous visits are not counted
 - `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
   `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
-- `GET|PUT /api/notifications/prefs {email?, webhook_url?, webhook_format?}` →
-  `{email, email_available, webhook: {url, format, secret, status, at} | null, webhook_available}`;
-  an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
+- `GET|PUT /api/notifications/prefs {email?, digest?, webhook_url?, webhook_format?}` →
+  `{email, email_available, digest, digest_available, digest_schedule, webhook: {url, format, secret, status, at} | null,
+  webhook_available}`; an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
+- `POST /api/notifications/digest` → `{sent}`: emails the caller their digest for the last 7 days (5 per hour). The weekly
+  digest lists new pages by others that the reader can open, and new viewers and comments on their own pages
 - `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
