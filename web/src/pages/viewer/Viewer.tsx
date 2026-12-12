@@ -96,7 +96,7 @@ export default function Viewer() {
   const [draftRev, setDraftRev] = useState(0);
   const draftTimer = useRef(0);
 
-  const canEdit = a?.role === "owner" || a?.role === "editor";
+  const canEdit = (a?.role === "owner" || a?.role === "editor") && !a?.read_only;
   const latest = a?.version?.number ?? 0;
   const viewing = pinned ?? latest;
   const isOld = !!pinned && pinned !== latest;

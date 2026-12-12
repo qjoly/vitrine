@@ -185,6 +185,7 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: refFor(actor, users[a.OwnerID]), Role: role,
 			VersionCount: a.VersionCount, Favorite: favs[a.ID], CommentCount: counts[a.ID],
 			CreatedAt: ts(a.CreatedAt), UpdatedAt: ts(a.UpdatedAt), DeletedAt: tsPtr(a.DeletedAt), URL: s.ArtifactURL(a.ID),
+			ReadOnly: s.DemoPublic(a, actor.User) != nil,
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
 			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))

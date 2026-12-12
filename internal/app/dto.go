@@ -70,6 +70,7 @@ type ArtifactDTO struct {
 	Favorite     bool         `json:"favorite"`
 	CommentCount int          `json:"comment_count"`
 	ViewerCount  *int         `json:"viewer_count,omitempty"` // owner and editors only
+	ReadOnly     bool         `json:"read_only,omitempty"`    // no comments or edits for this user, whatever the role
 	CreatedAt    string       `json:"created_at"`
 	UpdatedAt    string       `json:"updated_at"`
 	DeletedAt    *string      `json:"deleted_at"`

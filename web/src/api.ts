@@ -43,6 +43,7 @@ export type Artifact = {
   favorite: boolean;
   comment_count: number;
   viewer_count?: number; // owner and editors only
+  read_only?: boolean; // no comments or edits for this user, whatever the role
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

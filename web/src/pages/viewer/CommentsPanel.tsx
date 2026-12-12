@@ -25,6 +25,7 @@ type Props = {
 export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick, onClearPick, onHighlight, onCount }: Props) {
   const toast = useToast();
   const { user } = useAuth();
+  const canComment = !!user && !artifact.read_only;
   const [threads, setThreads] = useState<Comment[] | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const countRef = useRef(onCount);
@@ -111,17 +112,19 @@ export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick
             </div>
             <h3>No comments yet</h3>
             <p>
-              {user
+              {canComment
                 ? "Leave feedback on the whole page, or pin it to a precise element. Your AI assistant can read and resolve these threads."
-                : "Sign in to leave feedback on this page."}
+                : artifact.read_only
+                  ? "Comments are closed on this page."
+                  : "Sign in to leave feedback on this page."}
             </p>
           </div>
         )}
         {sorted.map((t) => (
-          <Thread key={t.id} t={t} artifact={artifact} readOnly={!user} onReply={(b) => post(b, t.id)} onPatch={patch} onDelete={remove} onHighlight={onHighlight} />
+          <Thread key={t.id} t={t} artifact={artifact} readOnly={!canComment} onReply={(b) => post(b, t.id)} onPatch={patch} onDelete={remove} onHighlight={onHighlight} />
         ))}
       </div>
-      {user ? (
+      {canComment ? (
         <Composer
           placeholder="Add a comment…"
           onSubmit={(b) => post(b)}
@@ -142,6 +145,10 @@ export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick
             </button>
           }
         />
+      ) : artifact.read_only ? (
+        <div className="composer composer-signin">
+          <span className="muted">Comments are closed on this page.</span>
+        </div>
       ) : (
         <div className="composer composer-signin">
           <span className="muted">Sign in to comment.</span>
@@ -235,7 +242,7 @@ function CommentItem({
   children?: React.ReactNode;
 }) {
   const { user: me } = useAuth();
-  const canDelete = !!me && (c.author.id === me.id || artifact.role !== "viewer");
+  const canDelete = !!me && !artifact.read_only && (c.author.id === me.id || artifact.role !== "viewer");
   return (
     <div className={`comment ${reply ? "reply" : ""}`}>
       <div className="comment-head">

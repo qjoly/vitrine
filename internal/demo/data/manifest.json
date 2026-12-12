@@ -27,6 +27,11 @@
    "key": "lucas",
    "name": "Lucas Moreau",
    "email": "lucas.moreau@example.com"
+  },
+  {
+   "key": "vitrine",
+   "name": "Vitrine",
+   "email": "team@vitrine.invalid"
   }
  ],
  "artifacts": [
@@ -1300,7 +1305,7 @@
   {
    "key": "welcome",
    "id": "welcome",
-   "owner": "lucas",
+   "owner": "vitrine",
    "title": "Your AI makes the pages. Vitrine gives them a home.",
    "description": "Self-hosted and open source: share the dashboards, docs, decks and small apps your AI publishes over MCP from Claude, Codex or Mistral.",
    "icon": "🪟",
@@ -1312,7 +1317,7 @@
    "versions": [
     {
      "ago": "9d",
-     "by": "lucas",
+     "by": "vitrine",
      "via": "mcp",
      "client": "Claude Code",
      "message": "Public welcome page for people arriving from a social post",
@@ -1320,7 +1325,7 @@
     },
     {
      "ago": "8d20h",
-     "by": "lucas",
+     "by": "vitrine",
      "via": "mcp",
      "client": "Claude Code",
      "message": "Name the agents that publish here",
@@ -1345,13 +1350,13 @@
      "replies": [
       {
        "ago": "8d20h",
-       "by": "lucas",
+       "by": "vitrine",
        "body": "Done in v2: Claude, Codex and Mistral are in the first sentence now."
       }
      ],
      "resolved": {
       "ago": "8d20h",
-      "user": "lucas"
+      "user": "vitrine"
      }
     },
     {

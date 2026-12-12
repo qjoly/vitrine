@@ -66,7 +66,8 @@ export function usePageBridge(o: Options) {
   }, [o.url]);
 
   const voice = useVoice({ stage: o.stage, artifact: o.artifact, user: o.user, url: o.url });
-  const host = useMemo(() => ({ comments: !!o.user, ui: true, ...voice.host }), [o.user, voice.host]);
+  const readOnly = !!o.artifact?.read_only;
+  const host = useMemo(() => ({ comments: !!o.user && !readOnly, ui: true, ...voice.host }), [o.user, readOnly, voice.host]);
 
   const allowed = useCallback((a: ArtifactDetail) => {
     const key = `vitrine:comment-consent:${a.id}`;
@@ -86,6 +87,7 @@ export function usePageBridge(o: Options) {
     async (d: PageRequest, reply: Reply) => {
       const { artifact: a, user, viewing } = cur.current;
       if (!a || !user) return reply(undefined, { code: "forbidden", message: "Sign in to comment" });
+      if (a.read_only) return reply(undefined, { code: "forbidden", message: "Comments are closed on this page" });
       const now = Date.now();
       writes.current = writes.current.filter((t) => now - t < 60_000);
       if (writes.current.length >= MAX_WRITES_PER_MINUTE) return reply(undefined, { code: "rate_limited", message: "Too many comments from this page" });

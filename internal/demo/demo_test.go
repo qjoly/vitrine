@@ -132,7 +132,8 @@ func TestSeedPublicShowcase(t *testing.T) {
 			t.Fatal(err)
 		}
 		owner, _ := svc.Store.User(ctx, a.OwnerID)
-		if a.Visibility != "public" || owner == nil || svc.IsDemoAccount(owner) {
+		// Link cards name the owner: a neutral account, not a made-up person.
+		if a.Visibility != "public" || owner == nil || owner.Name != "Vitrine" || owner.PasswordHash != "" {
 			t.Fatalf("welcome: visibility %q, owner %v", a.Visibility, owner)
 		}
 		if n := utf8.RuneCountInString(a.Description); n == 0 || n > 160 {

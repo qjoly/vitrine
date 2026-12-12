@@ -94,6 +94,8 @@
     .chips { display: flex; flex-wrap: wrap; gap: var(--vt-space-2); margin: var(--vt-space-2) 0 0; padding: 0; list-style: none; }
     .chips li { padding: 4px 10px; border-radius: var(--vt-radius-full); background: var(--vt-surface); border: 1px solid var(--vt-border); font-size: var(--vt-text-xs); font-weight: 500; color: var(--vt-ink-2); }
     .ctas { display: flex; flex-wrap: wrap; gap: var(--vt-space-3); }
+    /* White on the accent, like the app's own primary buttons. */
+    .ctas .vt-btn--primary { --vt-accent-contrast: #FFFFFF; }
     @media (max-width: 480px) { .ctas .vt-btn { flex: 1 1 100%; } }
 
     footer { padding-top: var(--vt-space-6); border-top: 1px solid var(--vt-border); font-size: var(--vt-text-sm); color: var(--vt-muted); }
@@ -208,7 +210,7 @@
         <ul class="facts">
           <li>
             <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span>
-            <div><b>Published over MCP</b><p>{{name:lucas}} asked Claude Code for it. The agent wrote the HTML and published it.</p></div>
+            <div><b>Published over MCP</b><p>Its owner asked Claude Code for it. The agent wrote the HTML and published it.</p></div>
           </li>
           <li>
             <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>

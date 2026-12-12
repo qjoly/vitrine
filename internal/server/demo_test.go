@@ -253,6 +253,13 @@ func TestDemoPublicPageReadOnly(t *testing.T) {
 		}
 	}
 
+	// The viewer learns it, so it hides its comment box and edit controls.
+	for who, c := range map[string]*client{"demo account": web, "signed out": newClient(t, base)} {
+		if _, a, _ := c.do("GET", "/api/artifacts/welcome", nil); a["read_only"] != true {
+			t.Errorf("%s: read_only = %v", who, a["read_only"])
+		}
+	}
+
 	// Comments, including one left before the page went public.
 	old := &store.Comment{ArtifactID: "welcome", AuthorID: me.ID, Body: "Old note", VersionID: before.CurrentVersionID}
 	if err := svc.Store.CreateComment(ctx, old); err != nil {
@@ -348,5 +355,8 @@ func TestDemoPublicPageReadOnly(t *testing.T) {
 	_ = svc.Store.DB.QueryRowContext(ctx, `SELECT id FROM artifacts WHERE visibility = 'org' AND owner_id <> ? LIMIT 1`, me.ID).Scan(&org)
 	if code, out, _ := web.do("POST", "/api/artifacts/"+org+"/comments", map[string]any{"body": "Looks good"}); code != 201 {
 		t.Fatalf("comment on an org page: %d %v", code, out)
+	}
+	if _, a, _ := web.do("GET", "/api/artifacts/"+org, nil); a["read_only"] != nil {
+		t.Errorf("org page: read_only = %v", a["read_only"])
 	}
 }

@@ -115,7 +115,7 @@ export function DataPanel({ artifact, tick }: { artifact: Artifact; tick: number
                       {shared ? "Shared" : "Personal"} · updated by {r.updated_by?.name ?? "anonymous"}
                     </span>
                     <span className="spacer" />
-                    {manager && (
+                    {manager && !artifact.read_only && (
                       <button className="btn btn-danger-ghost btn-sm" onClick={() => del(r)}>
                         <Trash /> Delete
                       </button>
@@ -285,7 +285,7 @@ function DocList({ artifact, tick, manager }: { artifact: Artifact; tick: number
                 <div className="row">
                   <span className="faint">Version {d.version}</span>
                   <span className="spacer" />
-                  {manager && (
+                  {manager && !artifact.read_only && (
                     <button className="btn btn-danger-ghost btn-sm" onClick={() => del(d)}>
                       <Trash /> Delete
                     </button>
