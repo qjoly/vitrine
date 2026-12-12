@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Download, Ellipsis, ExternalLink, GitFork, LayoutTemplate, MessageSquare, RotateCcw, Share2, Star, Trash } from "lucide-react";
+import { Download, Ellipsis, ExternalLink, Eye, GitFork, LayoutTemplate, MessageSquare, RotateCcw, Share2, Star, Trash } from "lucide-react";
 import { api, errorMessage, type Artifact } from "../api";
 import { relativeTime } from "../lib/format";
 import { useToast } from "../lib/toast";
@@ -162,6 +162,11 @@ export function ArtifactCard({ a, onChange, onRemove, onShare, trash }: CardHand
           {a.visibility !== "private" && (
             <span className="flag">
               <V.icon /> {a.visibility === "org" ? "Org" : "Public"}
+            </span>
+          )}
+          {!!a.viewer_count && !trash && (
+            <span className="flag" title={a.viewer_count === 1 ? "Seen by 1 person" : `Seen by ${a.viewer_count} people`}>
+              <Eye /> {a.viewer_count}
             </span>
           )}
         </div>

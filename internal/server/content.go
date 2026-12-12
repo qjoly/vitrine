@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -187,6 +188,29 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		_, _ = w.Write(s.render.Inject(doc, s.boot(r, tok, c, a, u, v)))
 	}
 	loadAll := func() (map[string][]byte, error) { return s.store.ReadAll(r.Context(), v.ID) }
+	readFile := func(p string) (*store.File, []byte, error) { return s.store.ReadFile(r.Context(), v.ID, p) }
+	bundleKey, cache := v.ID, "private, max-age=3600"
+	// Editors previewing live edits get the unsaved text over the version's files.
+	if c.L {
+		cache = "no-store"
+		if draft, rev := s.svc.LiveDraft(r.Context(), a, u, v.ID); len(draft) > 0 {
+			bundleKey = fmt.Sprintf("%s~%d", v.ID, rev)
+			readFile = func(p string) (*store.File, []byte, error) {
+				if d, ok := draft[p]; ok {
+					return &store.File{Path: p, ContentType: render.ContentType(p), Size: int64(len(d))}, d, nil
+				}
+				return s.store.ReadFile(r.Context(), v.ID, p)
+			}
+			loadAll = func() (map[string][]byte, error) {
+				all, err := s.store.ReadAll(r.Context(), v.ID)
+				if err != nil {
+					return nil, err
+				}
+				maps.Copy(all, draft)
+				return all, nil
+			}
+		}
+	}
 
 	if p == "" {
 		switch v.Kind {
@@ -208,19 +232,19 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		p = v.Entry
 	}
 	if p == render.EntryScript && v.Kind == render.KindReact {
-		js, err := s.render.Bundle(v.ID, loadAll, v.Entry, true)
+		js, err := s.render.Bundle(bundleKey, loadAll, v.Entry, true)
 		if err != nil {
 			js = []byte(fmt.Sprintf("document.body.innerHTML = %s;", jsString(string(render.ErrorPage(a.Title, err.Error())))))
 		}
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
-		h.Set("Cache-Control", "private, max-age=3600")
+		h.Set("Cache-Control", cache)
 		_, _ = w.Write(js)
 		return
 	}
-	f, data, err := s.store.ReadFile(r.Context(), v.ID, p)
+	f, data, err := readFile(p)
 	if errors.Is(err, store.ErrNotFound) {
 		for _, alt := range []string{p + "index.html", p + ".html", p + "/index.html"} {
-			if f, data, err = s.store.ReadFile(r.Context(), v.ID, strings.TrimPrefix(alt, "/")); err == nil {
+			if f, data, err = readFile(strings.TrimPrefix(alt, "/")); err == nil {
 				p = alt
 				break
 			}
@@ -245,18 +269,20 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		}
 		page(doc)
 	case (ext == ".jsx" || ext == ".tsx" || ext == ".ts") && r.URL.Query().Get("raw") == "":
-		js, err := s.render.Bundle(v.ID, loadAll, p, false)
+		js, err := s.render.Bundle(bundleKey, loadAll, p, false)
 		if err != nil {
 			js = []byte("console.error(" + jsString(err.Error()) + ");")
 		}
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
-		h.Set("Cache-Control", "private, max-age=3600")
+		h.Set("Cache-Control", cache)
 		_, _ = w.Write(js)
 	default:
 		h.Set("Content-Type", f.ContentType)
-		h.Set("Cache-Control", "private, max-age=3600")
-		h.Set("ETag", `"`+f.SHA+`"`)
-		if r.Header.Get("If-None-Match") == `"`+f.SHA+`"` {
+		h.Set("Cache-Control", cache)
+		if !c.L {
+			h.Set("ETag", `"`+f.SHA+`"`)
+		}
+		if !c.L && r.Header.Get("If-None-Match") == `"`+f.SHA+`"` {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -395,7 +421,7 @@ func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
 <p>This artifact is private. <a href="%s/a/%s" target="_blank" rel="noopener">Open it in Vitrine</a>.</p>`, s.cfg.PublicURL, html.EscapeString(id))
 		return
 	}
-	src, _, err := s.svc.ViewURL(r.Context(), actor, a.ID, "", a.Visibility == "public")
+	src, _, err := s.svc.ViewURL(r.Context(), actor, a.ID, "", a.Visibility == "public", false)
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusInternalServerError)
 		return

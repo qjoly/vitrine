@@ -3,12 +3,13 @@ module github.com/qjoly/vitrine
 go 1.26.0
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.20.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/crypto v0.61.0
+	golang.org/x/image v0.49.0
 	golang.org/x/oauth2 v0.38.0
 	modernc.org/sqlite v1.64.0
 )

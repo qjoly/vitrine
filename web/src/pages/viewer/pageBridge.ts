@@ -5,6 +5,7 @@ import { initials } from "../../lib/format";
 import { colorFor } from "../../lib/hash";
 import { peopleLabel, type Viewer } from "./People";
 import type { StageHandle } from "./Stage";
+import { useVoice } from "./voice";
 
 export type PageRequest = { type: string; [k: string]: unknown };
 export type PageError = { code: string; message: string };
@@ -64,7 +65,8 @@ export function usePageBridge(o: Options) {
     consent.current = null;
   }, [o.url]);
 
-  const host = useMemo(() => ({ comments: !!o.user, ui: true }), [o.user]);
+  const voice = useVoice({ stage: o.stage, artifact: o.artifact, user: o.user, url: o.url });
+  const host = useMemo(() => ({ comments: !!o.user, ui: true, ...voice.host }), [o.user, voice.host]);
 
   const allowed = useCallback((a: ArtifactDetail) => {
     const key = `vitrine:comment-consent:${a.id}`;
@@ -124,6 +126,7 @@ export function usePageBridge(o: Options) {
 
   const onRequest = useCallback(
     (d: PageRequest, reply: Reply) => {
+      if (voice.handle(d, reply)) return;
       switch (d.type) {
         case "ui:claim":
           setClaims(new Set(Array.isArray(d.claims) ? d.claims.filter((c): c is Control => CONTROLS.includes(c as Control)) : []));
@@ -148,7 +151,7 @@ export function usePageBridge(o: Options) {
       }
       if (d.type.startsWith("comments:")) void comment(d, reply);
     },
-    [comment],
+    [comment, voice.handle],
   );
 
   const a = o.artifact;
@@ -191,5 +194,5 @@ export function usePageBridge(o: Options) {
     for (const c of CONTROLS) o.stage.current?.post("ui:state", { control: c, state: states[c] });
   }, [watches, states, o.stage]);
 
-  return { host, onRequest, claims };
+  return { host, onRequest, claims, voice };
 }

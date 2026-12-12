@@ -71,6 +71,19 @@ func (s *Server) testWebhook(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) sendDigest(w http.ResponseWriter, r *http.Request) error {
+	actor := actorOf(r)
+	if !s.digestLimit.Allow(actor.User.ID) {
+		return &app.Error{Status: 429, Code: "rate_limited", Message: "you asked for a few digests already, try again later"}
+	}
+	sent, err := s.svc.SendDigestNow(r.Context(), actor)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"sent": sent})
+	return nil
+}
+
 func (s *Server) getFollow(w http.ResponseWriter, r *http.Request) error {
 	on, err := s.svc.Following(r.Context(), actorOf(r), r.PathValue("id"))
 	if err != nil {

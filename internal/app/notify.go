@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +40,9 @@ type NoteRef struct {
 type NotifyPrefs struct {
 	Email            bool          `json:"email"`
 	EmailAvailable   bool          `json:"email_available"`
+	Digest           bool          `json:"digest"`
+	DigestAvailable  bool          `json:"digest_available"`
+	DigestSchedule   string        `json:"digest_schedule"`
 	Webhook          *WebhookPrefs `json:"webhook"` // null when none is set
 	WebhookAvailable bool          `json:"webhook_available"`
 }
@@ -56,6 +58,7 @@ type WebhookPrefs struct {
 // PrefsInput changes only the fields given; an empty webhook_url removes the webhook.
 type PrefsInput struct {
 	Email         *bool   `json:"email"`
+	Digest        *bool   `json:"digest"`
 	WebhookURL    *string `json:"webhook_url"`
 	WebhookFormat *string `json:"webhook_format"`
 }
@@ -111,7 +114,11 @@ func (s *Service) NotifyPrefs(ctx context.Context, actor *Actor) (*NotifyPrefs, 
 	if err != nil {
 		return nil, err
 	}
-	out := &NotifyPrefs{Email: p.Email, EmailAvailable: s.Mail != nil, WebhookAvailable: s.webhooksFor(actor.User)}
+	out := &NotifyPrefs{Email: p.Email, EmailAvailable: s.Mail != nil, Digest: p.Digest, DigestAvailable: s.DigestAvailable(),
+		WebhookAvailable: s.webhooksFor(actor.User)}
+	if out.DigestAvailable {
+		out.DigestSchedule = s.Cfg.Digest.String()
+	}
 	if p.WebhookURL != "" {
 		out.Webhook = &WebhookPrefs{URL: p.WebhookURL, Format: p.WebhookFormat, Secret: p.WebhookSecret, Status: p.WebhookStatus, At: tsPtr(p.WebhookAt)}
 	}
@@ -128,6 +135,9 @@ func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, in PrefsInpu
 	}
 	if in.Email != nil {
 		p.Email = *in.Email
+	}
+	if in.Digest != nil {
+		p.Digest = *in.Digest
 	}
 	if in.WebhookURL != nil || in.WebhookFormat != nil {
 		if !s.webhooksFor(actor.User) {
@@ -399,19 +409,28 @@ func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to
 	if s.Mail == nil || to.Email == "" {
 		return
 	}
-	subject := headline(actor, a, n)
-	var b strings.Builder
-	b.WriteString(subject + ".\n\n")
-	if n.Excerpt != "" {
-		b.WriteString("> " + strings.ReplaceAll(n.Excerpt, "\n", "\n> ") + "\n\n")
+	st := s.Settings(ctx)
+	e := summary(actor, a, n)
+	e.Instance, e.Accent, e.LogoURL = st.InstanceName, st.AccentColor, st.LogoURL
+	e.Excerpt, e.URL = n.Excerpt, s.notificationURL(n)
+	e.SettingsURL = s.Cfg.PublicURL.String() + "/settings/notifications"
+	e.Action, e.Reason = "Open the page", "You follow this page. Unfollow from its menu."
+	switch n.Kind {
+	case "comment", "reply":
+		e.Action = "View the comment"
+	case "share":
+		e.Reason = e.Actor + " shared this page with you."
 	}
-	b.WriteString("Open: " + s.notificationURL(n) + "\n\n-- \n")
-	b.WriteString("Unfollow from the artifact's menu, or turn off emails: " + s.Cfg.PublicURL.String() + "/settings/notifications\n")
-	s.Mail.Send(mail.Message{To: to.Email, Subject: "[" + s.Settings(ctx).InstanceName + "] " + subject, Body: b.String()})
+	m, err := e.Message(to.Email)
+	if err != nil {
+		s.Log.Warn("render mail", "err", err)
+		return
+	}
+	s.Mail.Send(m)
 }
 
-// headline says what happened in one line, e.g. "Bob commented on Plan".
-func headline(actor *Actor, a *store.Artifact, n *store.Notification) string {
+// summary splits what happened into its parts, e.g. "Bob" "commented on" "Plan".
+func summary(actor *Actor, a *store.Artifact, n *store.Notification) mail.Notification {
 	who := "Someone"
 	if actor.User != nil {
 		who = actor.User.Name
@@ -419,18 +438,23 @@ func headline(actor *Actor, a *store.Artifact, n *store.Notification) string {
 			who = actor.User.Email
 		}
 	}
-	var out string
+	e := mail.Notification{Actor: who, Artifact: a.Title}
 	switch n.Kind {
 	case "comment":
-		out = fmt.Sprintf("%s commented on %s", who, a.Title)
+		e.Verb = "commented on"
 	case "reply":
-		out = fmt.Sprintf("%s replied on %s", who, a.Title)
+		e.Verb = "replied on"
 	case "version":
-		out = fmt.Sprintf("%s published version %s of %s", who, n.Ref, a.Title)
+		e.Verb = "published version " + n.Ref + " of"
 	case "share":
-		out = fmt.Sprintf("%s shared %s with you", who, a.Title)
+		e.Verb, e.Suffix = "shared", "with you"
 	}
-	return strings.Join(strings.Fields(out), " ")
+	return e
+}
+
+// headline says what happened in one line, e.g. "Bob commented on Plan".
+func headline(actor *Actor, a *store.Artifact, n *store.Notification) string {
+	return summary(actor, a, n).Headline()
 }
 
 func (s *Service) hook(actor *Actor, a *store.Artifact, to *store.User, p *store.Prefs, n *store.Notification) {

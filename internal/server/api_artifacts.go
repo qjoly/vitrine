@@ -354,13 +354,14 @@ func (s *Server) viewToken(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Version json.RawMessage `json:"version"`
 		Embed   bool            `json:"embed"`
+		Draft   bool            `json:"draft"`
 	}
 	if r.ContentLength != 0 {
 		if err := readJSON(r, &in, 64<<10); err != nil {
 			return err
 		}
 	}
-	u, exp, err := s.svc.ViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version), in.Embed)
+	u, exp, err := s.svc.ViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version), in.Embed, in.Draft)
 	if err != nil {
 		return err
 	}

@@ -133,6 +133,7 @@ func (s *Store) PruneNotifications(ctx context.Context, before int64) error {
 // Prefs is how a user wants to hear about notifications.
 type Prefs struct {
 	Email         bool
+	Digest        bool // weekly digest email
 	WebhookURL    string
 	WebhookFormat string
 	WebhookSecret string
@@ -140,25 +141,25 @@ type Prefs struct {
 	WebhookAt     int64
 }
 
-// NotifyPrefs returns a user's preferences; email defaults on.
+// NotifyPrefs returns a user's preferences; email and the digest default on.
 func (s *Store) NotifyPrefs(ctx context.Context, userID string) (*Prefs, error) {
-	p := &Prefs{Email: true}
-	var email int
-	err := s.q().Row(ctx, `SELECT email, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at FROM notify_prefs WHERE user_id = ?`, userID).
-		Scan(&email, &p.WebhookURL, &p.WebhookFormat, &p.WebhookSecret, &p.WebhookStatus, &p.WebhookAt)
+	p := &Prefs{Email: true, Digest: true}
+	var email, digest int
+	err := s.q().Row(ctx, `SELECT email, digest, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at FROM notify_prefs WHERE user_id = ?`, userID).
+		Scan(&email, &digest, &p.WebhookURL, &p.WebhookFormat, &p.WebhookSecret, &p.WebhookStatus, &p.WebhookAt)
 	if notFound(err) == ErrNotFound {
 		return p, nil
 	}
-	p.Email = email == 1
+	p.Email, p.Digest = email == 1, digest == 1
 	return p, err
 }
 
 func (s *Store) SaveNotifyPrefs(ctx context.Context, userID string, p *Prefs) error {
-	_, err := s.q().Exec(ctx, `INSERT INTO notify_prefs (user_id, email, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, webhook_url = excluded.webhook_url,
+	_, err := s.q().Exec(ctx, `INSERT INTO notify_prefs (user_id, email, digest, webhook_url, webhook_format, webhook_secret, webhook_status, webhook_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET email = excluded.email, digest = excluded.digest, webhook_url = excluded.webhook_url,
 		webhook_format = excluded.webhook_format, webhook_secret = excluded.webhook_secret, webhook_status = excluded.webhook_status,
 		webhook_at = excluded.webhook_at`,
-		userID, boolInt(p.Email), p.WebhookURL, p.WebhookFormat, p.WebhookSecret, p.WebhookStatus, p.WebhookAt)
+		userID, boolInt(p.Email), boolInt(p.Digest), p.WebhookURL, p.WebhookFormat, p.WebhookSecret, p.WebhookStatus, p.WebhookAt)
 	return err
 }
 

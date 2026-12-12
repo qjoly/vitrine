@@ -12,6 +12,7 @@ import { formatDate, relativeTime } from "../../lib/format";
 import { useInstance } from "../../lib/instance";
 import { useTheme, type ThemeMode } from "../../lib/theme";
 import { useToast } from "../../lib/toast";
+import { DigestSection } from "./Digest";
 
 const TABS = [
   { id: "profile", label: "Profile", icon: User },
@@ -207,6 +208,7 @@ function Notifications() {
       >
         <Switch checked={!!prefs?.email && prefs.email_available} disabled={!prefs?.email_available} onChange={setEmail} label="Email me" />
       </Section>
+      <DigestSection prefs={prefs} onSaved={setPrefs} />
       <Section
         title="Webhook"
         desc={

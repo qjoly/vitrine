@@ -1,0 +1,1301 @@
+{
+ "account": {
+  "name": "Alex Morgan"
+ },
+ "people": [
+  {
+   "key": "maya",
+   "name": "Maya Chen",
+   "email": "maya.chen@example.com"
+  },
+  {
+   "key": "tom",
+   "name": "Tom Becker",
+   "email": "tom.becker@example.com"
+  },
+  {
+   "key": "sam",
+   "name": "Sam Okafor",
+   "email": "sam.okafor@example.com"
+  },
+  {
+   "key": "priya",
+   "name": "Priya Nair",
+   "email": "priya.nair@example.com"
+  },
+  {
+   "key": "lucas",
+   "name": "Lucas Moreau",
+   "email": "lucas.moreau@example.com"
+  }
+ ],
+ "artifacts": [
+  {
+   "key": "business-review",
+   "owner": "maya",
+   "title": "November business review",
+   "description": "MRR, net new ARR, churn and top accounts for November, with what to watch in December.",
+   "icon": "📈",
+   "tags": [
+    "finance",
+    "monthly-review"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "6d2h",
+     "by": "maya",
+     "message": "First draft before the month-end close",
+     "dir": "business-review"
+    },
+    {
+     "ago": "5d3h",
+     "by": "maya",
+     "message": "Show rising churn in red and add the plan line to net new ARR",
+     "via": "mcp",
+     "client": "Claude Code",
+     "file": "index.html",
+     "edits": [
+      {
+       "old": "period: \"vs October\", higherIsBetter: true },",
+       "new": "period: \"vs October\", higherIsBetter: false },"
+      },
+      {
+       "old": "expansion: [40, 52, 38, 61, 55, 47, 70, 64, 58, 81, 93] },",
+       "new": "expansion: [40, 52, 38, 61, 55, 47, 70, 64, 58, 81, 93], plan: [130, 135, 140, 145, 150, 160, 165, 170, 175, 185, 224] },"
+      },
+      {
+       "old": "              { label: \"Expansion\", data: DATA.arr.expansion, backgroundColor: css(\"--vt-chart-3\"), borderRadius: 4, maxBarThickness: 28, stack: \"arr\" },",
+       "new": "              { label: \"Expansion\", data: DATA.arr.expansion, backgroundColor: css(\"--vt-chart-3\"), borderRadius: 4, maxBarThickness: 28, stack: \"arr\" },\n              { type: \"line\", label: \"Plan\", data: DATA.arr.plan, borderColor: css(\"--vt-ink-2\"), backgroundColor: css(\"--vt-ink-2\"), borderWidth: 1.5, borderDash: [4, 4], pointRadius: 0, stack: \"plan\", order: -1 },"
+      },
+      {
+       "old": "€ thousands · new vs expansion",
+       "new": "€ thousands · new and expansion vs plan"
+      }
+     ]
+    },
+    {
+     "ago": "2d6h",
+     "by": "maya",
+     "message": "Final numbers after the month-end close",
+     "label": "Final",
+     "file": "index.html",
+     "edits": [
+      {
+       "old": "vt-badge--warning vt-badge--dot\" id=\"status\">Draft · before the month-end close",
+       "new": "vt-badge--success vt-badge--dot\" id=\"status\">Final · closed Dec 9"
+      },
+      {
+       "old": "Revenue up 12%",
+       "new": "Revenue up 13%"
+      },
+      {
+       "old": "978, 993, 1012]",
+       "new": "978, 993, 1018]"
+      },
+      {
+       "old": "value: 1012, unit: \"k€\", delta: 12.4,",
+       "new": "value: 1018, unit: \"k€\", delta: 13.1,"
+      },
+      {
+       "old": "132, 150, 171]",
+       "new": "132, 150, 176]"
+      },
+      {
+       "old": "58, 81, 93]",
+       "new": "58, 81, 95]"
+      },
+      {
+       "old": "value: 264, unit: \"k€\", delta: 18.0,",
+       "new": "value: 271, unit: \"k€\", delta: 21.0,"
+      },
+      {
+       "old": "billing export of Nov 30, 2026, before the month-end close.",
+       "new": "billing export of Dec 9, 2026, after the month-end close."
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "ago": "5d20h",
+     "by": "tom",
+     "body": "Churn went up 0.3 pt and it shows in green. Is the colour inverted?",
+     "anchor": {
+      "selector": "#kpi-churn",
+      "text": "Gross churn"
+     },
+     "replies": [
+      {
+       "ago": "5d4h",
+       "by": "maya",
+       "body": "Good catch: the KPI was flagged as higher-is-better. Fixed in the next version."
+      }
+     ],
+     "resolved": {
+      "ago": "5d3h",
+      "user": "maya"
+     }
+    },
+    {
+     "ago": "4d",
+     "by": "lucas",
+     "body": "This is the case for usage-based pricing. I'm writing it up as a decision, draft this week.",
+     "anchor": {
+      "text": "API usage Three customers already exceed their seat plan through the API"
+     },
+     "replies": [
+      {
+       "ago": "3d20h",
+       "by": "maya",
+       "body": "Send it over when it's ready, I'll check the churn assumption."
+      }
+     ]
+    },
+    {
+     "ago": "2d4h",
+     "by": "priya",
+     "body": "Could we show the renewal month next to each account? Umbrella Health renews in February.",
+     "anchor": {
+      "selector": "#accounts-card",
+      "text": "Largest accounts"
+     }
+    }
+   ],
+   "favorites": [
+    {
+     "ago": "5d",
+     "user": "demo"
+    },
+    {
+     "ago": "2d5h",
+     "user": "tom"
+    }
+   ],
+   "follows": [
+    {
+     "ago": "5d",
+     "user": "demo"
+    }
+   ],
+   "views": [
+    {
+     "ago": "3h",
+     "user": "demo"
+    }
+   ]
+  },
+  {
+   "key": "incident",
+   "owner": "sam",
+   "title": "Incident review · Search latency spike",
+   "description": "December 3: search p95 at 2.4 s for 47 minutes after a cache change. Timeline, root cause and actions.",
+   "icon": "🚨",
+   "tags": [
+    "incident",
+    "search",
+    "postmortem"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "4d6h",
+     "by": "sam",
+     "message": "Draft while the review is ongoing",
+     "dir": "incident/v1"
+    },
+    {
+     "ago": "3d22h",
+     "by": "sam",
+     "message": "Full review: root cause, contributing factors and action items",
+     "via": "mcp",
+     "client": "Claude Code",
+     "dir": "incident/v2"
+    }
+   ],
+   "comments": [
+    {
+     "ago": "4d3h",
+     "by": "tom",
+     "body": "The deploy started well before the alert. Can we add when it began? It changes how long detection took.",
+     "anchor": {
+      "selector": "#timeline-utc",
+      "text": "Timeline (UTC)"
+     },
+     "replies": [
+      {
+       "ago": "4d2h",
+       "by": "sam",
+       "body": "Pulling it from the deploy log, it'll be in the full review."
+      }
+     ],
+     "resolved": {
+      "ago": "3d21h",
+      "user": "sam"
+     }
+    },
+    {
+     "ago": "3d10h",
+     "by": "maya",
+     "body": "This one has no owner. Who picks it up?",
+     "anchor": {
+      "text": "Capacity alert when a node's hot set exceeds 80% of its cache"
+     },
+     "replies": [
+      {
+       "ago": "3d8h",
+       "by": "tom",
+       "body": "The platform team, once the load tests land. I'll bring it to Monday's planning."
+      }
+     ]
+    }
+   ],
+   "favorites": [
+    {
+     "ago": "3d20h",
+     "user": "demo"
+    }
+   ],
+   "follows": [
+    {
+     "ago": "4d",
+     "user": "demo"
+    },
+    {
+     "ago": "4d3h",
+     "user": "tom"
+    }
+   ],
+   "views": [
+    {
+     "ago": "1d2h",
+     "user": "demo"
+    }
+   ]
+  },
+  {
+   "key": "retro",
+   "owner": "tom",
+   "title": "Sprint 48 retro",
+   "description": "Core team retrospective: what went well, what to improve, and who does what next.",
+   "icon": "🔁",
+   "tags": [
+    "retro",
+    "core-team"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "3d5h",
+     "by": "tom",
+     "message": "Board for sprint 48",
+     "dir": "retro"
+    },
+    {
+     "ago": "3d4h",
+     "by": "tom",
+     "message": "Add the sprint dates and goal",
+     "file": "index.html",
+     "edits": [
+      {
+       "old": "<span class=\"vt-eyebrow\">Core team · Retrospective</span>",
+       "new": "<span class=\"vt-eyebrow\">Core team · Sprint 48 · Nov 25 – Dec 8</span>"
+      },
+      {
+       "old": "Add what you noticed, vote on what matters. Everything updates live for the whole team.",
+       "new": "Sprint goal: saved searches for every workspace (shipped Thursday). Add what you noticed and vote on what matters; the board updates live for everyone."
+      }
+     ]
+    }
+   ],
+   "data": [
+    {
+     "ago": "3d3h",
+     "by": "sam",
+     "key": "card:c01",
+     "value": {
+      "id": "c01",
+      "column": "well",
+      "text": "Saved searches shipped a day early, and the beta feedback was all about speed.",
+      "author": "{{name:sam}}",
+      "authorId": "{{user:sam}}",
+      "createdAt": "{{ms:3d3h}}"
+     }
+    },
+    {
+     "ago": "3d3h",
+     "by": "lucas",
+     "key": "card:c02",
+     "value": {
+      "id": "c02",
+      "column": "well",
+      "text": "Pairing with design on the empty states saved us a round of review.",
+      "author": "{{name:lucas}}",
+      "authorId": "{{user:lucas}}",
+      "createdAt": "{{ms:3d3h}}"
+     }
+    },
+    {
+     "ago": "3d2h",
+     "by": "tom",
+     "key": "card:c03",
+     "value": {
+      "id": "c03",
+      "column": "well",
+      "text": "Quietest on-call week since August: two pages, both real.",
+      "author": "{{name:tom}}",
+      "authorId": "{{user:tom}}",
+      "createdAt": "{{ms:3d2h}}"
+     }
+    },
+    {
+     "ago": "3d3h",
+     "by": "sam",
+     "key": "card:c04",
+     "value": {
+      "id": "c04",
+      "column": "improve",
+      "text": "The search incident ate two days of the sprint.",
+      "author": "{{name:sam}}",
+      "authorId": "{{user:sam}}",
+      "createdAt": "{{ms:3d3h}}"
+     }
+    },
+    {
+     "ago": "3d2h",
+     "by": "sam",
+     "key": "card:c05",
+     "value": {
+      "id": "c05",
+      "column": "improve",
+      "text": "We had no per-node memory dashboard when we needed one.",
+      "author": "{{name:sam}}",
+      "authorId": "{{user:sam}}",
+      "createdAt": "{{ms:3d2h}}"
+     }
+    },
+    {
+     "ago": "3d2h",
+     "by": "demo",
+     "key": "card:c06",
+     "value": {
+      "id": "c06",
+      "column": "improve",
+      "text": "Design reviews come too late: twice we rebuilt a screen after it was coded.",
+      "author": "{{name:demo}}",
+      "authorId": "{{user:demo}}",
+      "createdAt": "{{ms:3d2h}}"
+     }
+    },
+    {
+     "ago": "3d2h",
+     "by": "lucas",
+     "key": "card:c07",
+     "value": {
+      "id": "c07",
+      "column": "improve",
+      "text": "Ad-hoc requests from sales broke our focus three times.",
+      "author": "{{name:lucas}}",
+      "authorId": "{{user:lucas}}",
+      "createdAt": "{{ms:3d2h}}"
+     }
+    },
+    {
+     "ago": "3d1h",
+     "by": "tom",
+     "key": "card:c08",
+     "value": {
+      "id": "c08",
+      "column": "improve",
+      "text": "Flaky end-to-end tests: 14 reruns this sprint.",
+      "author": "{{name:tom}}",
+      "authorId": "{{user:tom}}",
+      "createdAt": "{{ms:3d1h}}"
+     }
+    },
+    {
+     "ago": "3d1h",
+     "by": "sam",
+     "key": "card:c09",
+     "value": {
+      "id": "c09",
+      "column": "action",
+      "text": "Sam: per-node memory panels on the search dashboard by Dec 13.",
+      "author": "{{name:sam}}",
+      "authorId": "{{user:sam}}",
+      "createdAt": "{{ms:3d1h}}"
+     }
+    },
+    {
+     "ago": "3d1h",
+     "by": "lucas",
+     "key": "card:c10",
+     "value": {
+      "id": "c10",
+      "column": "action",
+      "text": "Lucas: one weekly triage slot for sales requests, starting Monday.",
+      "author": "{{name:lucas}}",
+      "authorId": "{{user:lucas}}",
+      "createdAt": "{{ms:3d1h}}"
+     }
+    },
+    {
+     "ago": "3d",
+     "by": "demo",
+     "key": "card:c11",
+     "value": {
+      "id": "c11",
+      "column": "action",
+      "text": "Alex and Lucas: a design review at kickoff for anything longer than three days.",
+      "author": "{{name:demo}}",
+      "authorId": "{{user:demo}}",
+      "createdAt": "{{ms:3d}}"
+     }
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c04:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "lucas",
+     "key": "vote:c04:{{user:lucas}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "demo",
+     "key": "vote:c04:{{user:demo}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "sam",
+     "key": "vote:c04:{{user:sam}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "lucas",
+     "key": "vote:c06:{{user:lucas}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c06:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "sam",
+     "key": "vote:c06:{{user:sam}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "sam",
+     "key": "vote:c08:{{user:sam}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "lucas",
+     "key": "vote:c08:{{user:lucas}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c01:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "demo",
+     "key": "vote:c01:{{user:demo}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c07:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "sam",
+     "key": "vote:c07:{{user:sam}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c09:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "lucas",
+     "key": "vote:c09:{{user:lucas}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c05:{{user:tom}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "demo",
+     "key": "vote:c02:{{user:demo}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "sam",
+     "key": "vote:c03:{{user:sam}}",
+     "value": 1
+    },
+    {
+     "ago": "2d23h",
+     "by": "tom",
+     "key": "vote:c11:{{user:tom}}",
+     "value": 1
+    }
+   ],
+   "views": [
+    {
+     "ago": "2h",
+     "user": "demo"
+    }
+   ]
+  },
+  {
+   "key": "survey",
+   "owner": "priya",
+   "title": "Engineering pulse survey",
+   "description": "Four questions on how the engineering team is doing this quarter. Answers are anonymous.",
+   "icon": "📝",
+   "tags": [
+    "people",
+    "survey"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "5d",
+     "by": "priya",
+     "message": "Q4 pulse survey",
+     "dir": "survey"
+    }
+   ],
+   "shares": [
+    {
+     "ago": "4d23h",
+     "user": "demo",
+     "role": "editor"
+    },
+    {
+     "ago": "4d23h",
+     "user": "tom",
+     "role": "editor"
+    }
+   ],
+   "comments": [
+    {
+     "ago": "4d20h",
+     "by": "tom",
+     "body": "Do editors see who answered what? People will ask before they answer.",
+     "anchor": {
+      "text": "Four questions, two minutes."
+     },
+     "replies": [
+      {
+       "ago": "4d18h",
+       "by": "priya",
+       "body": "No: answers are listed without names, even for editors."
+      }
+     ],
+     "resolved": {
+      "ago": "4d18h",
+      "user": "priya"
+     }
+    }
+   ],
+   "data": [
+    {
+     "ago": "4d22h",
+     "by": "tom",
+     "key": "response:{{user:tom}}",
+     "value": {
+      "enps": "9",
+      "agree": "4",
+      "workload": "About right",
+      "feedback": "Keep the incident reviews blameless. The search one was a good example.",
+      "at": "{{iso:4d22h}}"
+     }
+    },
+    {
+     "ago": "4d21h",
+     "by": "lucas",
+     "key": "response:{{user:lucas}}",
+     "value": {
+      "enps": "10",
+      "agree": "5",
+      "workload": "About right",
+      "feedback": "Keep pairing with design, it worked really well this quarter.",
+      "at": "{{iso:4d21h}}"
+     }
+    },
+    {
+     "ago": "4d20h",
+     "by": "sam",
+     "key": "response:{{user:sam}}",
+     "value": {
+      "enps": "8",
+      "agree": "4",
+      "workload": "Heavy",
+      "feedback": "",
+      "at": "{{iso:4d20h}}"
+     }
+    },
+    {
+     "ago": "4d16h",
+     "by": "priya",
+     "key": "response:teammate-04",
+     "value": {
+      "enps": "7",
+      "agree": "3",
+      "workload": "Heavy",
+      "feedback": "The flaky tests cost me most of a day every week.",
+      "at": "{{iso:4d16h}}"
+     }
+    },
+    {
+     "ago": "4d10h",
+     "by": "priya",
+     "key": "response:teammate-05",
+     "value": {
+      "enps": "9",
+      "agree": "4",
+      "workload": "About right",
+      "feedback": "",
+      "at": "{{iso:4d10h}}"
+     }
+    },
+    {
+     "ago": "4d2h",
+     "by": "priya",
+     "key": "response:teammate-06",
+     "value": {
+      "enps": "6",
+      "agree": "2",
+      "workload": "Unsustainable",
+      "feedback": "Stop pulling people off sprint work for sales demos.",
+      "at": "{{iso:4d2h}}"
+     }
+    },
+    {
+     "ago": "3d20h",
+     "by": "priya",
+     "key": "response:teammate-07",
+     "value": {
+      "enps": "9",
+      "agree": "5",
+      "workload": "About right",
+      "feedback": "Start sharing the roadmap before it is final, not after.",
+      "at": "{{iso:3d20h}}"
+     }
+    },
+    {
+     "ago": "3d6h",
+     "by": "priya",
+     "key": "response:teammate-08",
+     "value": {
+      "enps": "10",
+      "agree": "4",
+      "workload": "About right",
+      "feedback": "",
+      "at": "{{iso:3d6h}}"
+     }
+    },
+    {
+     "ago": "2d22h",
+     "by": "priya",
+     "key": "response:teammate-09",
+     "value": {
+      "enps": "8",
+      "agree": "4",
+      "workload": "Heavy",
+      "feedback": "On-call is fine, but the handover notes are hard to find.",
+      "at": "{{iso:2d22h}}"
+     }
+    },
+    {
+     "ago": "2d8h",
+     "by": "priya",
+     "key": "response:teammate-10",
+     "value": {
+      "enps": "5",
+      "agree": "3",
+      "workload": "Heavy",
+      "feedback": "More time for tech debt: the indexing service needs it.",
+      "at": "{{iso:2d8h}}"
+     }
+    },
+    {
+     "ago": "1d20h",
+     "by": "priya",
+     "key": "response:teammate-11",
+     "value": {
+      "enps": "9",
+      "agree": "4",
+      "workload": "About right",
+      "feedback": "",
+      "at": "{{iso:1d20h}}"
+     }
+    },
+    {
+     "ago": "1d9h",
+     "by": "priya",
+     "key": "response:teammate-12",
+     "value": {
+      "enps": "7",
+      "agree": "4",
+      "workload": "Heavy",
+      "feedback": "Fewer meetings on Wednesdays would give us one real focus day.",
+      "at": "{{iso:1d9h}}"
+     }
+    },
+    {
+     "ago": "1d2h",
+     "by": "priya",
+     "key": "response:teammate-13",
+     "value": {
+      "enps": "10",
+      "agree": "5",
+      "workload": "About right",
+      "feedback": "",
+      "at": "{{iso:1d2h}}"
+     }
+    }
+   ]
+  },
+  {
+   "key": "okrs",
+   "owner": "tom",
+   "title": "Platform OKRs · Q4 2026",
+   "description": "Platform objectives and key results for the quarter, updated live by their owners.",
+   "icon": "🎯",
+   "tags": [
+    "okrs",
+    "platform"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "2d8h",
+     "by": "tom",
+     "message": "Q4 objectives and key results",
+     "dir": "okrs/v1"
+    },
+    {
+     "ago": "1d6h",
+     "by": "tom",
+     "message": "Add a confidence picker to each objective",
+     "via": "mcp",
+     "client": "Codex",
+     "dir": "okrs/v2"
+    }
+   ],
+   "comments": [
+    {
+     "ago": "1d7h",
+     "by": "lucas",
+     "body": "The legacy v1 endpoints can't be metered at all. Do we lower the target to 85%, or plan the v1 sunset this quarter?",
+     "anchor": {
+      "selector": "#kr-k7",
+      "text": "API traffic metered per workspace"
+     }
+    }
+   ],
+   "db": [
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "objectives/o1",
+     "data": {
+      "title": "Search stays fast under peak load",
+      "owner": "{{user:sam}}",
+      "confidence": "at-risk",
+      "order": 1
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "objectives/o2",
+     "data": {
+      "title": "Ship faster with confidence",
+      "owner": "{{user:tom}}",
+      "confidence": "on-track",
+      "order": 2
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "objectives/o3",
+     "data": {
+      "title": "Make the API ready for usage-based pricing",
+      "owner": "{{user:lucas}}",
+      "confidence": "on-track",
+      "order": 3
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k1",
+     "data": {
+      "objective": "o1",
+      "title": "Search p95 latency at peak",
+      "start": 240,
+      "current": 205,
+      "target": 150,
+      "unit": "ms",
+      "order": 1
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k2",
+     "data": {
+      "objective": "o1",
+      "title": "Search nodes with 20% memory headroom",
+      "start": 4,
+      "current": 9,
+      "target": 12,
+      "unit": "nodes",
+      "order": 2
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k3",
+     "data": {
+      "objective": "o1",
+      "title": "SEV-1 and SEV-2 incidents on search",
+      "start": 3,
+      "current": 1,
+      "target": 0,
+      "unit": "incidents",
+      "order": 3
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k4",
+     "data": {
+      "objective": "o2",
+      "title": "Median CI time on main",
+      "start": 18,
+      "current": 11,
+      "target": 8,
+      "unit": "min",
+      "order": 1
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k5",
+     "data": {
+      "objective": "o2",
+      "title": "Deploys to production per week",
+      "start": 31,
+      "current": 38,
+      "target": 45,
+      "unit": "deploys",
+      "order": 2
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k6",
+     "data": {
+      "objective": "o2",
+      "title": "Flaky test rate",
+      "start": 6,
+      "current": 2.5,
+      "target": 1,
+      "unit": "%",
+      "order": 3
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k7",
+     "data": {
+      "objective": "o3",
+      "title": "API traffic metered per workspace",
+      "start": 0,
+      "current": 60,
+      "target": 100,
+      "unit": "%",
+      "order": 1
+     }
+    },
+    {
+     "ago": "2d7h",
+     "by": "tom",
+     "path": "krs/k8",
+     "data": {
+      "objective": "o3",
+      "title": "Metering pipeline availability",
+      "start": 99.9,
+      "current": 99.93,
+      "target": 99.95,
+      "unit": "%",
+      "order": 2
+     }
+    },
+    {
+     "ago": "2d6h",
+     "by": "tom",
+     "path": "checkins/ck1",
+     "data": {
+      "note": "Kick-off: targets agreed with the team. Search latency is the one to watch.",
+      "by": "{{user:tom}}",
+      "at": "{{ms:2d6h}}",
+      "progress": 38
+     }
+    },
+    {
+     "ago": "1d22h",
+     "by": "sam",
+     "path": "checkins/ck2",
+     "data": {
+      "note": "Per-node memory panels shipped, and p95 is down to 205 ms since the cache rollback.",
+      "by": "{{user:sam}}",
+      "at": "{{ms:1d22h}}",
+      "progress": 52
+     }
+    },
+    {
+     "ago": "1d8h",
+     "by": "lucas",
+     "path": "checkins/ck3",
+     "data": {
+      "note": "Metering covers 60% of API traffic. The rest is the legacy v1 endpoints.",
+      "by": "{{user:lucas}}",
+      "at": "{{ms:1d8h}}",
+      "progress": 57
+     }
+    },
+    {
+     "ago": "5h",
+     "by": "tom",
+     "path": "checkins/ck4",
+     "data": {
+      "note": "CI is at 11 minutes since we split the end-to-end suite. Flaky tests down to 2.5%.",
+      "by": "{{user:tom}}",
+      "at": "{{ms:5h}}",
+      "progress": 60
+     }
+    }
+   ],
+   "views": [
+    {
+     "ago": "5h",
+     "user": "demo"
+    }
+   ]
+  },
+  {
+   "key": "allhands",
+   "owner": "priya",
+   "title": "December all-hands",
+   "description": "Slides for Friday's all-hands: the year in numbers, what shipped, who joined and what comes next.",
+   "icon": "🎤",
+   "tags": [
+    "all-hands",
+    "company"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "1d20h",
+     "by": "priya",
+     "message": "First pass at the deck",
+     "dir": "allhands/v1"
+    },
+    {
+     "ago": "1d4h",
+     "by": "priya",
+     "message": "November ARR and a slide for the people who joined",
+     "dir": "allhands/v2"
+    }
+   ],
+   "comments": [
+    {
+     "ago": "1d18h",
+     "by": "maya",
+     "body": "€11.8M is October's figure. With the November close it's €12.2M.",
+     "anchor": {
+      "selector": "#arr-number",
+      "text": "€11.8M"
+     },
+     "replies": [
+      {
+       "ago": "1d5h",
+       "by": "priya",
+       "body": "Updated, thanks!"
+      }
+     ],
+     "resolved": {
+      "ago": "1d4h",
+      "user": "priya"
+     }
+    },
+    {
+     "ago": "20h",
+     "by": "tom",
+     "body": "Could we also name the six engineers who joined this year? They'd like that.",
+     "anchor": {
+      "selector": "#joined",
+      "text": "Fourteen people joined us"
+     }
+    }
+   ]
+  },
+  {
+   "key": "pricing",
+   "owner": "demo",
+   "title": "API pricing calculator",
+   "description": "What a customer would pay with seats plus usage-based API tiers, compared with today's seat plan.",
+   "icon": "🧮",
+   "tags": [
+    "pricing",
+    "api"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "1d10h",
+     "by": "demo",
+     "message": "Calculator for the usage-based API proposal",
+     "via": "mcp",
+     "client": "Claude Code",
+     "dir": "pricing/v1"
+    },
+    {
+     "ago": "22h",
+     "by": "demo",
+     "message": "Add annual billing and compare with today's seat plan",
+     "via": "mcp",
+     "client": "Claude Code",
+     "dir": "pricing/v2"
+    },
+    {
+     "ago": "18h",
+     "by": "demo",
+     "message": "Annual discount at 15%, as finance approved",
+     "file": "App.jsx",
+     "edits": [
+      {
+       "old": "const ANNUAL_DISCOUNT = 0.2;",
+       "new": "const ANNUAL_DISCOUNT = 0.15;"
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "ago": "20h",
+     "by": "maya",
+     "body": "20% is more than finance can approve without a deal review. Can we model 15%? That's what the decision doc assumes.",
+     "anchor": {
+      "selector": "#inputs .vt-check",
+      "text": "Billed annually"
+     },
+     "replies": [
+      {
+       "ago": "19h",
+       "by": "demo",
+       "body": "Makes sense, switching to 15%."
+      }
+     ],
+     "resolved": {
+      "ago": "17h",
+      "user": "maya"
+     }
+    },
+    {
+     "ago": "2h",
+     "by": "lucas",
+     "body": "Could the chart also mark where Northwind and Initech sit? Sales will ask about exactly those two.",
+     "anchor": {
+      "selector": "#curve",
+      "text": "Bill by API volume"
+     }
+    }
+   ],
+   "favorites": [
+    {
+     "ago": "1d9h",
+     "user": "lucas"
+    }
+   ],
+   "follows": [
+    {
+     "ago": "20h",
+     "user": "maya"
+    },
+    {
+     "ago": "1d9h",
+     "user": "lucas"
+    }
+   ]
+  },
+  {
+   "key": "decision",
+   "owner": "lucas",
+   "title": "Decision: bill API usage by volume",
+   "description": "Proposal for leadership: keep seats, include 1M API requests, bill the rest in three tiers.",
+   "icon": "⚖️",
+   "tags": [
+    "pricing",
+    "decision"
+   ],
+   "visibility": "private",
+   "versions": [
+    {
+     "ago": "2d",
+     "by": "lucas",
+     "message": "Proposal for the Dec 18 leadership sync",
+     "dir": "decision/v1"
+    },
+    {
+     "ago": "16h",
+     "by": "lucas",
+     "message": "Rerun the impact with 2.1% churn and link the calculator",
+     "via": "mcp",
+     "client": "Claude Code",
+     "dir": "decision/v2"
+    }
+   ],
+   "shares": [
+    {
+     "ago": "1d23h",
+     "user": "demo",
+     "role": "viewer"
+    },
+    {
+     "ago": "1d23h",
+     "user": "maya",
+     "role": "editor"
+    },
+    {
+     "ago": "1d23h",
+     "user": "tom",
+     "role": "viewer"
+    }
+   ],
+   "comments": [
+    {
+     "ago": "1d20h",
+     "by": "maya",
+     "body": "3.4% is the 2024 rate. November closed at 1.9% gross; I'd use 2.1% with a small buffer.",
+     "anchor": {
+      "text": "Churn among them, assumed at 3.4% a month"
+     },
+     "replies": [
+      {
+       "ago": "1d19h",
+       "by": "lucas",
+       "body": "Agreed, I'll rerun the model."
+      }
+     ],
+     "resolved": {
+      "ago": "16h",
+      "user": "lucas"
+     }
+    },
+    {
+     "ago": "10h",
+     "by": "tom",
+     "body": "I'd say yes. Repricing in the middle of a contract will cost us more goodwill than revenue.",
+     "anchor": {
+      "text": "Grandfathering: do contracts signed before February 1"
+     }
+    }
+   ],
+   "follows": [
+    {
+     "ago": "1d22h",
+     "user": "demo"
+    }
+   ],
+   "views": [
+    {
+     "ago": "15h",
+     "user": "demo"
+    }
+   ]
+  },
+  {
+   "key": "tour",
+   "owner": "demo",
+   "title": "Start here: a tour of this demo",
+   "description": "What to try in this demo workspace, and what is turned off.",
+   "icon": "👋",
+   "tags": [
+    "getting-started"
+   ],
+   "visibility": "org",
+   "versions": [
+    {
+     "ago": "1d",
+     "by": "demo",
+     "message": "Tour of the demo workspace",
+     "dir": "tour"
+    },
+    {
+     "ago": "30m",
+     "by": "demo",
+     "message": "Add how to connect Claude Code",
+     "via": "mcp",
+     "client": "Claude Code",
+     "file": "index.html",
+     "edits": [
+      {
+       "old": "      <section class=\"vt-card vt-card--sunken vt-stack vt-stack--sm\" id=\"off\">",
+       "new": "      <section class=\"vt-split vt-split--top\" id=\"mcp\">\n        <div class=\"vt-stack vt-stack--sm\">\n          <span class=\"vt-eyebrow\">Bring your agent</span>\n          <h2 class=\"vt-h2\">Publish from Claude Code</h2>\n          <p class=\"vt-text-sm vt-muted\">Vitrine has a built-in MCP server. Connect your agent, sign in with the demo account,\n            then ask it for a dashboard or a deck: it publishes here, and you review it with comments.</p>\n        </div>\n        <div class=\"vt-stack vt-stack--sm\">\n          <code class=\"cmd\">claude mcp add --transport http vitrine {{site:/mcp}}</code>\n          <p class=\"vt-text-sm vt-muted\">Then run <span class=\"vt-kbd\">/mcp</span> in Claude Code to sign in. Codex, Mistral and other MCP clients work too.</p>\n        </div>\n      </section>\n\n      <section class=\"vt-card vt-card--sunken vt-stack vt-stack--sm\" id=\"off\">"
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "ago": "20m",
+     "by": "maya",
+     "body": "Worked first time from Claude Code. Can we add this to the onboarding doc?",
+     "anchor": {
+      "selector": "#mcp",
+      "text": "Publish from Claude Code"
+     }
+    }
+   ]
+  }
+ ]
+}

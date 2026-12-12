@@ -571,15 +571,15 @@
     e.code = code;
     return e;
   }
-  // The viewer may ask for consent first, so answers can take a while.
-  function call(feature, type, data) {
+  // The viewer may ask for consent first, so answers can take a while; a reading aloud takes as long as it lasts.
+  function call(feature, type, data, endless) {
     return hostReady().then(function (h) {
       if (!h || !h[feature]) throw cErr("unavailable", "Only available inside the Vitrine viewer");
       return new Promise(function (res, rej) {
         var id = ++rid;
         pending[id] = { res: res, rej: rej };
         post(type, Object.assign({ rid: id }, data));
-        setTimeout(function () {
+        if (!endless) setTimeout(function () {
           if (pending[id]) { delete pending[id]; rej(cErr("unavailable", "The viewer did not answer")); }
         }, 300000);
       });
@@ -589,8 +589,115 @@
     var p = pending[d.rid];
     if (!p) return;
     delete pending[d.rid];
-    if (d.error) p.rej(cErr(String(d.error.code || "upstream_error"), String(d.error.message || "")));
-    else p.res(d.value);
+    if (d.error) {
+      var e = cErr(String(d.error.code || "upstream_error"), String(d.error.message || ""));
+      if (d.error.reason) e.reason = String(d.error.reason);
+      p.rej(e);
+    } else p.res(d.value);
+  }
+
+  // Dictation and reading aloud: the viewer holds the microphone and the voice; the page only gets words.
+  function handlerList() { return []; }
+  function listen(list, fn, now) {
+    if (typeof fn !== "function") throw cErr("invalid_argument", "Pass a function");
+    list.push(fn);
+    if (now) setTimeout(function () { if (list.indexOf(fn) >= 0) fn(now()); }, 0);
+    return function () { var i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); };
+  }
+  function fire(list, e) {
+    list.slice().forEach(function (fn) { try { fn(e); } catch (err) { console.error(err); } });
+  }
+  // A call must come from the viewer's own click or key press in this page.
+  function gesture(sticky) {
+    var u = navigator.userActivation;
+    return !u || (sticky ? u.hasBeenActive : u.isActive);
+  }
+  var dict = { state: "idle", partial: handlerList(), final: handlerList(), states: handlerList() };
+  var dictation = Object.freeze({
+    start: function (opts) {
+      var ok = gesture(false);
+      return later(function () {
+        if (!ok) throw cErr("no_gesture", "Call start() from the viewer's click or key press, before awaiting anything");
+        var lang = opts && opts.language;
+        if (lang != null && (typeof lang !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(lang))) {
+          throw cErr("invalid_argument", "language must be a code such as \"es\" or \"es-MX\"");
+        }
+        return call("dictation", "dictation:start", { language: lang || "" }, true);
+      }).then(function () {});
+    },
+    stop: function () {
+      return dict.state === "idle" ? Promise.resolve() : call("dictation", "dictation:stop", {}, true).then(function () {});
+    },
+    active: function () { return dict.state !== "idle"; },
+    onPartial: function (fn) { return listen(dict.partial, fn); },
+    onFinal: function (fn) { return listen(dict.final, fn); },
+    onState: function (fn) {
+      return listen(dict.states, fn, dict.state !== "idle" ? function () { return { state: dict.state }; } : null);
+    }
+  });
+  function onDictation(d) {
+    if (d.kind === "state") {
+      dict.state = String(d.state || "idle");
+      fire(dict.states, d.reason ? { state: dict.state, reason: String(d.reason) } : { state: dict.state });
+    } else if (d.kind === "partial") fire(dict.partial, { text: String(d.text || "") });
+    else if (d.kind === "final") fire(dict.final, { text: String(d.text || "") });
+  }
+
+  var VOICES = ["buttery", "airy", "glassy", "rounded"];
+  var speech = { state: "idle", states: handlerList(), lines: handlerList(), positions: handlerList() };
+  function ttsLines(what, opts) {
+    var o = opts || {};
+    if (o.language != null && typeof o.language !== "string") throw cErr("invalid_argument", "language must be a string");
+    var list = typeof what === "string" ? [{ text: what }] : what;
+    if (!Array.isArray(list) || !list.length) throw cErr("invalid_argument", "Pass a text or a list of lines");
+    if (list.length > 100) throw cErr("invalid_argument", "At most 100 lines");
+    return list.map(function (l) {
+      var text = l && typeof l.text === "string" ? l.text : "";
+      if (!text.trim() || text.length > 2000) throw cErr("invalid_argument", "Each text must be 1 to 2,000 characters");
+      if (l.language != null && typeof l.language !== "string") throw cErr("invalid_argument", "language must be a string");
+      return {
+        text: text,
+        voice: VOICES.indexOf(l.voice || o.voice) >= 0 ? l.voice || o.voice : "",
+        rate: typeof (l.rate != null ? l.rate : o.rate) === "number" ? l.rate != null ? l.rate : o.rate : null,
+        language: l.language || o.language || "",
+        id: l.id != null ? String(l.id).slice(0, 64) : undefined
+      };
+    });
+  }
+  function ttsSay(what, opts, append) {
+    var ok = gesture(true);
+    return later(function () {
+      if (!ok) throw cErr("no_gesture", "The viewer has not clicked or typed in this page yet");
+      return call("tts", "tts:speak", { lines: ttsLines(what, opts), append: !!append }, true);
+    });
+  }
+  function ttsDo(type, data) { return call("tts", type, data || {}, true).then(function () {}); }
+  var tts = Object.freeze({
+    speak: function (what, opts) { return ttsSay(what, opts, false); },
+    add: function (what, opts) { return ttsSay(what, opts, true); },
+    stop: function () { return ttsDo("tts:stop"); },
+    pause: function () { return ttsDo("tts:pause"); },
+    resume: function () { return ttsDo("tts:resume"); },
+    setRate: function (r) { return ttsDo("tts:rate", { rate: typeof r === "number" ? r : null }); },
+    // The viewer's own control is always shown: pages draw theirs.
+    soundButton: function () { return Promise.resolve(false); },
+    mute: function () { return Promise.resolve(); },
+    onSound: function () { return function () {}; },
+    active: function () { return speech.state !== "idle"; },
+    voices: function () { return Promise.resolve(VOICES.slice()); },
+    languages: function () { return call("tts", "tts:languages", {}); },
+    onState: function (fn) {
+      return listen(speech.states, fn, speech.state !== "idle" ? function () { return { state: speech.state }; } : null);
+    },
+    onLine: function (fn) { return listen(speech.lines, fn); },
+    onPosition: function (fn) { return listen(speech.positions, fn); }
+  });
+  function onTts(d) {
+    if (d.kind === "state") {
+      speech.state = String(d.state || "idle");
+      fire(speech.states, d.reason ? { state: speech.state, reason: String(d.reason) } : { state: speech.state });
+    } else if (d.kind === "line") fire(speech.lines, d.id != null ? { line: d.line, id: d.id } : { line: d.line });
+    else if (d.kind === "position") fire(speech.positions, d.id != null ? { ms: d.ms, line: d.line, id: d.id } : { ms: d.ms, line: d.line });
   }
 
   // Comments: write-only, as the viewer. The viewer's panel shows every thread.
@@ -853,8 +960,9 @@
       complete: function (prompt) { return ai.complete(prompt); },
       // Capability namespaces resolve later, never synchronously; unknown or unavailable ones resolve null.
       use: function (name) {
-        if (name === "comments" || name === "ui") {
-          return hostReady().then(function (h) { return h && h[name] ? Object.freeze(name === "ui" ? ui : comments) : null; });
+        var hosted = { comments: comments, ui: ui, dictation: dictation, tts: tts }[name];
+        if (hosted) {
+          return hostReady().then(function (h) { return h && h[name] ? Object.freeze(hosted) : null; });
         }
         var ns = { sample: limits ? sample : null, room: api ? room : null, db: db, assets: assets.available ? assets : null, user: Object.freeze(user) }[name] || null;
         return new Promise(function (res) { setTimeout(function () { res(ns); }, 0); });
@@ -1013,6 +1121,250 @@
     }, 350);
   }
 
+  // Export, asked by the viewer: print (Save as PDF) or a PNG of the whole page, rendered here since the
+  // viewer cannot read this frame.
+  var kitBase = String((document.currentScript && document.currentScript.src) || "/_kit/runtime.js").replace(/[^/]*$/, "");
+  var CHROME = "[data-vitrine-overlay],claude-share,claude-comment,claude-people,vitrine-share,vitrine-comment,vitrine-people";
+  var EXPAND = "overflow:visible!important;height:auto!important;max-height:none!important";
+  var printing = null, exporting = false;
+
+  // When the page itself does not scroll, its biggest scrolling element (a deck, an app's main pane) holds the content.
+  function markScroller() {
+    if (root.scrollHeight > root.clientHeight + 2 || !document.body) return null;
+    var best = null, extra = 0, all = document.body.querySelectorAll("*");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i], more = el.scrollHeight - el.clientHeight;
+      if (more <= extra || el.clientHeight < innerHeight / 2 || el.clientWidth < innerWidth / 2) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)) continue;
+      best = el; extra = more;
+    }
+    if (!best) return null;
+    var marked = [];
+    for (var n = best; n && n !== root; n = n.parentElement) {
+      n.setAttribute("data-vitrine-expand", n === best ? "1" : "0");
+      marked.push(n);
+    }
+    return { el: best, extra: extra, marked: marked };
+  }
+  function unmark(m) {
+    if (m) m.marked.forEach(function (n) { n.removeAttribute("data-vitrine-expand"); });
+  }
+
+  // Printing hides the runtime's controls, shows every scrolled-away part and prints on light paper (the kit
+  // keeps its dark tokens to screens).
+  function beforePrint() {
+    if (printing) return;
+    var s = document.createElement("style");
+    s.textContent = "@media print{" + CHROME + "{display:none!important}[data-vitrine-expand]{" + EXPAND + "}[data-vitrine-expand=\"1\"]{flex:none!important}}";
+    printing = { style: s, scroll: markScroller(), title: document.title, scheme: root.style.colorScheme };
+    (document.head || root).appendChild(s);
+    root.style.colorScheme = "light";
+  }
+  function afterPrint() {
+    var p = printing;
+    if (!p) return;
+    printing = null;
+    p.style.remove();
+    unmark(p.scroll);
+    document.title = p.title;
+    root.style.colorScheme = p.scheme;
+  }
+  window.addEventListener("beforeprint", beforePrint);
+  window.addEventListener("afterprint", afterPrint);
+
+  // Asked by the viewer, a dark page first switches to light and gets a moment to redraw its charts and diagrams.
+  function printPage(title) {
+    var dark = vitrine.theme === "dark";
+    if (dark) applyTheme("light");
+    return new Promise(function (res) { setTimeout(res, dark ? 1200 : 0); }).then(function () {
+      beforePrint();
+      // Browsers name the PDF after the title.
+      if (title) document.title = title;
+      try {
+        window.print();
+      } finally {
+        afterPrint();
+        if (dark) applyTheme("dark");
+      }
+      return {};
+    });
+  }
+
+  // Stylesheets are cross-origin to this sandboxed page, so the library cannot read their @font-face rules:
+  // fetch them (CORS), keep the faces the page has loaded, and inline their files.
+  var fontFiles = {};
+  function faceKey(family, style, weight, range) {
+    var w = String(weight || "normal").replace(/\bnormal\b/g, "400").replace(/\bbold\b/g, "700");
+    var r = String(range || "U+0-10FFFF").toUpperCase().replace(/\s+/g, "").split(",").map(function (t) {
+      t = t.replace(/^U\+/, "");
+      var p = t.indexOf("?") >= 0 ? [t.replace(/\?/g, "0"), t.replace(/\?/g, "F")] : t.split("-");
+      return parseInt(p[0], 16) + "-" + parseInt(p[1] || p[0], 16);
+    }).join(",");
+    return [String(family).replace(/["']/g, "").trim().toLowerCase(), style || "normal", w, r].join("|");
+  }
+  function dataUrl(url) {
+    fontFiles[url] = fontFiles[url] || fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("font " + r.status);
+      return r.blob();
+    }).catch(function (e) {
+      delete fontFiles[url];
+      throw e;
+    }).then(function (b) {
+      return new Promise(function (res, rej) {
+        var fr = new FileReader();
+        fr.onload = function () { res(String(fr.result)); };
+        fr.onerror = rej;
+        fr.readAsDataURL(b);
+      });
+    });
+    return fontFiles[url];
+  }
+  function fontCss() {
+    if (!document.fonts) return Promise.resolve("");
+    var loaded = {}, faces = [];
+    document.fonts.forEach(function (f) {
+      if (f.status === "loaded") loaded[faceKey(f.family, f.style, f.weight, f.unicodeRange)] = true;
+    });
+    function walk(rules, base, depth) {
+      var jobs = [];
+      Array.prototype.forEach.call(rules, function (r) {
+        if (r.type === 5) faces.push({ style: r.style, base: base });
+        else if (r.type === 3) jobs.push(sheet(r.styleSheet, new URL(r.href, base).href, depth + 1));
+        else if (r.cssRules) jobs.push(walk(r.cssRules, base, depth));
+      });
+      return Promise.all(jobs);
+    }
+    function sheet(s, href, depth) {
+      var rules = null;
+      try { rules = s && s.cssRules; } catch (e) { rules = null; }
+      if (rules) return walk(rules, (s && s.href) || href || location.href, depth);
+      if (!href || depth > 3) return null;
+      return fetch(href).then(function (r) { return r.ok ? r.text() : ""; }).then(function (text) {
+        // Constructed sheets drop @import: follow them here.
+        var imports = [];
+        text = text.replace(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)["']?\s*\)?[^;]*;/g, function (_, u) {
+          imports.push(new URL(u, href).href);
+          return "";
+        });
+        var c = new CSSStyleSheet();
+        c.replaceSync(text);
+        return Promise.all([walk(c.cssRules, href, depth)].concat(imports.map(function (u) { return sheet(null, u, depth + 1); })));
+      }).catch(function () { return null; });
+    }
+    var sheets = Array.prototype.slice.call(document.styleSheets).concat(document.adoptedStyleSheets || []);
+    return Promise.all(sheets.map(function (s) { return sheet(s, s.href, 0); })).then(function () {
+      return Promise.all(faces.map(function (f) {
+        var st = f.style, src = st.getPropertyValue("src");
+        var m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(src);
+        if (!m || !loaded[faceKey(st.getPropertyValue("font-family"), st.getPropertyValue("font-style"), st.getPropertyValue("font-weight"), st.getPropertyValue("unicode-range"))]) return "";
+        return dataUrl(new URL(m[1], f.base).href).then(function (u) {
+          var decl = ["font-family", "font-style", "font-weight", "font-stretch", "unicode-range", "font-feature-settings", "font-variation-settings", "size-adjust", "ascent-override", "descent-override"]
+            .map(function (p) { var v = st.getPropertyValue(p); return v ? p + ":" + v + ";" : ""; }).join("");
+          return "@font-face{" + decl + "src:url(" + u + ")}";
+        }, function () { return ""; });
+      }));
+    }).then(function (list) { return list.join("\n"); });
+  }
+
+  function background() {
+    var els = [root, document.body];
+    for (var i = 0; i < els.length; i++) {
+      var c = els[i] && getComputedStyle(els[i]).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    var probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;background:Canvas";
+    root.appendChild(probe);
+    var canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return canvas;
+  }
+
+  // The library reads default styles from a srcdoc iframe, which this sandbox makes cross-origin:
+  // hand it a style-free shadow root instead.
+  function styleSandbox() {
+    var host = document.createElement("div");
+    host.setAttribute("data-vitrine-overlay", "");
+    host.style.cssText = "all:initial;position:fixed;top:0;left:0;width:0;height:0;overflow:hidden;contain:strict";
+    var body = host.attachShadow({ mode: "closed" });
+    root.appendChild(host);
+    return {
+      remove: function () { host.remove(); },
+      contentWindow: {
+        document: { body: body, createElement: document.createElement.bind(document), createElementNS: document.createElementNS.bind(document) },
+        getComputedStyle: window.getComputedStyle.bind(window)
+      }
+    };
+  }
+
+  // Canvas limits: 16384 px a side and 64 M pixels keep every browser rendering; beyond, the scale drops to 1, then the image is cut.
+  var MAX_SIDE = 16384, MAX_AREA = 64e6;
+  var shot = null;
+  function pngPage(name) {
+    shot = shot || import(kitBase + "vendor/modern-screenshot-4.7.0.mjs").catch(function (e) { shot = null; throw e; });
+    var mark = null, sandbox = null;
+    return Promise.all([shot, document.fonts && document.fonts.ready]).then(function (r) {
+      var lib = r[0];
+      return fontCss().catch(function () { return ""; }).then(function (css) {
+        mark = markScroller();
+        sandbox = styleSandbox();
+        var w = Math.min(MAX_SIDE, Math.max(root.clientWidth, document.body ? document.body.scrollWidth : 0));
+        var h = Math.max(root.scrollHeight, document.body ? document.body.scrollHeight : 0) + (mark ? mark.extra : 0);
+        var scale = Math.min(2, MAX_SIDE / w, MAX_SIDE / h, Math.sqrt(MAX_AREA / (w * h)));
+        var clipped = scale < 1;
+        if (clipped) {
+          scale = 1;
+          h = Math.min(h, MAX_SIDE, Math.floor(MAX_AREA / w));
+        }
+        return lib.domToBlob(root, {
+          width: w, height: h, scale: scale, type: "image/png", timeout: 15000,
+          backgroundColor: background(),
+          sandbox: sandbox,
+          font: css ? { cssText: css } : undefined,
+          filter: function (n) { return !(n.nodeType === 1 && n.matches(CHROME)); },
+          onCloneEachNode: function (c) {
+            if (c.nodeType !== 1 || !c.hasAttribute("data-vitrine-expand")) return;
+            EXPAND.split(";").forEach(function (d) { var p = d.split(":"); c.style.setProperty(p[0], p[1].replace("!important", ""), "important"); });
+            if (c.getAttribute("data-vitrine-expand") === "1") c.style.setProperty("flex", "none", "important");
+            c.removeAttribute("data-vitrine-expand");
+          }
+        }).then(function (blob) {
+          if (!blob) throw new Error("The browser could not encode the image");
+          var url = URL.createObjectURL(blob), a = document.createElement("a");
+          a.href = url;
+          a.download = name + ".png";
+          a.style.display = "none";
+          root.appendChild(a);
+          // A non-bubbling click: the page's own click handlers never see it.
+          a.dispatchEvent(new MouseEvent("click", { view: window }));
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          return { clipped: clipped };
+        });
+      });
+    }).finally(function () {
+      unmark(mark);
+      if (sandbox) sandbox.remove();
+    });
+  }
+
+  function onExport(d) {
+    var id = typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) ? d.id : null;
+    if (!id) return;
+    if (exporting) return post("export:error", { id: id, message: "An export is already running" });
+    var name = String(d.name || "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 80) || "page";
+    var title = typeof d.title === "string" ? d.title.slice(0, 200) : "";
+    var run = d.format === "pdf" ? printPage : d.format === "png" ? pngPage : null;
+    if (!run) return post("export:error", { id: id, message: "Unknown format" });
+    exporting = true;
+    later(function () { return run(d.format === "pdf" ? title : name); }).then(function (res) {
+      post("export:done", Object.assign({ id: id }, res));
+    }, function (e) {
+      console.error("[vitrine] export failed:", e);
+      post("export:error", { id: id, message: String((e && e.message) || e).slice(0, 300) });
+    }).then(function () { exporting = false; });
+  }
+
   window.addEventListener("message", function (e) {
     if (e.source !== window.parent) return;
     if (appOrigin !== "*" && e.origin !== appOrigin) return;
@@ -1027,6 +1379,9 @@
       case "host": onHost(d.host); break;
       case "reply": onReply(d); break;
       case "ui:state": onUiState(d.control, d.state); break;
+      case "dictation": onDictation(d); break;
+      case "tts": onTts(d); break;
+      case "export": onExport(d); break;
     }
   });
 

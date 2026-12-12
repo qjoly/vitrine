@@ -10,7 +10,7 @@ export type User = UserRef & {
   last_login_at: string | null;
 };
 export type UserRole = "admin" | "member" | "guest";
-export type Via = "web" | "mcp" | "api" | "cli";
+export type Via = "web" | "mcp" | "api" | "cli" | "live";
 export type VersionSummary = {
   id: string;
   number: number;
@@ -42,11 +42,13 @@ export type Artifact = {
   forked_from: { id: string; title: string } | null;
   favorite: boolean;
   comment_count: number;
+  viewer_count?: number; // owner and editors only
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
   url: string;
 };
+export type Viewers = { count: number; viewers: { user: UserRef; viewed_at: string }[] };
 export type FileEntry = { path: string; size: number; content_type: string };
 export type ArtifactDetail = Artifact & { files: FileEntry[] };
 export type VersionDetail = VersionSummary & { files: FileEntry[] };
@@ -121,6 +123,9 @@ export type WebhookFormat = "chat" | "discord" | "text" | "json";
 export type NotifyPrefs = {
   email: boolean;
   email_available: boolean;
+  digest: boolean;
+  digest_available: boolean;
+  digest_schedule: string;
   webhook: { url: string; format: WebhookFormat; secret: string; status: string; at: string | null } | null;
   webhook_available: boolean;
 };
@@ -149,6 +154,8 @@ export type Instance = {
   ai_enabled: boolean;
   allow_public: boolean;
   email_enabled: boolean;
+  // Only in demo mode: the shared account shown on the login page.
+  demo?: { email: string; password: string; notice: string };
 };
 export type AdminUser = User & { artifact_count: number };
 export type AuditEntry = {
@@ -169,12 +176,17 @@ export type AdminSettings = {
   allow_public: boolean;
   signup: boolean;
   default_role: "member" | "guest";
+  hide_org_link_previews: boolean;
 };
 export type Stats = { users: number; artifacts: number; versions: number; comments: number; storage_bytes: number };
 export type Page<T> = { items: T[]; next_cursor: string | null };
 export type ListFilter = "all" | "mine" | "shared" | "org" | "favorites" | "recent" | "templates" | "trash";
 export type ListSort = "updated" | "created" | "title";
 export type PublishResult = { artifact: Artifact; version: VersionSummary };
+
+export type LiveUpdate = { clientID: string; changes: unknown };
+export type LiveBatch = { path: string; from: number; updates: LiveUpdate[] };
+export type LiveFile = { path: string; text: string; version: number; base: string; new?: boolean; pending: boolean };
 
 export class ApiError extends Error {
   status: number;
@@ -271,7 +283,7 @@ export const api = {
     if (title) f.set("title", title);
     return request<Artifact>("/api/artifacts/import", { form: f, method: "POST" });
   },
-  get: (id: string) => request<ArtifactDetail>(`/api/artifacts/${enc(id)}`),
+  get: (id: string, o: { quiet401?: boolean } = {}) => request<ArtifactDetail>(`/api/artifacts/${enc(id)}`, o),
   update: (id: string, b: Partial<Pick<Artifact, "title" | "description" | "icon" | "tags" | "visibility" | "is_template">>) =>
     request<Artifact>(`/api/artifacts/${enc(id)}`, { method: "PATCH", body: b }),
   trash: (id: string) => request<void>(`/api/artifacts/${enc(id)}`, { method: "DELETE" }),
@@ -287,7 +299,16 @@ export const api = {
     request<PublishResult>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/restore`, { body: {} }),
   fork: (id: string, title?: string) => request<Artifact>(`/api/artifacts/${enc(id)}/fork`, { body: { title } }),
   downloadUrl: (id: string, version?: number) => `/api/artifacts/${enc(id)}/download${qs({ version })}`,
-  viewToken: (id: string, b: { version?: number; embed?: boolean } = {}) =>
+  liveOpen: (id: string, path: string) => request<LiveFile>(`/api/artifacts/${enc(id)}/live/open`, { body: { path } }),
+  livePull: (id: string, path: string, version: number) =>
+    request<LiveBatch>(`/api/artifacts/${enc(id)}/live/pull?path=${encodeURIComponent(path)}&version=${version}`),
+  livePush: (id: string, b: { path: string; version: number; updates: LiveUpdate[] }) =>
+    request<{ version: number }>(`/api/artifacts/${enc(id)}/live/push`, { body: b }),
+  liveCursor: (id: string, b: { key: string; path: string; anchor: number; head: number }) =>
+    request<void>(`/api/artifacts/${enc(id)}/live/cursor`, { body: b }),
+  liveSave: (id: string, message?: string) =>
+    request<{ saved: boolean; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/live/save`, { body: { message } }),
+  viewToken: (id: string, b: { version?: number; embed?: boolean; draft?: boolean } = {}) =>
     request<{ url: string; expires_at: string }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
   favorite: (id: string, on: boolean) => request<void>(`/api/artifacts/${enc(id)}/favorite`, { method: on ? "PUT" : "DELETE" }),
   shares: (id: string) => request<Share[]>(`/api/artifacts/${enc(id)}/shares`),
@@ -321,9 +342,11 @@ export const api = {
   unreadNotifications: () => request<{ unread: number }>("/api/notifications/unread", { quiet401: true }).then((r) => r.unread),
   readNotifications: (ids?: string[]) => request<void>("/api/notifications/read", { body: { ids } }),
   notifyPrefs: () => request<NotifyPrefs>("/api/notifications/prefs"),
-  saveNotifyPrefs: (b: { email?: boolean; webhook_url?: string; webhook_format?: WebhookFormat }) =>
+  saveNotifyPrefs: (b: { email?: boolean; digest?: boolean; webhook_url?: string; webhook_format?: WebhookFormat }) =>
     request<NotifyPrefs>("/api/notifications/prefs", { method: "PUT", body: b }),
   testWebhook: () => request<{ status: string }>("/api/notifications/webhook/test", { body: {} }).then((r) => r.status),
+  sendDigest: () => request<{ sent: boolean }>("/api/notifications/digest", { body: {} }).then((r) => r.sent),
+  viewers: (id: string) => request<Viewers>(`/api/artifacts/${enc(id)}/viewers`),
   tags: () => request<{ tag: string; count: number }[]>("/api/tags"),
   searchUsers: (q: string) => request<UserRef[]>(`/api/users/search${qs({ q })}`),
   groups: () => request<string[]>("/api/groups"),

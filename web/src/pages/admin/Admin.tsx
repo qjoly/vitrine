@@ -559,6 +559,15 @@ function Instance() {
       </section>
       <section className="setting">
         <div className="setting-label">
+          <h3>Link previews</h3>
+          <p className="muted">Slack, Teams and other apps show the title and description of pages visible to the whole organization. Public pages always do.</p>
+        </div>
+        <div className="setting-control">
+          <Switch checked={!s.hide_org_link_previews} onChange={(v) => set({ hide_org_link_previews: !v })} label="Show titles in link previews" />
+        </div>
+      </section>
+      <section className="setting">
+        <div className="setting-label">
           <h3>Self sign-up</h3>
           <p className="muted">Let anyone reaching this instance create an email and password account.</p>
         </div>

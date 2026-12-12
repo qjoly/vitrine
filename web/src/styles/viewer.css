@@ -242,6 +242,24 @@
   width: 15px;
   height: 15px;
 }
+.voice-pill > svg {
+  color: var(--accent);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.export-pill {
+  padding-right: 14px;
+}
+.export-pill .spinner {
+  width: 13px;
+  height: 13px;
+  border-color: color-mix(in oklab, var(--canvas) 30%, transparent);
+  border-top-color: var(--canvas);
+}
 .stage-hint-btn {
   background: color-mix(in oklab, var(--canvas) 16%, transparent);
   color: inherit;
@@ -537,6 +555,12 @@
   align-items: center;
   gap: 4px;
 }
+.composer-signin {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 12px;
+}
 .composer-hint {
   font-size: var(--fs-xs);
   margin-right: 4px;
@@ -825,6 +849,51 @@
 .code-save .input {
   height: 30px;
   flex: 1;
+}
+.code-live {
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.code-live .input {
+  flex-basis: 140px;
+}
+.code-live-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.code-live-status {
+  flex: 1;
+  min-width: 120px;
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.live-dot.on {
+  background: var(--success, #30a46c);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--success, #30a46c) 25%, transparent);
+}
+.peer-chip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 600;
+}
+.peer-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
 }
 
 /* Syntax colors used by CodeMirror */
@@ -1172,6 +1241,61 @@
   display: grid;
   place-items: center;
   background: var(--canvas);
+}
+
+/* Who has opened it, for owners and editors */
+.seen-chip {
+  color: var(--muted);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.seen-pop {
+  max-width: none;
+  padding: 6px;
+}
+.seen-head {
+  padding: 6px 8px 8px;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.seen-list {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.seen-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-size: var(--fs-md);
+}
+.seen-row:hover {
+  background: var(--hover);
+}
+.seen-row time {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.seen-note {
+  padding: 2px 8px 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.seen-foot {
+  margin: 6px -6px -6px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--faint);
+  font-size: var(--fs-xs);
 }
 
 /* Who else is viewing */

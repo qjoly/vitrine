@@ -51,10 +51,15 @@ export function initials(name: string, email = ""): string {
   return src.slice(0, 2).toUpperCase();
 }
 
-const VIA: Record<string, string> = { mcp: "MCP", api: "API", cli: "CLI", web: "Web" };
+const VIA: Record<string, string> = { mcp: "MCP", api: "API", cli: "CLI", web: "Web", live: "Live editing" };
 
 export function viaLabel(via: string, client: string): string {
   if (client && via !== "web") return `${client} · ${VIA[via] ?? via}`;
   if (via === "web") return "Web editor";
   return VIA[via] ?? via;
+}
+
+// slug matches the server's download names (app.Slug).
+export function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "artifact";
 }

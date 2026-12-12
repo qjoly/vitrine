@@ -203,6 +203,30 @@ btn.onclick = () => share.set({ open: true });   // comment: s = { label, count,
 else is here (and for anonymous visitors). `<meta name="vitrine-ui" content="all">` hides the viewer's buttons
 without drawing any.
 
+## Voice (`await claude.use("dictation")`, `await claude.use("tts")`)
+
+The viewer holds the microphone and the voice (the browser's speech engine); the page only sends and gets
+words. Both are `null` outside the viewer, for anonymous visitors, and in browsers without speech support
+(dictation needs Chrome or Edge): hide the mic or speaker and keep the text on screen.
+```js
+const d = await claude.use("dictation");
+mic.onclick = () => (d.active() ? d.stop() : d.start().catch((e) => note(e.code))); // start() straight from the click
+d.onPartial(({ text }) => (draft.textContent = text));        // live guess, replaces the last
+d.onFinal(({ text }) => (field.value += text));               // settled piece, already joined with a space
+d.onState(({ state, reason }) => (mic.ariaPressed = state !== "idle"));
+```
+The first `start()` asks the viewer once per artifact; `not_granted` or `dismissed` → keep typing. Errors carry
+`code`: `no_gesture`, `not_granted`, `dismissed`, `stopped`, `unavailable`, `upstream_error`.
+```js
+const t = await claude.use("tts");
+await t.speak("Plain text, up to 2,000 characters");           // after the viewer clicked or typed in the page
+await t.speak([{ text: "Hi", voice: "airy", id: "q1" }, { text: "Hello", voice: "glassy" }], { rate: 1.1 });
+t.add(lines); t.stop(); t.pause(); t.resume(); t.setRate(1.2);  // a new speak() replaces the reading
+t.onState(({ state, reason }) => …); t.onLine(({ line, id }) => …); t.onPosition(({ ms, line }) => …);
+```
+Voices `buttery`, `airy`, `glassy`, `rounded` map to the browser's voices for the language; none named uses the
+viewer's default. While listening or reading, the viewer shows its own Stop (Escape works too).
+
 ## Theme
 
 ```js
@@ -211,12 +235,19 @@ vitrine.onTheme((t) => redraw(t)); // re-render charts/canvas with fresh token c
 ```
 The runtime also sets `<html data-theme>`, so kit tokens update by themselves; only JS-drawn things need this.
 
+## Export
+
+The viewer's menu offers "Download as PDF…" (the page prints itself, on light paper) and "Download as PNG"
+(the whole page at 2×, web fonts and CORS images included). Keep content in the document flow or in one main
+scrolling element; `vt-no-print` keeps interactive chrome out of the PDF. A dark page switches to light a
+second before printing, so `onTheme` redraws have time to finish.
+
 ## Compatibility & persistence
 
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui")` are provided so pages written for Claude.ai
+  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui" | "dictation" | "tts")` are provided so pages written for Claude.ai
   work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.

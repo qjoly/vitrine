@@ -68,14 +68,22 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/artifacts/{id}/assets/{asset}", s.authed(s.deleteAsset))
 	m.HandleFunc("POST /api/artifacts/{id}/assets/copy", s.authed(s.copyAssets))
 	m.HandleFunc("POST /api/artifacts/{id}/files/copy", s.authed(s.copyFiles))
+	m.HandleFunc("GET /api/artifacts/{id}/live", s.authed(s.liveEvents))
+	m.HandleFunc("POST /api/artifacts/{id}/live/open", s.authed(s.liveOpen))
+	m.HandleFunc("GET /api/artifacts/{id}/live/pull", s.authed(s.livePull))
+	m.HandleFunc("POST /api/artifacts/{id}/live/push", s.authed(s.livePush))
+	m.HandleFunc("POST /api/artifacts/{id}/live/cursor", s.authed(s.liveCursor))
+	m.HandleFunc("POST /api/artifacts/{id}/live/save", s.authed(s.liveSave))
 	m.HandleFunc("GET /api/artifacts/{id}/follow", s.authed(s.getFollow))
 	m.HandleFunc("PUT /api/artifacts/{id}/follow", s.authed(s.setFollow))
+	m.HandleFunc("GET /api/artifacts/{id}/viewers", s.authed(s.listViewers))
 	m.HandleFunc("GET /api/notifications", s.authed(s.listNotifications))
 	m.HandleFunc("GET /api/notifications/unread", s.authed(s.unreadNotifications))
 	m.HandleFunc("POST /api/notifications/read", s.authed(s.readNotifications))
 	m.HandleFunc("GET /api/notifications/prefs", s.authed(s.notifyPrefs))
 	m.HandleFunc("PUT /api/notifications/prefs", s.authed(s.saveNotifyPrefs))
 	m.HandleFunc("POST /api/notifications/webhook/test", s.authed(s.testWebhook))
+	m.HandleFunc("POST /api/notifications/digest", s.authed(s.sendDigest))
 	m.HandleFunc("GET /api/tags", s.authed(s.tags))
 	m.HandleFunc("GET /api/users/search", s.authed(s.searchUsers))
 	m.HandleFunc("GET /api/groups", s.authed(s.groups))
@@ -109,6 +117,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	}
 
 	m.HandleFunc("GET /embed/{id}", s.embed)
+	m.HandleFunc("GET /og/{file}", s.ogImage)
+	m.HandleFunc("GET /oembed", s.oembed)
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 		m.HandleFunc(method+" /api/", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"code": "not_found", "message": "no such endpoint"}})
@@ -120,7 +130,7 @@ func (s *Server) routes(m *http.ServeMux) {
 func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 	st := s.svc.Settings(r.Context())
 	count, _ := s.store.CountUsers(r.Context())
-	writeJSON(w, 200, map[string]any{
+	out := map[string]any{
 		"name":           st.InstanceName,
 		"version":        s.cfg.Version,
 		"public_url":     s.cfg.PublicURL.String(),
@@ -129,7 +139,7 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 		"accent_color":   st.AccentColor,
 		"logo_url":       st.LogoURL,
 		"password_login": s.cfg.PasswordLogin,
-		"signup":         s.cfg.PasswordLogin && (st.Signup || count == 0),
+		"signup":         s.cfg.PasswordLogin && !s.cfg.Demo.Enabled && (st.Signup || count == 0),
 		"setup_required": count == 0,
 		"oidc": map[string]any{
 			"enabled":       s.oidc != nil,
@@ -139,7 +149,11 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 		"ai_enabled":    s.ai != nil,
 		"allow_public":  st.AllowPublic,
 		"email_enabled": s.svc.Mail != nil,
-	})
+	}
+	if d := s.cfg.Demo; d.Enabled {
+		out["demo"] = map[string]any{"email": d.Email, "password": d.Password, "notice": d.Notice}
+	}
+	writeJSON(w, 200, out)
 	return nil
 }
 
@@ -175,6 +189,9 @@ func (s *Server) serveSPA(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "web app not built: run `make web`", http.StatusServiceUnavailable)
 		return
+	}
+	if id, ok := artifactRoute(p); ok {
+		index = s.withPreview(r, index, id)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")

@@ -69,11 +69,19 @@ type ArtifactDTO struct {
 	ForkedFrom   *ArtifactRef `json:"forked_from"`
 	Favorite     bool         `json:"favorite"`
 	CommentCount int          `json:"comment_count"`
+	ViewerCount  *int         `json:"viewer_count,omitempty"` // owner and editors only
 	CreatedAt    string       `json:"created_at"`
 	UpdatedAt    string       `json:"updated_at"`
 	DeletedAt    *string      `json:"deleted_at"`
 	URL          string       `json:"url"`
 	Files        []FileDTO    `json:"files,omitempty"`
+}
+
+// broadcast drops editor-only fields before d goes to everyone watching the artifact.
+func (d *ArtifactDTO) broadcast() *ArtifactDTO {
+	c := *d
+	c.ViewerCount = nil
+	return &c
 }
 
 type ShareDTO struct {
@@ -159,6 +167,34 @@ func refFor(actor *Actor, u *store.User) UserRef {
 		}
 	}
 	return r
+}
+
+// For returns c as refFor would show it to actor, for comments built for someone else.
+func (c *CommentDTO) For(actor *Actor) *CommentDTO {
+	if actor != nil && actor.User != nil && !actor.User.IsGuest() {
+		return c
+	}
+	hide := func(r UserRef) UserRef {
+		if r.Email == "" || (actor != nil && actor.User != nil && actor.User.ID == r.ID) {
+			return r
+		}
+		if r.Name == r.Email {
+			r.Name, _, _ = strings.Cut(r.Email, "@")
+		}
+		r.Email = ""
+		return r
+	}
+	out := *c
+	out.Author = hide(c.Author)
+	if c.ResolvedBy != nil {
+		r := hide(*c.ResolvedBy)
+		out.ResolvedBy = &r
+	}
+	out.Replies = make([]*CommentDTO, len(c.Replies))
+	for i, r := range c.Replies {
+		out.Replies[i] = r.For(actor)
+	}
+	return &out
 }
 
 func displayName(u *store.User) string {

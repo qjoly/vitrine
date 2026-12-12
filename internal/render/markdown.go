@@ -75,8 +75,11 @@ async function draw() {
   nodes.forEach((n) => { n.removeAttribute("data-processed"); n.textContent = n.dataset.src; });
   await mermaid.run({ nodes });
 }
-draw();
-new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+// One draw at a time: resetting a diagram mid-render breaks mermaid.
+let drawing = Promise.resolve();
+const redraw = () => (drawing = drawing.then(draw).catch(console.error));
+redraw();
+new MutationObserver(redraw).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 </script>`)
 	}
 	if hasCode {
