@@ -1,3 +1,5 @@
+<img src="web/public/favicon.svg" width="72" alt="Vitrine logo">
+
 # Vitrine
 
 [![CI](https://github.com/qjoly/vitrine/actions/workflows/ci.yml/badge.svg)](https://github.com/qjoly/vitrine/actions/workflows/ci.yml)
