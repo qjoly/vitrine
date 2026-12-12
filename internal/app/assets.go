@@ -82,6 +82,9 @@ func (s *Service) UploadAsset(ctx context.Context, a *store.Artifact, u *store.U
 	if u == nil {
 		return nil, &Error{Status: 401, Code: "unauthorized", Message: "sign in to upload files"}
 	}
+	if err := s.DemoPublic(a, u); err != nil {
+		return nil, err
+	}
 	name = cleanAssetName(name)
 	t := AssetType(contentType, name)
 	code, ok := assetTypes[t]
@@ -146,6 +149,9 @@ func (s *Service) ListAssets(ctx context.Context, a *store.Artifact, u *store.Us
 func (s *Service) DeleteAsset(ctx context.Context, a *store.Artifact, u *store.User, id string) error {
 	if u == nil {
 		return &Error{Status: 401, Code: "unauthorized", Message: "sign in to delete files"}
+	}
+	if err := s.DemoPublic(a, u); err != nil {
+		return err
 	}
 	asset, err := s.Store.Asset(ctx, a.ID, id)
 	if err == store.ErrNotFound {

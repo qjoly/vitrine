@@ -104,6 +104,9 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	if err != nil {
 		return nil, err
 	}
+	if err := s.DemoPublic(a, actor.User); err != nil {
+		return nil, err
+	}
 	body := strings.TrimSpace(in.Body)
 	if body == "" || len(body) > 10000 {
 		return nil, BadRequest("body must be 1-10000 characters")
@@ -155,6 +158,9 @@ func (s *Service) UpdateComment(ctx context.Context, actor *Actor, cid string, b
 	if err != nil {
 		return nil, err
 	}
+	if err := s.DemoPublic(a, actor.User); err != nil {
+		return nil, err
+	}
 	isAuthor := c.AuthorID == actor.UserID()
 	if body != nil {
 		if !isAuthor {
@@ -197,6 +203,9 @@ func (s *Service) DeleteComment(ctx context.Context, actor *Actor, cid string) e
 	}
 	a, role, err := s.Load(ctx, actor, c.ArtifactID, "viewer")
 	if err != nil {
+		return err
+	}
+	if err := s.DemoPublic(a, actor.User); err != nil {
 		return err
 	}
 	if c.AuthorID != actor.UserID() && role != "owner" {

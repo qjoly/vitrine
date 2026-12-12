@@ -21,11 +21,13 @@ func (s *Service) LinkPreview(ctx context.Context, id string) LinkPreview {
 	if err != nil || a.DeletedAt > 0 {
 		return p
 	}
+	// Demo visitors write org pages: their titles stay out of link cards.
+	hideOrg := st.HideOrgLinkPreviews || s.Cfg.Demo.Enabled
 	switch {
-	case a.Visibility == "public" && st.AllowPublic:
+	case a.Visibility == "public" && s.publicOpen(ctx):
 		u, _ := s.Store.User(ctx, a.OwnerID)
 		p.Owner = refFor(nil, u).Name
-	case (a.Visibility == "org" || a.Visibility == "public") && !st.HideOrgLinkPreviews:
+	case (a.Visibility == "org" || a.Visibility == "public") && !hideOrg:
 	default:
 		return p
 	}

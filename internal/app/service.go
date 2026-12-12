@@ -86,7 +86,7 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 			return "viewer", nil
 		}
 	}
-	if a.Visibility == "public" && s.Settings(ctx).AllowPublic {
+	if a.Visibility == "public" && s.publicOpen(ctx) {
 		return "viewer", nil
 	}
 	return "", nil
@@ -117,6 +117,11 @@ func (s *Service) Load(ctx context.Context, actor *Actor, id, need string) (*sto
 	}
 	if rank(role) < rank(need) {
 		return nil, role, Forbidden("this action needs %s access", need)
+	}
+	if rank(need) > rank("viewer") {
+		if err := s.DemoPublic(a, actor.User); err != nil {
+			return nil, role, err
+		}
 	}
 	return a, role, nil
 }
@@ -180,6 +185,7 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: refFor(actor, users[a.OwnerID]), Role: role,
 			VersionCount: a.VersionCount, Favorite: favs[a.ID], CommentCount: counts[a.ID],
 			CreatedAt: ts(a.CreatedAt), UpdatedAt: ts(a.UpdatedAt), DeletedAt: tsPtr(a.DeletedAt), URL: s.ArtifactURL(a.ID),
+			ReadOnly: s.DemoPublic(a, actor.User) != nil,
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
 			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))

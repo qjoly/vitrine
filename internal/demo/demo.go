@@ -37,6 +37,7 @@ type person struct {
 
 type artifact struct {
 	Key         string    `json:"key"`
+	ID          string    `json:"id"` // fixed id for links shared outside the demo; random when empty
 	Owner       string    `json:"owner"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
@@ -351,12 +352,24 @@ func (s *seeder) publish(ctx context.Context, a *artifact, i int, v version) err
 		if err != nil {
 			return err
 		}
-		d, err := s.svc.Create(ctx, actor, app.CreateInput{Title: a.Title, Description: a.Description, Icon: a.Icon, Tags: a.Tags,
-			Visibility: a.Visibility, Files: files, Message: v.Message, Label: v.Label})
+		vis := a.Visibility
+		if vis == "public" {
+			vis = "private" // demo mode refuses public links to everyone: set below, past the service
+		}
+		d, err := s.svc.Create(ctx, actor, app.CreateInput{ID: a.ID, Title: a.Title, Description: a.Description, Icon: a.Icon, Tags: a.Tags,
+			Visibility: vis, Files: files, Message: v.Message, Label: v.Label})
 		if err != nil {
 			return err
 		}
 		s.ids[a.Key] = d.ID
+		if a.Visibility == "public" {
+			art, err := s.svc.Store.Artifact(ctx, d.ID)
+			if err != nil {
+				return err
+			}
+			art.Visibility = "public"
+			return s.svc.Store.UpdateArtifact(ctx, art)
+		}
 		return nil
 	}
 	id := s.ids[a.Key]
