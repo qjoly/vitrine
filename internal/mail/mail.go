@@ -1,18 +1,22 @@
-// Package mail sends plain-text notification emails over SMTP, off the request path.
+// Package mail sends notification emails over SMTP, off the request path.
 package mail
 
 import (
 	"bytes"
 	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 	"unicode"
@@ -23,7 +27,14 @@ import (
 type Message struct {
 	To      string
 	Subject string
-	Body    string
+	Body    string   // plain text, always sent
+	HTML    string   // optional alternative
+	Inline  []Inline // images the HTML references as cid:<ID>
+}
+
+type Inline struct {
+	ID, Type, Name string
+	Data           []byte
 }
 
 // Sender queues messages; Send never blocks.
@@ -70,7 +81,7 @@ func (s *SMTP) deliver(m Message) error {
 	if err != nil {
 		return err
 	}
-	msg, err := Build(s.from, to, m.Subject, m.Body)
+	msg, err := Build(s.from, to, m)
 	if err != nil {
 		return err
 	}
@@ -138,8 +149,9 @@ func oneLine(s string) string {
 	}, s))
 }
 
-// Build renders an RFC 5322 message with a quoted-printable UTF-8 body.
-func Build(from, to *mail.Address, subject, body string) ([]byte, error) {
+// Build renders an RFC 5322 message: quoted-printable UTF-8 text, plus an HTML
+// alternative with its inline images when m.HTML is set.
+func Build(from, to *mail.Address, m Message) ([]byte, error) {
 	id := make([]byte, 12)
 	_, _ = rand.Read(id)
 	domain := "vitrine"
@@ -150,20 +162,92 @@ func Build(from, to *mail.Address, subject, body string) ([]byte, error) {
 	h := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
 	h("From", from.String())
 	h("To", to.String())
-	h("Subject", mime.QEncoding.Encode("utf-8", oneLine(subject)))
+	h("Subject", mime.QEncoding.Encode("utf-8", oneLine(m.Subject)))
 	h("Date", time.Now().Format(time.RFC1123Z))
 	h("Message-ID", "<"+hex.EncodeToString(id)+"@"+domain+">")
 	h("MIME-Version", "1.0")
-	h("Content-Type", "text/plain; charset=utf-8")
-	h("Content-Transfer-Encoding", "quoted-printable")
 	h("Auto-Submitted", "auto-generated")
+	if m.HTML == "" {
+		h("Content-Type", "text/plain; charset=utf-8")
+		h("Content-Transfer-Encoding", "quoted-printable")
+		b.WriteString("\r\n")
+		if err := writeQP(&b, m.Body); err != nil {
+			return nil, err
+		}
+		return b.Bytes(), nil
+	}
+	alt := multipart.NewWriter(&b)
+	h("Content-Type", `multipart/alternative; boundary="`+alt.Boundary()+`"`)
 	b.WriteString("\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	if _, err := qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n"))); err != nil {
+	if err := textPart(alt, "text/plain; charset=utf-8", m.Body); err != nil {
 		return nil, err
 	}
-	if err := qp.Close(); err != nil {
+	if len(m.Inline) == 0 {
+		if err := textPart(alt, "text/html; charset=utf-8", m.HTML); err != nil {
+			return nil, err
+		}
+	} else {
+		// The HTML and its images travel together in a multipart/related part.
+		bound := multipart.NewWriter(io.Discard).Boundary()
+		pw, err := alt.CreatePart(textproto.MIMEHeader{"Content-Type": {`multipart/related; boundary="` + bound + `"`}})
+		if err != nil {
+			return nil, err
+		}
+		rel := multipart.NewWriter(pw)
+		if err := rel.SetBoundary(bound); err != nil {
+			return nil, err
+		}
+		if err := textPart(rel, "text/html; charset=utf-8", m.HTML); err != nil {
+			return nil, err
+		}
+		for _, img := range m.Inline {
+			if err := imagePart(rel, img); err != nil {
+				return nil, err
+			}
+		}
+		if err := rel.Close(); err != nil {
+			return nil, err
+		}
+	}
+	if err := alt.Close(); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+func writeQP(w io.Writer, s string) error {
+	qp := quotedprintable.NewWriter(w)
+	if _, err := qp.Write([]byte(strings.ReplaceAll(s, "\n", "\r\n"))); err != nil {
+		return err
+	}
+	return qp.Close()
+}
+
+func textPart(w *multipart.Writer, ctype, s string) error {
+	pw, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {ctype}, "Content-Transfer-Encoding": {"quoted-printable"}})
+	if err != nil {
+		return err
+	}
+	return writeQP(pw, s)
+}
+
+func imagePart(w *multipart.Writer, img Inline) error {
+	pw, err := w.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {img.Type + `; name="` + img.Name + `"`},
+		"Content-Transfer-Encoding": {"base64"},
+		"Content-ID":                {"<" + img.ID + ">"},
+		"Content-Disposition":       {`inline; filename="` + img.Name + `"`},
+	})
+	if err != nil {
+		return err
+	}
+	enc := base64.StdEncoding.EncodeToString(img.Data)
+	for len(enc) > 76 {
+		if _, err := io.WriteString(pw, enc[:76]+"\r\n"); err != nil {
+			return err
+		}
+		enc = enc[76:]
+	}
+	_, err = io.WriteString(pw, enc+"\r\n")
+	return err
 }
