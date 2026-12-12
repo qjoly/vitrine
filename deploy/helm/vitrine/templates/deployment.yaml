@@ -61,6 +61,18 @@ spec:
             - name: VITRINE_ADMIN_EMAIL
               value: {{ . | quote }}
             {{- end }}
+            {{- if .Values.demo.enabled }}
+            - name: VITRINE_DEMO
+              value: "true"
+            - name: VITRINE_DEMO_EMAIL
+              value: {{ .Values.demo.email | quote }}
+            - name: VITRINE_DEMO_PASSWORD
+              value: {{ .Values.demo.password | quote }}
+            {{- with .Values.demo.notice }}
+            - name: VITRINE_DEMO_NOTICE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.oidc.issuer }}
             - name: VITRINE_OIDC_ISSUER
               value: {{ .Values.oidc.issuer | quote }}
@@ -141,6 +153,10 @@ spec:
                 secretKeyRef: { name: {{ $secretName }}, key: smtp-url, optional: true }
             {{- with .Values.smtp.from }}
             - name: VITRINE_SMTP_FROM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.smtp.digest }}
+            - name: VITRINE_DIGEST
               value: {{ . | quote }}
             {{- end }}
             - name: VITRINE_WEBHOOKS

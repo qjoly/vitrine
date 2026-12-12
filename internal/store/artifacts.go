@@ -385,8 +385,9 @@ func (s *Store) Favorites(ctx context.Context, userID string, ids []string) (map
 }
 
 func (s *Store) RecordView(ctx context.Context, userID, artifactID string) error {
-	_, err := s.q().Exec(ctx, `INSERT INTO artifact_views (user_id, artifact_id, viewed_at) VALUES (?, ?, ?)
-		ON CONFLICT (user_id, artifact_id) DO UPDATE SET viewed_at = excluded.viewed_at`, userID, artifactID, Now())
+	now := Now()
+	_, err := s.q().Exec(ctx, `INSERT INTO artifact_views (user_id, artifact_id, viewed_at, first_viewed_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, artifact_id) DO UPDATE SET viewed_at = excluded.viewed_at`, userID, artifactID, now, now)
 	return err
 }
 

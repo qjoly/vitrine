@@ -198,7 +198,7 @@ func (s *Service) Update(ctx context.Context, actor *Actor, id string, in PatchI
 	}
 	d, err := s.View(ctx, actor, a)
 	if err == nil {
-		s.publish(a.ID, "meta", d)
+		s.publish(a.ID, "meta", d.broadcast())
 	}
 	return d, err
 }
@@ -311,7 +311,7 @@ func (s *Service) metaOnly(ctx context.Context, actor *Actor, a *store.Artifact,
 	if err != nil {
 		return nil, nil, err
 	}
-	s.publish(a.ID, "meta", d)
+	s.publish(a.ID, "meta", d.broadcast())
 	return d, d.Version, nil
 }
 
@@ -325,7 +325,7 @@ func (s *Service) afterVersion(ctx context.Context, actor *Actor, id string, v *
 		return nil, nil, err
 	}
 	s.Audit(ctx, actor, "artifact.version", "artifact", a.ID, a.Title, map[string]any{"version": v.Number})
-	s.publish(a.ID, "version", map[string]any{"artifact": d, "version": d.Version})
+	s.publish(a.ID, "version", map[string]any{"artifact": d.broadcast(), "version": d.Version})
 	s.notifyVersion(ctx, actor, a, v)
 	return d, d.Version, nil
 }

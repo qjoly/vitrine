@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://vitrine-demo.mocha.thoughtless.eu"><b>Live demo</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-your-ai">Connect your AI</a> ·
   <a href="#features">Features</a> ·
@@ -55,6 +56,7 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
   the model iterates.
 - **Live co-editing**: editors change the code together in the browser, with each other's cursors and a live
   preview; edits are saved as versions.
+- **Export**: download any page as a PDF (slides one per page) or a full-page PNG, to send it outside Vitrine.
 - **HTML, React, Markdown, SVG**: `index.html`, `App.jsx` (compiled server-side, npm imports via esm.sh),
   `.md` documents with callouts and Mermaid.
 - **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows
@@ -63,8 +65,10 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
   live rooms, uploads, optional AI, dictation and reading aloud, comments and the viewer's Share/Comment buttons, people and theme. `localStorage` just works. Pages written for Claude.ai (`window.storage`, `window.claude`) run unchanged.
 - **Collaboration**: comments pinned to elements, favorites, tags, templates, forks, trash, files copied
   between artifacts, notifications (in the app, by email when SMTP is set, and to a Slack, Discord, ntfy or signed JSON webhook)
-  on artifacts you own or follow.
+  on artifacts you own or follow, who has seen your pages, and a weekly email digest.
 - **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
+- **Link previews**: pasted links unfurl in Slack, Teams, Discord or Notion with a generated card image and oEmbed;
+  private pages show a generic card.
 - **Auth**: native OIDC (groups → admin/allowed), local accounts, guests who only see what is shared with them,
   personal tokens, OAuth 2.1 for MCP clients.
 - **Ops**: single binary, SQLite or Postgres, audit log, Helm chart.
@@ -88,6 +92,23 @@ docker compose -f deploy/docker-compose.yml up --build
 
 Kubernetes: `helm install vitrine deploy/helm/vitrine --set publicUrl=https://vitrine.example.com`
 (see `deploy/helm/vitrine/values.yaml`).
+
+### Try the demo
+
+Open the public demo at **[vitrine-demo.mocha.thoughtless.eu](https://vitrine-demo.mocha.thoughtless.eu)** and click
+**Enter the demo**. It resets every night at 03:00 (Paris time).
+
+Demo mode starts a sample team workspace: pages with version history, comments, live data, and one shared account
+shown on the login page. To run it locally:
+
+```bash
+docker run --rm -p 8080:8080 -e VITRINE_PUBLIC_URL=http://localhost:8080 -e VITRINE_DEMO=true \
+  -e VITRINE_DEMO_NOTICE="Resets on every restart." ghcr.io/qjoly/vitrine:latest
+```
+
+Open http://localhost:8080 and click **Enter the demo**. The showcase is only seeded on an empty database, so without
+a volume every restart starts fresh. Sign-up, public links, webhooks, email and AI are off, and the shared account
+cannot change its password, email or profile. With Helm: `--set demo.enabled=true --set persistence.enabled=false`.
 
 ## Connect your AI
 
@@ -126,6 +147,9 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_PASSWORD_LOGIN` | `true` | Allow email/password accounts |
 | `VITRINE_SIGNUP` | `false` | Allow self-registration |
 | `VITRINE_ADMIN_EMAIL` / `_PASSWORD` | | Bootstrap admin, created at startup if missing |
+| `VITRINE_DEMO` | `false` | Public demo: a shared account shown on the login page, a seeded showcase, and sign-up, public links, webhooks, email and AI turned off |
+| `VITRINE_DEMO_EMAIL` / `_PASSWORD` | `demo@example.com` / `vitrine-demo` | The shared demo account (password: 10 characters or more) |
+| `VITRINE_DEMO_NOTICE` | | Shown in the demo banner, e.g. `Resets every night.` |
 | `VITRINE_ALLOW_PUBLIC` | `true` | Allow public links |
 | `VITRINE_ARTIFACT_NETWORK` | `cdn` | Network allowed to pages: `cdn` (known CDNs), `open`, `none` |
 | `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call |
@@ -138,6 +162,7 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_AI_RATE_LIMIT` | `20` | AI calls per user per minute |
 | `VITRINE_SMTP_URL` | | `smtp://user:pass@host:587` (STARTTLS) or `smtps://…:465` — enables notification emails |
 | `VITRINE_SMTP_FROM` | | Sender, e.g. `Vitrine <vitrine@example.com>` (required with `VITRINE_SMTP_URL`) |
+| `VITRINE_DIGEST` | `mon 08:00` | When the weekly digest email goes out (UTC weekday and time), or `off` |
 | `VITRINE_WEBHOOKS` | `true` | Let members send their notifications to a webhook |
 | `VITRINE_WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private and loopback addresses (self-hosted chat) |
 | `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |

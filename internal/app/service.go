@@ -96,6 +96,10 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 func (s *Service) Load(ctx context.Context, actor *Actor, id, need string) (*store.Artifact, string, error) {
 	a, err := s.Store.Artifact(ctx, id)
 	if err == store.ErrNotFound {
+		// Signed out, unknown ids look like private ones.
+		if actor.User == nil {
+			return nil, "", Unauthorized()
+		}
 		return nil, "", NotFound("artifact")
 	}
 	if err != nil {
@@ -151,6 +155,10 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 	if err != nil {
 		return nil, err
 	}
+	viewers, err := s.Store.ViewerCounts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	roles := map[string]string{}
 	if actor.User != nil {
 		if roles, err = s.Store.ShareRoles(ctx, ids, actor.User.ID, actor.User.Groups); err != nil {
@@ -175,6 +183,10 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
 			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))
+		}
+		if rank(role) >= rank("editor") {
+			n := viewers[a.ID]
+			d.ViewerCount = &n
 		}
 		if a.ForkedFrom != "" {
 			// The source's title only shows to those who may still open it.

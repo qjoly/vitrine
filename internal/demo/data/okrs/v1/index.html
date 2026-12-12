@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platform OKRs · Q4 2026</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: var(--vt-space-6); align-items: start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+    .objective-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--vt-space-4); }
+    .objective-head h2 { font-family: var(--vt-font-sans); font-size: var(--vt-text-md); font-weight: 600; letter-spacing: -0.01em; }
+    .owner { display: inline-flex; align-items: center; gap: var(--vt-space-2); font-size: var(--vt-text-sm); color: var(--vt-muted); margin-top: var(--vt-space-1); }
+    .overall { display: flex; align-items: center; gap: var(--vt-space-3); margin: var(--vt-space-4) 0 var(--vt-space-2); }
+    .overall .vt-progress { flex: 1; }
+    .overall b { font-variant-numeric: tabular-nums; font-size: var(--vt-text-sm); width: 3.5ch; text-align: right; }
+    .kr { display: grid; grid-template-columns: minmax(0, 1fr) 88px auto; gap: var(--vt-space-2) var(--vt-space-4); align-items: center; padding: var(--vt-space-3) 0; border-top: 1px solid var(--vt-border); }
+    .kr:first-child { border-top: 0; }
+    .kr__title { font-size: var(--vt-text-sm); color: var(--vt-ink); }
+    .kr__range { grid-column: 1; font-size: var(--vt-text-xs); color: var(--vt-muted); font-variant-numeric: tabular-nums; }
+    .kr .vt-progress { grid-column: 2; grid-row: 1 / span 2; }
+    .kr__value { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: var(--vt-space-2); font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .kr__value input { width: 84px; min-height: 32px; padding: 4px 8px; font-size: var(--vt-text-sm); text-align: right; }
+    .checkin { display: grid; grid-template-columns: auto 1fr; gap: var(--vt-space-3); padding: var(--vt-space-4) 0; border-top: 1px solid var(--vt-border); }
+    .checkin:first-child { border-top: 0; padding-top: 0; }
+    .checkin p { font-size: var(--vt-text-sm); color: var(--vt-ink-2); line-height: 1.55; overflow-wrap: anywhere; }
+    .checkin small { display: block; margin-bottom: 2px; font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .checkin small b { color: var(--vt-ink); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container vt-container--wide vt-stack vt-stack--lg">
+      <header class="vt-stack vt-stack--sm">
+        <span class="vt-eyebrow">Platform · OKRs · Q4 2026</span>
+        <h1 id="headline">Platform OKRs</h1>
+        <p class="vt-lead" id="lead">Key results update live: change a current value and everyone sees it.</p>
+      </header>
+
+      <section class="vt-stat-row" id="stats" aria-label="Summary">
+        <div class="vt-stat"><span class="vt-stat__label">Overall progress</span><span class="vt-stat__value vt-skeleton" style="height: 40px; width: 96px"></span></div>
+      </section>
+
+      <div class="layout">
+        <section class="vt-stack" id="objectives" aria-label="Objectives">
+          <div class="vt-skeleton" style="height: 220px"></div>
+          <div class="vt-skeleton" style="height: 220px"></div>
+        </section>
+
+        <aside class="vt-card" id="checkins-card">
+          <div class="vt-card__header">
+            <div><h2 class="vt-card__title">Check-ins</h2><p class="vt-card__meta">Weekly notes from the objective owners</p></div>
+          </div>
+          <form class="vt-stack vt-stack--sm" id="checkin-form">
+            <label class="vt-sr-only" for="note">Check-in note</label>
+            <textarea class="vt-textarea" id="note" rows="3" placeholder="What moved this week, what is blocked?" required></textarea>
+            <div class="vt-cluster vt-cluster--between">
+              <span class="vt-hint" id="checkin-hint">Saved with today's overall progress.</span>
+              <button class="vt-btn vt-btn--primary vt-btn--sm" type="submit">Check in</button>
+            </div>
+          </form>
+          <div class="vt-mt-4" id="checkins"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <div class="vt-toast-region" id="toasts"></div>
+
+  <script type="module">
+    const vt = window.vitrine;
+    const db = vt?.db;
+    const $ = (id) => document.getElementById(id);
+    const num = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+    const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
+    const CONFIDENCE = { "on-track": ["On track", "success"], "at-risk": ["At risk", "warning"], "off-track": ["Off track", "danger"] };
+
+    if (!db) {
+      $("objectives").innerHTML = `<div class="vt-empty"><p class="vt-empty__title">Sign in to see the OKRs</p><p>This page reads its key results from the page database.</p></div>`;
+      $("stats").hidden = $("checkins-card").hidden = true;
+      throw new Error("no page database");
+    }
+
+    let objectives = [], krs = [], checkins = [], people = {};
+    const progress = (k) => {
+      const span = k.target - k.start;
+      return span === 0 ? 100 : Math.round(Math.max(0, Math.min(1, (k.current - k.start) / span)) * 100);
+    };
+    const avg = (xs) => (xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : 0);
+    const krsOf = (o) => krs.filter((k) => k.objective === o.id).sort((a, b) => a.order - b.order);
+    const objectiveProgress = (o) => avg(krsOf(o).map(progress));
+    const initials = (n) => String(n || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+    function el(tag, attrs = {}, ...children) {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") e.className = v;
+        else if (k === "style") e.style.cssText = v;
+        else e.setAttribute(k, v);
+      }
+      for (const c of children) if (c != null) e.append(c);
+      return e;
+    }
+
+    async function resolvePeople() {
+      const ids = [...new Set([...objectives.map((o) => o.owner), ...checkins.map((c) => c.by)].filter(Boolean))];
+      const missing = ids.filter((id) => !people[id]);
+      if (missing.length) Object.assign(people, await vt.user.profiles(missing));
+    }
+
+    function render() {
+      const scores = objectives.map(objectiveProgress);
+      const overall = avg(scores);
+      const onTrack = objectives.filter((o) => o.confidence === "on-track").length;
+      const risky = objectives.filter((o) => o.confidence !== "on-track");
+      $("headline").textContent = `${onTrack} of ${objectives.length} objectives on track`;
+      $("lead").textContent = risky.length
+        ? `${overall}% of the way overall. ${risky.map((o) => o.title).join(" and ")} needs attention before the quarter closes.`
+        : `${overall}% of the way overall, with every objective on track.`;
+
+      const last = checkins[0];
+      $("stats").replaceChildren(
+        stat("Overall progress", overall, "%"),
+        stat("On track", onTrack, ` / ${objectives.length}`),
+        stat("Key results", krs.length),
+        stat("Last check-in", last ? day.format(last.at) : "—"),
+      );
+
+      $("objectives").replaceChildren(...objectives.map((o) => objectiveCard(o)));
+      $("checkins").replaceChildren(...(checkins.length ? checkins.map(checkinRow) : [el("p", { class: "vt-hint" }, "No check-ins yet.")]));
+    }
+
+    function stat(label, value, unit) {
+      return el("div", { class: "vt-stat" },
+        el("span", { class: "vt-stat__label" }, label),
+        el("span", { class: "vt-stat__value" }, String(value), unit ? el("small", {}, unit) : null));
+    }
+
+    function objectiveCard(o) {
+      const p = objectiveProgress(o);
+      const [label, tone] = CONFIDENCE[o.confidence] ?? CONFIDENCE["on-track"];
+      const owner = people[o.owner];
+      const bar = el("div", { class: `vt-progress vt-progress--${tone}`, style: `--value:${p}` }, el("span"));
+      return el("article", { class: "vt-card", id: `objective-${o.id}` },
+        el("div", { class: "objective-head" },
+          el("div", {},
+            el("h2", {}, o.title),
+            el("span", { class: "owner" }, el("span", { class: "vt-avatar vt-avatar--sm" }, initials(owner?.name)), owner?.name || "Someone"))),
+        el("div", { class: "overall" }, bar, el("b", {}, `${p}%`), el("span", { class: `vt-badge vt-badge--${tone} vt-badge--dot` }, label)),
+        el("div", {}, ...krsOf(o).map(krRow)));
+    }
+
+    function krRow(k) {
+      const input = el("input", { class: "vt-input vt-num", type: "number", step: "any", value: String(k.current), "aria-label": `Current value of ${k.title}` });
+      input.addEventListener("change", () => {
+        const v = Number(input.value);
+        if (Number.isFinite(v)) save(db.doc(`krs/${k.id}`).update({ current: v }), "Key result updated");
+      });
+      return el("div", { class: "kr", id: `kr-${k.id}` },
+        el("span", { class: "kr__title" }, k.title),
+        el("span", { class: "kr__range" }, `${num.format(k.start)} → ${num.format(k.target)} ${k.unit} · ${progress(k)}%`),
+        el("div", { class: "vt-progress vt-progress--sm", style: `--value:${progress(k)}` }, el("span")),
+        el("label", { class: "kr__value" }, input, el("span", {}, k.unit)));
+    }
+
+    function checkinRow(c) {
+      const who = people[c.by]?.name || "Someone";
+      return el("div", { class: "checkin" },
+        el("span", { class: "vt-avatar vt-avatar--sm" }, initials(who)),
+        el("div", {},
+          el("small", {}, el("b", {}, who), ` · ${day.format(c.at)} · ${c.progress}% overall`),
+          el("p", {}, c.note)));
+    }
+
+    async function save(p, message) {
+      try { await p; toast(message); }
+      catch (e) { toast(e.message || "Could not save", true); }
+    }
+
+    function toast(text, error) {
+      const t = el("div", { class: `vt-toast ${error ? "vt-toast--danger" : "vt-toast--success"}` }, text);
+      $("toasts").append(t);
+      setTimeout(() => t.remove(), 2400);
+    }
+
+    $("checkin-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const note = $("note").value.trim();
+      if (!note) return;
+      const overall = avg(objectives.map(objectiveProgress));
+      save(db.collection("checkins").add({ note, by: db.uid, at: Date.now(), progress: overall }).then(() => ($("note").value = "")), "Checked in");
+    });
+
+    const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    let pending;
+    const refresh = () => { clearTimeout(pending); pending = setTimeout(async () => { await resolvePeople(); render(); }, 20); };
+    db.collection("objectives").orderBy("order").onSnapshot((s) => { objectives = docs(s); refresh(); });
+    db.collection("krs").onSnapshot((s) => { krs = docs(s); refresh(); });
+    db.collection("checkins").orderBy("at", "desc").limit(20).onSnapshot((s) => { checkins = docs(s); refresh(); });
+  </script>
+</body>
+</html>

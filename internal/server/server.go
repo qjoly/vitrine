@@ -45,6 +45,8 @@ type Server struct {
 	spa        fs.FS
 	kit        fs.FS
 	skill      fs.FS
+
+	digestLimit *ai.Limiter // digests sent on request, per user
 }
 
 type Options struct {
@@ -70,6 +72,7 @@ func New(o Options) *Server {
 	if svc.Cfg.OIDC.Enabled() {
 		s.oidc = auth.NewOIDC(svc.Cfg.OIDC, svc.Cfg.PublicURL.String())
 	}
+	s.digestLimit = ai.NewLimiter(5, time.Hour)
 	s.mcp = mcp.New(svc, svc.Cfg.Version)
 	return s
 }

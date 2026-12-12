@@ -85,6 +85,9 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || u.System {
 		return app.NotFound("user")
 	}
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	me := actorOf(r).User
 	details := map[string]any{}
 	if in.Name != nil {
@@ -138,6 +141,9 @@ func (s *Server) adminDeleteUser(w http.ResponseWriter, r *http.Request) error {
 	u, err := s.store.User(r.Context(), r.PathValue("id"))
 	if err != nil || u.System {
 		return app.NotFound("user")
+	}
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
 	}
 	me := actorOf(r).User
 	if u.ID == me.ID {
