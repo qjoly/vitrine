@@ -69,6 +69,13 @@ export function RequireAuth({ children, admin }: { children: ReactNode; admin?: 
   return <>{children}</>;
 }
 
+// OptionalAuth also lets signed-out visitors in; the page sends them to sign in when the API refuses them.
+export function OptionalAuth({ children }: { children: ReactNode }) {
+  const { loading } = useAuth();
+  if (loading) return <BootScreen />;
+  return <>{children}</>;
+}
+
 export function BootScreen() {
   return (
     <div style={{ height: "100%", display: "grid", placeItems: "center" }}>

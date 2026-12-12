@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { ApiError, api, errorMessage, type Artifact, type ArtifactDetail, type FileEntry, type LiveFile } from "../../api";
 import CodeEditor, { langFromPath } from "../../components/CodeEditor";
 import { CopyToDialog } from "../../components/CopyToDialog";
+import { useAuth } from "../../lib/auth";
 import { formatBytes } from "../../lib/format";
 import { liveSync, peerColor, useLiveHub, useLivePeers, type LiveHub } from "../../lib/live";
 import { useToast } from "../../lib/toast";
@@ -40,6 +41,7 @@ export default function CodePanel({
   const [newName, setNewName] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const nav = useNavigate();
+  const { user } = useAuth();
   const editable = canEdit && !isOld;
   // Editors of the latest version edit together; changes are saved as versions.
   const hub = useLiveHub(editable ? artifact.id : null);
@@ -99,7 +101,7 @@ export default function CodePanel({
 
   const file = all.find((f) => f.path === path);
   const entry = ENTRY.find((e) => (files ?? []).some((f) => f.path === e));
-  const copyable = !isOld && !!path && path !== entry && (files ?? []).some((f) => f.path === path);
+  const copyable = !!user && !isOld && !!path && path !== entry && (files ?? []).some((f) => f.path === path);
 
   useEffect(() => {
     if (hub || !path || !file || orig[path] !== undefined || added.includes(path) || !isText(file)) return;

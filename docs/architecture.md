@@ -51,6 +51,8 @@ Auth: session cookie `vitrine_session` (HttpOnly, SameSite=Lax) or `Authorizatio
 Mutations with a cookie must send `Content-Type: application/json` (or multipart for imports)
 and a same-origin `Origin` header. Errors: `{"error": {"code": "not_found", "message": "…"}}`.
 Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too_large`, `internal`.
+Signed out, an artifact that is not public answers `401` whether it exists or not; public ones open read-only
+in the viewer (`/a/{id}`), and live events reach such visitors without emails.
 
 ### Shapes
 

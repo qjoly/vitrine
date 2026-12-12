@@ -276,7 +276,7 @@ export const api = {
     if (title) f.set("title", title);
     return request<Artifact>("/api/artifacts/import", { form: f, method: "POST" });
   },
-  get: (id: string) => request<ArtifactDetail>(`/api/artifacts/${enc(id)}`),
+  get: (id: string, o: { quiet401?: boolean } = {}) => request<ArtifactDetail>(`/api/artifacts/${enc(id)}`, o),
   update: (id: string, b: Partial<Pick<Artifact, "title" | "description" | "icon" | "tags" | "visibility" | "is_template">>) =>
     request<Artifact>(`/api/artifacts/${enc(id)}`, { method: "PATCH", body: b }),
   trash: (id: string) => request<void>(`/api/artifacts/${enc(id)}`, { method: "DELETE" }),
