@@ -101,7 +101,8 @@ See `deploy/helm/vitrine/values.yaml` for every value. `latest` is the newest re
 ### Try the demo
 
 Open the public demo at **[vitrine-demo.mocha.thoughtless.eu](https://vitrine-demo.mocha.thoughtless.eu)** and click
-**Enter the demo**. It resets every night at 03:00 (Paris time).
+**Enter the demo**. It resets every night at 03:00 (Paris time). To share it, link its public
+[welcome page](https://vitrine-demo.mocha.thoughtless.eu/a/welcome): it opens signed out.
 
 Demo mode starts a sample team workspace: pages with version history, comments, live data, and one shared account
 shown on the login page. To run it locally:

@@ -174,7 +174,7 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 	}
 	// What the viewer may do, for the page to offer only those controls (the server still enforces).
 	edit := role == "owner" || role == "editor"
-	b["can"] = map[string]bool{"data.write": u != nil, "files.write": edit, "assets.write": edit, "people.add": role == "owner"}
+	b["can"] = map[string]bool{"data.write": u != nil && s.svc.DemoPublic(a, u) == nil, "files.write": edit, "assets.write": edit, "people.add": role == "owner"}
 	return b
 }
 
@@ -349,6 +349,10 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 	case segs[0] == "room" && len(segs) == 1 && r.Method == http.MethodGet:
 		s.roomStream(w, r, c, u)
 	case segs[0] == "room" && len(segs) == 2 && r.Method == http.MethodPost:
+		if err := s.svc.DemoPublic(a, u); err != nil {
+			fail(err)
+			return
+		}
 		s.roomCall(w, r, c, segs[1])
 	case segs[0] == "db" && len(segs) == 2:
 		x, err := s.svc.DBAccessForView(ctx, c)

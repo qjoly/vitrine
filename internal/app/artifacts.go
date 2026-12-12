@@ -38,6 +38,8 @@ func (s *Service) List(ctx context.Context, actor *Actor, in ListInput) ([]*Arti
 }
 
 type CreateInput struct {
+	// ID is chosen by the demo seed for stable links; REST and MCP never set it.
+	ID          string `json:"-"`
 	Title       string
 	Description string
 	Icon        string
@@ -107,7 +109,7 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 		in.Title = GuessTitle(in.Files)
 	}
 	a := &store.Artifact{
-		OwnerID: actor.User.ID, Title: clip(in.Title, 200), Description: clip(in.Description, 2000), Icon: in.Icon,
+		ID: in.ID, OwnerID: actor.User.ID, Title: clip(in.Title, 200), Description: clip(in.Description, 2000), Icon: in.Icon,
 		Tags: normalizeTags(in.Tags), Visibility: in.Visibility, IsTemplate: in.IsTemplate,
 	}
 	nv := s.newVersion(actor, in.Files)

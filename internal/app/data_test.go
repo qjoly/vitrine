@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/qjoly/vitrine/internal/config"
 	"github.com/qjoly/vitrine/internal/db"
 	"github.com/qjoly/vitrine/internal/events"
 	"github.com/qjoly/vitrine/internal/store"
@@ -22,7 +23,7 @@ func TestKVQuotaCountsOverwrites(t *testing.T) {
 	if err := d.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{Store: store.New(d), Events: events.New(), Log: slog.New(slog.DiscardHandler)}
+	s := &Service{Cfg: &config.Config{}, Store: store.New(d), Events: events.New(), Log: slog.New(slog.DiscardHandler)}
 	u := &store.User{Email: "ada@example.com"}
 	if err := s.Store.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)

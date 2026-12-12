@@ -157,10 +157,13 @@ func (s *Service) DataDelete(ctx context.Context, actor *Actor, id, scope, key s
 	if sc == "shared" && rank(role) < rank("editor") {
 		return Forbidden("deleting shared data needs editor access")
 	}
-	return s.kvDelete(ctx, a.ID, sc, key)
+	return s.kvDelete(ctx, a.ID, sc, key, actor.UserID())
 }
 
 func (s *Service) kvWrite(ctx context.Context, artifactID, scope, key string, value json.RawMessage, by string) error {
+	if err := s.demoPublicIDs(ctx, artifactID, by); err != nil {
+		return err
+	}
 	if key == "" || len(key) > maxKeyLen {
 		return BadRequest("key must be 1-%d bytes", maxKeyLen)
 	}
@@ -210,7 +213,10 @@ func (s *Service) kvQuota(ctx context.Context, artifactID, scope, key string, si
 	return check(scope, maxUserKeys, maxUserData, "your storage for this artifact is full")
 }
 
-func (s *Service) kvDelete(ctx context.Context, artifactID, scope, key string) error {
+func (s *Service) kvDelete(ctx context.Context, artifactID, scope, key, by string) error {
+	if err := s.demoPublicIDs(ctx, artifactID, by); err != nil {
+		return err
+	}
 	if err := s.Store.KVDelete(ctx, artifactID, scope, key); err != nil {
 		return err
 	}
@@ -280,7 +286,7 @@ func (s *Service) RuntimeKVDelete(ctx context.Context, c *ViewClaims, scope, key
 	if err != nil {
 		return err
 	}
-	return s.kvDelete(ctx, c.A, sc, key)
+	return s.kvDelete(ctx, c.A, sc, key, c.U)
 }
 
 // LocalStorageSnapshot returns the persisted localStorage shim for a viewer.

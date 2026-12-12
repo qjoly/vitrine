@@ -1296,6 +1296,84 @@
      }
     }
    ]
+  },
+  {
+   "key": "welcome",
+   "id": "welcome",
+   "owner": "lucas",
+   "title": "Your AI makes the pages. Vitrine gives them a home.",
+   "description": "Self-hosted and open source: share the dashboards, docs, decks and small apps your AI publishes over MCP from Claude, Codex or Mistral.",
+   "icon": "🪟",
+   "tags": [
+    "vitrine",
+    "getting-started"
+   ],
+   "visibility": "public",
+   "versions": [
+    {
+     "ago": "9d",
+     "by": "lucas",
+     "via": "mcp",
+     "client": "Claude Code",
+     "message": "Public welcome page for people arriving from a social post",
+     "dir": "welcome"
+    },
+    {
+     "ago": "8d20h",
+     "by": "lucas",
+     "via": "mcp",
+     "client": "Claude Code",
+     "message": "Name the agents that publish here",
+     "file": "index.html",
+     "edits": [
+      {
+       "old": "Your AI builds dashboards, docs, decks and small apps in minutes.",
+       "new": "Claude, Codex and Mistral build dashboards, docs, decks and small apps in minutes."
+      }
+     ]
+    }
+   ],
+   "comments": [
+    {
+     "ago": "8d23h",
+     "by": "maya",
+     "body": "Could the intro name the agents that work with it? People will ask whether it is Claude only.",
+     "anchor": {
+      "selector": "#intro",
+      "text": "Your AI builds dashboards, docs, decks and small apps in minutes."
+     },
+     "replies": [
+      {
+       "ago": "8d20h",
+       "by": "lucas",
+       "body": "Done in v2: Claude, Codex and Mistral are in the first sentence now."
+      }
+     ],
+     "resolved": {
+      "ago": "8d20h",
+      "user": "lucas"
+     }
+    },
+    {
+     "ago": "6d",
+     "by": "tom",
+     "body": "Shared it in our engineering channel: the link unfurls with the title and a card, and it opens without signing in.",
+     "anchor": {
+      "selector": "#this-page",
+      "text": "This page is a Vitrine artifact"
+     }
+    }
+   ],
+   "views": [
+    {
+     "ago": "6d",
+     "user": "tom"
+    },
+    {
+     "ago": "5d",
+     "user": "maya"
+    }
+   ]
   }
  ]
 }

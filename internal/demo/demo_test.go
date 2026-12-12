@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/auth"
@@ -114,6 +115,41 @@ func TestSeedShowcase(t *testing.T) {
 	again, _, _ := svc.Store.ListArtifacts(ctx, store.ListParams{UserID: me.ID, Filter: "all", Limit: 100})
 	if len(again) != len(arts) {
 		t.Fatalf("second seed changed the artifacts: %d then %d", len(arts), len(again))
+	}
+}
+
+// The public showcase keeps its link through the nightly reset and stays as seeded.
+func TestSeedPublicShowcase(t *testing.T) {
+	ctx := context.Background()
+	var first *store.Artifact
+	for range 2 {
+		svc := newService(t) // a fresh database, as after the nightly reset
+		if err := Seed(ctx, svc); err != nil {
+			t.Fatal(err)
+		}
+		a, err := svc.Store.Artifact(ctx, "welcome")
+		if err != nil {
+			t.Fatal(err)
+		}
+		owner, _ := svc.Store.User(ctx, a.OwnerID)
+		if a.Visibility != "public" || owner == nil || svc.IsDemoAccount(owner) {
+			t.Fatalf("welcome: visibility %q, owner %v", a.Visibility, owner)
+		}
+		if n := utf8.RuneCountInString(a.Description); n == 0 || n > 160 {
+			t.Fatalf("description for link cards: %d characters", n)
+		}
+		if role, _ := svc.Role(ctx, a, &app.Actor{}); role != "viewer" {
+			t.Fatalf("signed-out role: %q", role)
+		}
+		keys, _, _ := svc.Store.KVCount(ctx, a.ID, "")
+		docs, _, _ := svc.Store.DocUsage(ctx, a.ID, "")
+		if keys+docs > 0 {
+			t.Fatalf("the showcase is static: %d keys, %d documents", keys, docs)
+		}
+		if first != nil && (a.Title != first.Title || a.VersionCount != first.VersionCount) {
+			t.Fatalf("reseed changed the showcase: %q v%d, then %q v%d", first.Title, first.VersionCount, a.Title, a.VersionCount)
+		}
+		first = a
 	}
 }
 

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vitrine: a home for the pages your AI makes</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .wrap { display: flex; flex-direction: column; gap: clamp(72px, 10vw, 128px); }
+    .st { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .i { width: 18px; height: 18px; flex: none; }
+
+    .hero { display: grid; gap: clamp(32px, 5vw, 64px); grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; padding-top: clamp(8px, 3vw, 40px); }
+    .hero h1 { max-width: 13ch; }
+    .hero .vt-lead { max-width: 52ch; }
+    .note { display: flex; align-items: flex-start; gap: var(--vt-space-2); font-size: var(--vt-text-sm); color: var(--vt-muted); }
+    .note::before { content: ""; width: 6px; height: 6px; margin-top: .6em; border-radius: 50%; background: var(--vt-success); flex: none; }
+    @media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+
+    .agent { margin: 0; border: 1px solid var(--vt-border); border-radius: var(--vt-radius-xl); background: var(--vt-surface); box-shadow: var(--vt-shadow-lg); overflow: hidden; }
+    .agent__bar { display: flex; align-items: center; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--vt-border); background: var(--vt-bg-subtle); font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .agent__bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--vt-surface-3); }
+    .agent__bar span { margin-left: auto; font-weight: 500; }
+    .agent__body { display: grid; gap: 14px; padding: 20px; font: 400 13px/1.6 var(--vt-font-mono); color: var(--vt-ink-2); }
+    .agent__body p { margin: 0; }
+    .prompt { color: var(--vt-ink); }
+    .prompt b { color: var(--vt-accent-text); font-weight: 600; }
+    .call { display: grid; gap: 2px; padding-left: 14px; border-left: 2px solid var(--vt-accent-border); }
+    .call__name { color: var(--vt-accent-text); font-weight: 600; }
+    .call dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 16px; margin: 0; }
+    .call dt { color: var(--vt-muted); }
+    .call dd { margin: 0; color: var(--vt-ink); overflow-wrap: anywhere; }
+    .done { display: grid; gap: 2px; color: var(--vt-success-text); }
+    .done a { color: var(--vt-ink-2); overflow-wrap: anywhere; text-decoration-color: var(--vt-border-strong); }
+
+    .head { display: grid; gap: var(--vt-space-3); max-width: 60ch; }
+    .head h2, .host h2 { font-size: clamp(2rem, 6vw, var(--vt-text-4xl)); }
+    .head p { color: var(--vt-ink-2); }
+
+    .kinds { margin-top: var(--vt-space-8); }
+    .kind { display: flex; flex-direction: column; gap: var(--vt-space-3); }
+    .kind h3 { font-size: var(--vt-text-base); font-weight: 600; letter-spacing: -0.01em; }
+    .kind p { font-size: var(--vt-text-sm); color: var(--vt-ink-2); line-height: 1.55; }
+    .mini { position: relative; height: 112px; margin-bottom: var(--vt-space-2); border-radius: var(--vt-radius); background: var(--vt-bg-subtle); border: 1px solid var(--vt-border); overflow: hidden; }
+    .mini--dash { display: flex; align-items: flex-end; gap: 6px; padding: 16px 16px 14px; }
+    .mini--dash i { flex: 1; height: var(--h); border-radius: 3px 3px 0 0; background: var(--vt-chart-1); opacity: .35; }
+    .mini--dash i:last-child { background: var(--vt-accent); opacity: 1; }
+    .mini--dash b { position: absolute; top: 14px; left: 16px; font: 600 var(--vt-text-lg)/1 var(--vt-font-sans); color: var(--vt-ink); }
+    .mini--doc { display: grid; align-content: start; gap: 7px; padding: 16px; }
+    .mini--doc b { width: 55%; height: 10px; border-radius: 3px; background: var(--vt-ink); opacity: .8; margin-bottom: 4px; }
+    .mini--doc i { height: 6px; border-radius: 3px; background: var(--vt-border-strong); }
+    .mini--doc i.hl { background: var(--vt-accent-soft); outline: 1px solid var(--vt-accent-border); }
+    .mini--deck { display: grid; place-items: center; }
+    .mini--deck div { display: grid; align-content: center; gap: 6px; width: 68%; aspect-ratio: 16 / 9; padding: 0 12%; border-radius: 6px; background: var(--vt-surface); border: 1px solid var(--vt-border); box-shadow: var(--vt-shadow-sm); }
+    .mini--deck div::before { content: ""; width: 36%; height: 3px; border-radius: 2px; background: var(--vt-accent); }
+    .mini--deck b { height: 9px; width: 80%; border-radius: 3px; background: var(--vt-ink); opacity: .8; }
+    .mini--deck i { height: 5px; width: 55%; border-radius: 3px; background: var(--vt-border-strong); }
+    .mini--app { display: grid; align-content: center; gap: 9px; padding: 16px; }
+    .mini--app div { display: grid; grid-template-columns: 52px minmax(0, 1fr) 24px; align-items: center; gap: 8px; font: 500 11px/1 var(--vt-font-sans); color: var(--vt-muted); }
+    .mini--app small { font-size: inherit; }
+    .mini--app span { height: 8px; border-radius: 4px; background: var(--vt-surface-3); overflow: hidden; }
+    .mini--app span::before { content: ""; display: block; height: 100%; width: var(--v); background: var(--vt-chart-2); border-radius: inherit; }
+    .mini--app div:first-child span::before { background: var(--vt-accent); }
+    .mini--app em { font-style: normal; text-align: right; color: var(--vt-ink-2); }
+    @media (max-width: 640px) {
+      .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--vt-space-3); }
+      .kind { --vt-card-pad: var(--vt-space-4); }
+      .mini { height: 84px; }
+      .mini--app { padding: 12px; }
+      .mini--app div { grid-template-columns: minmax(0, 1fr) 16px; }
+      .mini--app small { display: none; }
+    }
+
+    .steps { counter-reset: step; margin-top: var(--vt-space-8); }
+    .step { display: grid; gap: var(--vt-space-2); align-content: start; padding-top: var(--vt-space-5); border-top: 2px solid var(--vt-border); counter-increment: step; }
+    .step:first-child { border-top-color: var(--vt-accent); }
+    .step::before { content: "0" counter(step); font: 500 var(--vt-text-sm)/1 var(--vt-font-mono); color: var(--vt-accent-text); }
+    .step h3 { font-size: var(--vt-text-md); font-weight: 600; letter-spacing: -0.01em; }
+    .step p { font-size: var(--vt-text-sm); color: var(--vt-ink-2); line-height: 1.6; }
+    .cmd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vt-space-2) var(--vt-space-4); margin-top: var(--vt-space-8); padding: var(--vt-space-4) var(--vt-space-5); border-radius: var(--vt-radius-lg); background: var(--vt-bg-subtle); border: 1px solid var(--vt-border); font-size: var(--vt-text-sm); color: var(--vt-muted); }
+    .cmd code { font: 500 var(--vt-text-sm)/1.6 var(--vt-font-mono); color: var(--vt-ink); overflow-wrap: anywhere; background: none; padding: 0; }
+
+    .self { display: grid; gap: clamp(32px, 5vw, 64px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; }
+    @media (max-width: 900px) { .self { grid-template-columns: minmax(0, 1fr); } }
+    .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--vt-space-6) var(--vt-space-8); margin: 0; padding: 0; list-style: none; }
+    @media (max-width: 560px) { .facts { grid-template-columns: minmax(0, 1fr); } }
+    .facts li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--vt-space-3); align-items: start; }
+    .facts b { display: block; margin-bottom: 2px; font-size: var(--vt-text-sm); font-weight: 600; color: var(--vt-ink); }
+    .facts p { font-size: var(--vt-text-sm); color: var(--vt-ink-2); line-height: 1.55; }
+    .icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--vt-accent-soft); color: var(--vt-accent-text); }
+
+    .host { display: grid; gap: var(--vt-space-8); grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: clamp(28px, 5vw, 56px); border-radius: var(--vt-radius-xl); background: var(--vt-bg-subtle); border: 1px solid var(--vt-border); }
+    @media (max-width: 820px) { .host { grid-template-columns: minmax(0, 1fr); } }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--vt-space-2); margin: var(--vt-space-2) 0 0; padding: 0; list-style: none; }
+    .chips li { padding: 4px 10px; border-radius: var(--vt-radius-full); background: var(--vt-surface); border: 1px solid var(--vt-border); font-size: var(--vt-text-xs); font-weight: 500; color: var(--vt-ink-2); }
+    .ctas { display: flex; flex-wrap: wrap; gap: var(--vt-space-3); }
+    @media (max-width: 480px) { .ctas .vt-btn { flex: 1 1 100%; } }
+
+    footer { padding-top: var(--vt-space-6); border-top: 1px solid var(--vt-border); font-size: var(--vt-text-sm); color: var(--vt-muted); }
+    footer a { color: var(--vt-ink-2); }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container wrap">
+
+      <header class="hero" id="hero">
+        <div class="vt-stack vt-stack--md">
+          <span class="vt-eyebrow">Open source · Self-hosted</span>
+          <h1 class="vt-display">A home for the pages your <em>AI</em> makes</h1>
+          <p class="vt-lead" id="intro">Your AI builds dashboards, docs, decks and small apps in minutes. Vitrine gives them a place to live:
+            your agent publishes over MCP, your team opens the link and comments, and every change is kept as a version.</p>
+          <div class="ctas">
+            <a class="vt-btn vt-btn--primary vt-btn--lg" href="{{site:/}}" target="_blank" rel="noopener">Enter the demo
+              <svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+            <a class="vt-btn vt-btn--lg" href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+              Self-host it</a>
+          </div>
+          <p class="note">A sample team's workspace, shared by every visitor. No sign-up.</p>
+        </div>
+
+        <figure class="agent" id="agent" aria-label="How this page was published">
+          <div class="agent__bar"><i></i><i></i><i></i><span>Claude Code</span></div>
+          <div class="agent__body">
+            <p class="prompt"><b>›</b> Write a one-page intro to Vitrine for people who find it on social media. Use the kit.</p>
+            <p>I'll build it as one HTML page with the Vitrine kit, then publish it.</p>
+            <div class="call">
+              <span class="call__name">vitrine · publish_artifact</span>
+              <dl>
+                <dt>title</dt><dd>Your AI makes the pages. Vitrine gives them a home.</dd>
+                <dt>files</dt><dd>index.html</dd>
+              </dl>
+            </div>
+            <div class="done">
+              <span>✓ Published version 1</span>
+              <a href="{{site:/a/welcome}}" target="_blank" rel="noopener">{{site:/a/welcome}}</a>
+            </div>
+          </div>
+        </figure>
+      </header>
+
+      <section id="kinds">
+        <div class="head">
+          <span class="vt-eyebrow">What it hosts</span>
+          <h2 class="vt-h1">Whatever your agent builds gets a link</h2>
+          <p>Pages are HTML, React or Markdown. A shared design kit makes them look right in light and dark, on any screen.</p>
+        </div>
+        <div class="vt-grid vt-grid--4 kinds">
+          <article class="vt-card kind">
+            <div class="mini mini--dash" aria-hidden="true"><b>€1.02M</b><i style="--h:28%"></i><i style="--h:36%"></i><i style="--h:33%"></i><i style="--h:45%"></i><i style="--h:41%"></i><i style="--h:52%"></i><i style="--h:60%"></i></div>
+            <h3>Dashboards</h3>
+            <p>Charts and KPIs from your data, refreshed with each version.</p>
+          </article>
+          <article class="vt-card kind">
+            <div class="mini mini--doc" aria-hidden="true"><b></b><i></i><i class="hl"></i><i style="width:85%"></i><i style="width:92%"></i><i style="width:60%"></i></div>
+            <h3>Documents</h3>
+            <p>Reports, RFCs and runbooks, with comments pinned to any passage.</p>
+          </article>
+          <article class="vt-card kind">
+            <div class="mini mini--deck" aria-hidden="true"><div><b></b><i></i></div></div>
+            <h3>Decks</h3>
+            <p>Slides that present full screen and export to PDF.</p>
+          </article>
+          <article class="vt-card kind">
+            <div class="mini mini--app" aria-hidden="true">
+              <div><small>Ship it</small><span style="--v:72%"></span><em>18</em></div>
+              <div><small>Wait</small><span style="--v:24%"></span><em>6</em></div>
+              <div><small>Rethink</small><span style="--v:8%"></span><em>2</em></div>
+            </div>
+            <h3>Small apps</h3>
+            <p>Polls, boards and trackers that save shared data live.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="how">
+        <div class="head">
+          <span class="vt-eyebrow">How it works</span>
+          <h2 class="vt-h1">From a prompt to a page your team reviews</h2>
+        </div>
+        <div class="vt-grid vt-grid--3 steps">
+          <div class="step">
+            <h3>Connect your agent</h3>
+            <p>Add Vitrine's MCP server to Claude, Codex or Mistral. You sign in once, in the browser.</p>
+          </div>
+          <div class="step">
+            <h3>Ask for a page</h3>
+            <p>The agent writes it with the design kit and publishes it. Each publish becomes a new version.</p>
+          </div>
+          <div class="step">
+            <h3>Review it together</h3>
+            <p>Teammates comment on any element. The agent reads the comments and ships the next version.</p>
+          </div>
+        </div>
+        <div class="cmd">
+          <span>Try it on this demo</span>
+          <code>claude mcp add --transport http vitrine {{site:/mcp}}</code>
+        </div>
+      </section>
+
+      <section class="self" id="this-page">
+        <div class="head">
+          <span class="vt-eyebrow">You are reading one</span>
+          <h2 class="vt-h1">This page is a Vitrine artifact</h2>
+          <p>Nothing here was hand-built for the website: it is a page in the demo workspace, published the way yours would be.</p>
+        </div>
+        <ul class="facts">
+          <li>
+            <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg></span>
+            <div><b>Published over MCP</b><p>{{name:lucas}} asked Claude Code for it. The agent wrote the HTML and published it.</p></div>
+          </li>
+          <li>
+            <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span>
+            <div><b>Open to anyone</b><p>It is the demo's only public page: no sign-in, and its link unfurls with a preview card.</p></div>
+          </li>
+          <li>
+            <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+            <div><b>Versioned and reviewed</b><p>Open History to compare its versions, and Comments to read the team's review.</p></div>
+          </li>
+          <li>
+            <span class="icon"><svg class="i st" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></span>
+            <div><b>Sandboxed</b><p>It runs on its own origin under a strict CSP, out of reach of your session.</p></div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="host" id="self-host">
+        <div class="vt-stack vt-stack--sm">
+          <h2 class="vt-h1">Run it on your own server</h2>
+          <p class="vt-text-md" style="color: var(--vt-ink-2)">One Go binary with the web app inside, behind your own sign-in.</p>
+          <ul class="chips" aria-label="Deployment">
+            <li>SQLite or Postgres</li>
+            <li>OIDC and guests</li>
+            <li>Docker image</li>
+            <li>Helm chart</li>
+            <li>Apache 2.0</li>
+          </ul>
+        </div>
+        <div class="ctas">
+          <a class="vt-btn vt-btn--dark vt-btn--lg" href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener">Self-host it</a>
+          <a class="vt-btn vt-btn--lg" href="{{site:/}}" target="_blank" rel="noopener">Enter the demo</a>
+        </div>
+      </section>
+
+      <footer>Vitrine is open source on <a href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener">GitHub</a>. This page follows your light or dark theme.</footer>
+
+    </div>
+  </main>
+</body>
+</html>

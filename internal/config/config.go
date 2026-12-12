@@ -280,7 +280,7 @@ func (c *Config) loadDemo() error {
 		return fmt.Errorf("VITRINE_DEMO_PASSWORD must be at least 10 characters")
 	}
 	c.PasswordLogin, c.Signup, c.OIDC.AutoRedirect = true, false, false
-	// Public links would host anyone's pages, webhooks reach out (SSRF), email reaches strangers.
+	// Public links would host anyone's pages (only the seed adds some), webhooks reach out (SSRF), email reaches strangers.
 	c.AllowPublic, c.Webhooks, c.SMTP = false, false, SMTP{}
 	c.AI.Provider, c.AI.APIKey = "", ""
 	return nil

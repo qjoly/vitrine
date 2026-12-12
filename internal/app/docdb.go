@@ -669,6 +669,9 @@ func (s *Service) DBWrite(ctx context.Context, x *DBAccess, ops []DBOp, strict b
 	if len(ops) == 0 || len(ops) > maxDBOps {
 		return nil, BadRequest("send 1 to %d ops", maxDBOps)
 	}
+	if err := s.demoPublicIDs(ctx, x.ArtifactID, x.UserID); err != nil {
+		return nil, err
+	}
 	type prepared struct {
 		segs  []string
 		path  string
