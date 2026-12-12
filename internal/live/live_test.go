@@ -46,7 +46,9 @@ func TestDoc(t *testing.T) {
 	if err := d.Push(1, []Update{{Changes: json.RawMessage(`[4,[0,"` + string(make([]byte, 0)) + `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]]`)}}); err == nil {
 		t.Fatal("size limit")
 	}
-	d.Push(1, []Update{{Changes: json.RawMessage(`[[4,"z"]]`)}})
+	if err := d.Push(1, []Update{{Changes: json.RawMessage(`[[4,"z"]]`)}}); err != nil {
+		t.Fatal(err)
+	}
 	d.Trim(1)
 	if _, err := d.Since(0); err != ErrGone {
 		t.Fatalf("trimmed: %v", err)
