@@ -10,7 +10,7 @@ prototypes, small apps. Each artifact is versioned, shareable, commentable, and 
 - `kit` — the `/_kit/kit.css` design system: tokens, layout, components, snippets.
 - `runtime` — `window.vitrine`: storage (per-user and shared), database with access rules, live updates, AI, theme, user.
 - `react` — publishing a React component (`App.jsx`/`App.tsx`), imports, Tailwind.
-- `markdown` — publishing a `.md` document: callouts, mermaid, tables.
+- `markdown` — publishing a `.md` document: callouts, mermaid, tables, interactive task lists.
 - `dataviz` — charts that read well: choosing, Chart.js/Recharts setup with kit colors.
 - `diagrams` — inline SVG and Mermaid diagrams that look good.
 - `editorial` — documents, reports, decision docs, one-pagers.

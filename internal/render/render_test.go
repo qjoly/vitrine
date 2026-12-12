@@ -92,3 +92,36 @@ func TestMarkdownPage(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownTaskCheckboxes(t *testing.T) {
+	out, err := MarkdownPage("fallback", []byte("---\ntitle: Plan\n---\n\n# Plan\n\n- [ ] alpha\n- [x] beta\n  - [ ] gamma\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(out)
+	for _, want := range []string{
+		`<input type="checkbox" class="vt-task" data-idx="0">`,
+		`<input checked type="checkbox" class="vt-task" data-idx="1">`,
+		`<input type="checkbox" class="vt-task" data-idx="2">`,
+		`input.vt-task{cursor:pointer}`,
+		`querySelectorAll("input.vt-task")`,
+		`"/publish"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("task page misses %q", want)
+		}
+	}
+	if strings.Contains(html, `disabled=""`) {
+		t.Errorf("task checkboxes must render active, got %s", html)
+	}
+}
+
+func TestMarkdownTaskScriptOnlyWithTasks(t *testing.T) {
+	out, err := MarkdownPage("fallback", []byte("# Plan\n\nA paragraph and a table.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := string(out); strings.Contains(html, "vt-task") {
+		t.Errorf("pages without task lists must not ship the task script, got %s", html)
+	}
+}

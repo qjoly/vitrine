@@ -44,6 +44,17 @@ Decision due March 12.[^1]
 - ` ```mermaid ` blocks render as diagrams (themed to match the page). Other fenced blocks render as code.
 - Images and links relative to the artifact: `![Architecture](img/arch.png)`, `[data](data.csv)`.
 
+## Task lists are interactive
+
+`- [ ]` / `- [x]` checkboxes are clickable for owners and editors: flipping one rewrites the
+matching line in the source `.md` and publishes it as a new version, exactly like an edit from
+the code panel (the server enforces the role; viewers see disabled checkboxes). The state lives
+in the file, not in a database — so re-reading the artifact (here, via `read_artifact`) shows the
+persisted `- [x]`. A scheduled agent can tick "delivery received" and act on it on the next run.
+
+Keep task lists at the top level of the document (deeply nested or indented-code lookalikes are
+not tracked), and do not duplicate checkbox-looking lines inside code blocks.
+
 ## Writing it well
 
 - Title as a statement; first paragraph = the summary a busy reader needs (it is styled as a lead).
