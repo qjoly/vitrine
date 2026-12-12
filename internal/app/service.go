@@ -11,19 +11,25 @@ import (
 
 	"github.com/qjoly/vitrine/internal/config"
 	"github.com/qjoly/vitrine/internal/events"
+	"github.com/qjoly/vitrine/internal/mail"
 	"github.com/qjoly/vitrine/internal/store"
+	"github.com/qjoly/vitrine/internal/webhook"
 )
 
 type Service struct {
 	Cfg    *config.Config
 	Store  *store.Store
 	Events *events.Broker
+	Mail   mail.Sender     // nil: no notification emails
+	Hooks  *webhook.Sender // nil: no notification webhooks
 	Log    *slog.Logger
 	Secret []byte
 
 	settingsMu sync.Mutex
 	settings   *Settings
 	settingsAt time.Time
+
+	live liveHub
 }
 
 // Actor is whoever performs an operation.
@@ -76,10 +82,9 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 		if r := roles[a.ID]; r != "" {
 			return r, nil
 		}
-		if a.Visibility == "org" || a.Visibility == "public" {
+		if !u.IsGuest() && (a.Visibility == "org" || a.Visibility == "public") {
 			return "viewer", nil
 		}
-		return "", nil
 	}
 	if a.Visibility == "public" && s.Settings(ctx).AllowPublic {
 		return "viewer", nil
@@ -91,6 +96,10 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 func (s *Service) Load(ctx context.Context, actor *Actor, id, need string) (*store.Artifact, string, error) {
 	a, err := s.Store.Artifact(ctx, id)
 	if err == store.ErrNotFound {
+		// Signed out, unknown ids look like private ones.
+		if actor.User == nil {
+			return nil, "", Unauthorized()
+		}
 		return nil, "", NotFound("artifact")
 	}
 	if err != nil {
@@ -146,6 +155,10 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 	if err != nil {
 		return nil, err
 	}
+	viewers, err := s.Store.ViewerCounts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	roles := map[string]string{}
 	if actor.User != nil {
 		if roles, err = s.Store.ShareRoles(ctx, ids, actor.User.ID, actor.User.Groups); err != nil {
@@ -157,21 +170,30 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 		switch {
 		case actor.User != nil && a.OwnerID == actor.User.ID:
 			role = "owner"
-		case role == "" && (a.Visibility == "org" || a.Visibility == "public"):
+		case role == "" && !actor.User.IsGuest() && (a.Visibility == "org" || a.Visibility == "public"):
+			role = "viewer"
+		case role == "" && a.Visibility == "public":
 			role = "viewer"
 		}
 		d := &ArtifactDTO{
 			ID: a.ID, Title: a.Title, Description: a.Description, Icon: a.Icon, Tags: a.Tags,
-			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: Ref(users[a.OwnerID]), Role: role,
+			Visibility: a.Visibility, IsTemplate: a.IsTemplate, Kind: a.Kind, Owner: refFor(actor, users[a.OwnerID]), Role: role,
 			VersionCount: a.VersionCount, Favorite: favs[a.ID], CommentCount: counts[a.ID],
 			CreatedAt: ts(a.CreatedAt), UpdatedAt: ts(a.UpdatedAt), DeletedAt: tsPtr(a.DeletedAt), URL: s.ArtifactURL(a.ID),
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
-			d.Version = versionView(v, users[v.AuthorID])
+			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))
+		}
+		if rank(role) >= rank("editor") {
+			n := viewers[a.ID]
+			d.ViewerCount = &n
 		}
 		if a.ForkedFrom != "" {
+			// The source's title only shows to those who may still open it.
 			if src, err := s.Store.Artifact(ctx, a.ForkedFrom); err == nil {
-				d.ForkedFrom = &ArtifactRef{ID: src.ID, Title: src.Title}
+				if r, _ := s.Role(ctx, src, actor); r != "" {
+					d.ForkedFrom = &ArtifactRef{ID: src.ID, Title: src.Title}
+				}
 			}
 		}
 		out = append(out, d)

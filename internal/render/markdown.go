@@ -58,10 +58,28 @@ func MarkdownPage(fallbackTitle string, src []byte) ([]byte, error) {
 	if hasMermaid {
 		scripts.WriteString(`<script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-const t = document.documentElement.dataset.theme;
-const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "neutral", fontFamily: "Inter Variable, Inter, system-ui, sans-serif" });
-mermaid.run({ querySelector: "pre.mermaid" });
+const root = document.documentElement;
+const nodes = [...document.querySelectorAll("pre.mermaid")];
+nodes.forEach((n) => (n.dataset.src = n.textContent));
+// Diagrams use the kit tokens and redraw when the app switches theme.
+async function draw() {
+  const css = getComputedStyle(root), v = (n) => css.getPropertyValue(n).trim();
+  const t = root.dataset.theme;
+  const dark = t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: false, theme: "base", fontFamily: "Inter Variable, Inter, system-ui, sans-serif", themeVariables: {
+    darkMode: dark, background: v("--vt-bg"), fontSize: "15px",
+    primaryColor: v("--vt-surface"), primaryTextColor: v("--vt-ink"), primaryBorderColor: v("--vt-border-strong"),
+    secondaryColor: v("--vt-surface-2"), tertiaryColor: v("--vt-bg-subtle"), lineColor: v("--vt-muted"),
+    textColor: v("--vt-ink-2"), edgeLabelBackground: v("--vt-bg"), clusterBkg: v("--vt-bg-subtle"), clusterBorder: v("--vt-border"),
+  } });
+  nodes.forEach((n) => { n.removeAttribute("data-processed"); n.textContent = n.dataset.src; });
+  await mermaid.run({ nodes });
+}
+// One draw at a time: resetting a diagram mid-render breaks mermaid.
+let drawing = Promise.resolve();
+const redraw = () => (drawing = drawing.then(draw).catch(console.error));
+redraw();
+new MutationObserver(redraw).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 </script>`)
 	}
 	if hasCode {

@@ -16,6 +16,7 @@ export const DEFAULT_INSTANCE: Instance = {
   oidc: { enabled: false, name: "SSO", auto_redirect: false },
   ai_enabled: false,
   allow_public: true,
+  email_enabled: false,
 };
 
 type Ctx = { instance: Instance; loaded: boolean; failed: boolean; refresh: () => void; setAccent: (c: string) => void };

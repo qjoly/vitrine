@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vitrine: architecture</title>
+<meta name="viewport" content="width=1200">
+<style>
+@font-face { font-family: "Inter Variable"; font-weight: 100 900; src: url(../../internal/kit/assets/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; src: url(../../internal/kit/assets/fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; src: url(../../internal/kit/assets/fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono Variable"; font-weight: 100 800; src: url(../../internal/kit/assets/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); }
+
+:root {
+  --bg: #FBFAF8; --surface: #FFFFFF; --surface-2: #F6F4F0; --tile: #FBFAF8; --ink: #1B1A17; --ink-2: #3A3833;
+  --muted: #6B6760; --faint: #9A968F; --border: #E8E5DF; --border-strong: #D6D2CA;
+  --accent: #E2553A; --accent-subtle: color-mix(in oklab, #E2553A 9%, transparent);
+  --accent-line: color-mix(in oklab, #E2553A 60%, transparent);
+  --hatch: rgba(27,26,23,.045); --wire: #CFCAC1;
+  --shadow: 0 1px 2px rgba(27,26,23,.05), 0 8px 24px -12px rgba(27,26,23,.14);
+  --sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111110; --surface: #1A1918; --surface-2: #222120; --tile: #151413; --ink: #EDEBE7; --ink-2: #CFCCC6;
+    --muted: #9A968F; --faint: #6E6A64; --border: #2A2826; --border-strong: #3A3835;
+    --accent-subtle: color-mix(in oklab, #E2553A 14%, transparent);
+    --accent-line: color-mix(in oklab, #E2553A 70%, transparent);
+    --hatch: rgba(255,255,255,.035); --wire: #4A4742;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); }
+body {
+  width: 1200px; padding: 56px 48px 52px;
+  font: 17px/1.45 var(--sans); color: var(--ink);
+  -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01";
+}
+.mono { font-family: var(--mono); letter-spacing: -.02em; }
+svg.i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Header */
+.eyebrow { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 17px; font-weight: 550; letter-spacing: .08em; text-transform: uppercase; }
+.eyebrow .logo { width: 28px; height: 28px; border-radius: 7px; }
+.eyebrow .brand { font: 400 26px/1 var(--serif); letter-spacing: -.01em; text-transform: none; color: var(--ink); }
+.eyebrow .sep { width: 1px; height: 18px; background: var(--border-strong); }
+h1 { margin-top: 18px; font: 400 60px/1.02 var(--serif); letter-spacing: -.015em; }
+h1 em { font-style: italic; }
+
+.label { font-size: 17px; font-weight: 550; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+/* Shared 3-column geometry: clients and binary tiles line up */
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 16px; padding: 0 24px; }
+
+/* Clients */
+.clients { margin-top: 40px; }
+.clients .label { padding: 0 24px; margin-bottom: 14px; }
+.client {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  padding: 18px 20px 18px;
+}
+.client .head { display: flex; align-items: center; gap: 12px; }
+.badge { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2); flex: none; }
+.client h3 { font: 400 28px/1 var(--serif); letter-spacing: -.005em; }
+.client p { margin-top: 10px; color: var(--muted); }
+.client p b { color: var(--ink-2); font-weight: 550; }
+
+/* Connectors */
+.conn { height: 66px; }
+.conn > div { position: relative; display: flex; justify-content: center; }
+.conn .stem { position: absolute; left: 50%; top: 0; bottom: 6px; width: 1.5px; margin-left: -.75px; background: var(--wire); }
+.conn .head { position: absolute; left: 50%; bottom: 0; width: 14px; height: 10px; margin-left: -7px; color: var(--wire); }
+.conn .pill {
+  position: relative; align-self: center; display: inline-flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 13px; border-radius: 999px; background: var(--bg);
+  border: 1px solid var(--border-strong); color: var(--ink-2); font-weight: 550; white-space: nowrap;
+}
+.conn .pill .mono { color: var(--muted); font-weight: 450; }
+.conn .hot .stem { background: var(--accent); }
+.conn .hot .head { color: var(--accent); }
+.conn .hot .pill { border-color: var(--accent-line); color: var(--ink); }
+.conn > div { height: 100%; }
+
+/* Binary */
+.binary {
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 20px; box-shadow: var(--shadow);
+  padding: 22px 0 24px;
+}
+.binary .top { display: flex; align-items: center; gap: 14px; padding: 0 24px 20px; }
+.binary .top .logo { width: 34px; height: 34px; border-radius: 8px; }
+.binary .top h2 { font: 400 36px/1 var(--serif); letter-spacing: -.01em; }
+.binary .top .sub { color: var(--muted); font-size: 19px; }
+.binary .top .cmd { margin-left: auto; height: 34px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font-size: 17px; }
+.tiles { row-gap: 16px; }
+.tile { position: relative; background: var(--tile); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 16px; }
+.tile .t { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; }
+.tile .t svg { color: var(--muted); }
+.tile p { margin-top: 6px; color: var(--muted); }
+.tile p .mono { color: var(--ink-2); }
+.tile.hot { border-color: var(--accent-line); background: var(--accent-subtle); }
+.tile.hot .t svg { color: var(--accent); }
+.audit {
+  margin: 16px 24px 0; display: flex; align-items: center; gap: 10px; padding: 12px 18px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--tile); color: var(--muted);
+}
+.audit b { color: var(--ink); font-weight: 600; font-size: 19px; }
+.audit svg { color: var(--muted); }
+
+/* Bottom row */
+.bottom { display: grid; grid-template-columns: 2fr 1fr; column-gap: 16px; padding: 0 24px; align-items: stretch; }
+.box-title { display: flex; align-items: center; gap: 12px; }
+.box-title h3 { font: 400 32px/1 var(--serif); letter-spacing: -.01em; }
+
+.sandbox {
+  position: relative; border-radius: 16px; padding: 22px 24px 24px;
+  border: 1.5px dashed var(--accent-line);
+  background: repeating-linear-gradient(135deg, var(--hatch) 0 1.5px, transparent 1.5px 11px), var(--bg);
+}
+.sandbox .box-title svg { color: var(--accent); width: 26px; height: 26px; }
+.sandbox .csp { margin-top: 10px; color: var(--muted); }
+.sandbox .csp .mono { color: var(--ink-2); }
+.sandbox { display: flex; flex-direction: column; }
+.sandbox .row { flex: 1; margin-top: 18px; display: grid; grid-template-columns: 300px 1fr; column-gap: 26px; align-items: center; }
+
+.app { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.app .url { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); font-size: 17px; white-space: nowrap; }
+.app .dots { display: flex; gap: 6px; }
+.app .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); }
+.app .main { display: flex; gap: 14px; padding: 14px; }
+.app .side { width: 34px; display: grid; align-content: start; row-gap: 10px; padding-top: 4px; }
+.app .side i { height: 8px; border-radius: 4px; background: var(--border); }
+.app .side i:first-child { height: 22px; border-radius: 6px; }
+.iframe { flex: 1; border: 1.5px dashed var(--accent-line); border-radius: 9px; padding: 10px 12px 12px; background: var(--bg); }
+.iframe .tag { color: var(--ink-2); font-size: 17px; white-space: nowrap; }
+.iframe .bars { display: flex; align-items: flex-end; gap: 6px; height: 58px; margin-top: 10px; border-bottom: 1px solid var(--border); }
+.iframe .bars i { flex: 1; background: var(--border-strong); border-radius: 3px 3px 0 0; }
+.iframe .origin { margin-top: 10px; color: var(--muted); white-space: nowrap; }
+.facts { display: grid; row-gap: 14px; }
+.fact { display: grid; grid-template-columns: 26px 1fr; column-gap: 10px; align-items: start; }
+.fact svg { width: 20px; height: 20px; margin-top: 2px; color: var(--muted); }
+.fact.no svg { color: var(--ink-2); }
+.fact b { font-weight: 600; }
+.fact span { color: var(--muted); }
+.fact .mono { color: var(--ink-2); }
+
+.services { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 22px 22px 8px; }
+.svc { display: grid; grid-template-columns: 26px 1fr; column-gap: 12px; padding: 11px 0 12px; border-top: 1px solid var(--border); }
+.svc:first-of-type { margin-top: 18px; }
+.svc svg { width: 22px; height: 22px; margin-top: 1px; color: var(--muted); }
+.svc b { font-weight: 600; display: block; }
+.svc span { color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lm1t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2825"/><stop offset="1" stop-color="#151412"/></linearGradient><linearGradient id="lm1a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6A85E"/><stop offset="1" stop-color="#E2553A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lm1t)"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/><path d="M43.5 15.5 32 48.5" stroke="#FBFAF8" stroke-opacity=".92" stroke-width="10.5" stroke-linecap="round"/><path d="M20.5 15.5 32 48.5" stroke="url(#lm1a)" stroke-opacity=".94" stroke-width="10.5" stroke-linecap="round"/></svg>
+    <span class="brand">Vitrine</span><span class="sep"></span><span>Architecture</span>
+  </div>
+  <h1>One Go binary, <em>inside your company</em></h1>
+</header>
+
+<!-- Who connects -->
+<section class="clients">
+  <div class="label">Who connects</div>
+  <div class="cols">
+    <div class="client">
+      <div class="head"><span class="badge"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.4-4 4.4-6 8-6s6.6 2 8 6"/></svg></span><h3>People</h3></div>
+      <p>In the browser. <b>SSO</b> via OIDC, or email + password.</p>
+    </div>
+    <div class="client">
+      <div class="head"><span class="badge"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><h3>AI assistants</h3></div>
+      <p><b>OAuth 2.1</b> with dynamic registration + PKCE, or a personal token.</p>
+    </div>
+    <div class="client">
+      <div class="head"><span class="badge"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg></span><h3>Scripts &amp; CI</h3></div>
+      <p>REST API with a <b>personal token</b>.</p>
+    </div>
+  </div>
+</section>
+
+<div class="conn cols">
+  <div><span class="stem"></span><span class="pill">HTTPS</span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+  <div class="hot"><span class="stem"></span><span class="pill">MCP <span class="mono">/mcp</span></span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+  <div><span class="stem"></span><span class="pill">REST <span class="mono">/api</span></span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+</div>
+
+<!-- Vitrine -->
+<section class="binary">
+  <div class="top">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lm2t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2825"/><stop offset="1" stop-color="#151412"/></linearGradient><linearGradient id="lm2a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6A85E"/><stop offset="1" stop-color="#E2553A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lm2t)"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/><path d="M43.5 15.5 32 48.5" stroke="#FBFAF8" stroke-opacity=".92" stroke-width="10.5" stroke-linecap="round"/><path d="M20.5 15.5 32 48.5" stroke="url(#lm2a)" stroke-opacity=".94" stroke-width="10.5" stroke-linecap="round"/></svg>
+    <h2>Vitrine</h2><span class="sub">one Go binary</span>
+    <span class="cmd mono">vitrine serve</span>
+  </div>
+  <div class="cols tiles">
+    <div class="tile">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg>Web app</div>
+      <p>React SPA: library, viewer, comments, sharing.</p>
+    </div>
+    <div class="tile hot">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg>MCP server</div>
+      <p>Streamable HTTP. 20 tools + authoring guides.</p>
+    </div>
+    <div class="tile">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><path d="M8 4c-2 0-3 1-3 3v2c0 1.5-.8 2.5-2 3 1.2.5 2 1.5 2 3v2c0 2 1 3 3 3M16 4c2 0 3 1 3 3v2c0 1.5.8 2.5 2 3-1.2.5-2 1.5-2 3v2c0 2-1 3-3 3"/></svg>REST API</div>
+      <p>Artifacts, versions, comments, shares.</p>
+    </div>
+    <div class="tile">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Renderer</div>
+      <p>HTML · React with esbuild + esm.sh · Markdown with goldmark + mermaid.</p>
+    </div>
+    <div class="tile">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Page runtime API</div>
+      <p>Storage per user or shared · live updates (SSE) · AI proxy, rate-limited.</p>
+    </div>
+    <div class="tile">
+      <div class="t"><svg class="i" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M14.5 8.5l2 2"/></svg>OAuth 2.1 server</div>
+      <p>MCP sign-in through your SSO.</p>
+    </div>
+  </div>
+  <div class="audit"><svg class="i" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg><b>Audit log</b><span>every sensitive action</span></div>
+</section>
+
+<div class="conn cols">
+  <div><span class="stem"></span><span class="pill"><span class="mono" style="color:var(--ink-2)">/c/&lt;token&gt;/…</span></span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+  <div><span class="stem"></span><span class="pill">page data · SSE</span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+  <div><span class="stem"></span><svg class="head" viewBox="0 0 14 10"><path d="M1 1l6 8 6-8z" fill="currentColor"/></svg></div>
+</div>
+
+<section class="bottom">
+  <div class="sandbox">
+    <div class="box-title"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg><h3>Content origin</h3></div>
+    <p class="csp">Artifacts run in sandboxed iframes: CSP <span class="mono">sandbox</span>, never <span class="mono">allow-same-origin</span>.</p>
+    <div class="row">
+      <div class="app">
+        <div class="url"><span class="dots"><i></i><i></i><i></i></span><span class="mono">vitrine.acme.com</span></div>
+        <div class="main">
+          <div class="side"><i></i><i></i><i></i><i></i></div>
+          <div class="iframe">
+            <div class="tag mono">/c/&lt;token&gt;/</div>
+            <div class="bars"><i style="height:45%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:92%"></i><i style="height:64%"></i></div>
+            <div class="origin">opaque origin</div>
+          </div>
+        </div>
+      </div>
+      <div class="facts">
+        <div class="fact no"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><div><b>No app cookies, no app API</b></div></div>
+        <div class="fact"><svg class="i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><div><b>Signed URLs</b> <span>per version and viewer, checked on each request</span></div></div>
+        <div class="fact"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></svg><div><b>Separate host</b> <span>(optional)</span><br><span class="mono">VITRINE_CONTENT_URL</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="services">
+    <div class="box-title"><h3>Backing services</h3></div>
+    <div class="svc"><svg class="i" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.6 3.6 2.8 8 2.8s8-1.2 8-2.8v-13M4 12c0 1.6 3.6 2.8 8 2.8s8-1.2 8-2.8"/></svg><div><b>SQLite or Postgres</b><span>Artifacts, immutable versions, files, comments, page data</span></div></div>
+    <div class="svc"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M15 10h3M15 14h3"/></svg><div><b>OIDC provider</b><span>Okta, Entra ID, Keycloak, Dex…</span></div></div>
+    <div class="svc"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><div><b>LLM provider</b><span>Anthropic or OpenAI-compatible</span></div></div>
+    <div class="svc"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></svg><div><b>Allowed CDNs</b><span>esm.sh, jsDelivr…</span></div></div>
+  </div>
+</section>
+
+</body>
+</html>

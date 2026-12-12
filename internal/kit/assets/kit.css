@@ -160,7 +160,8 @@
   --vt-chart-label: #6B6760;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Dark is for screens: pages always print light. */
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --vt-bg: #111110;
@@ -212,6 +213,7 @@
   }
 }
 
+@media screen {
 :root[data-theme="dark"] {
   color-scheme: dark;
   --vt-bg: #111110;
@@ -260,6 +262,7 @@
   --vt-chart-grid: #262422;
   --vt-chart-axis: #3A3835;
   --vt-chart-label: #9A968F;
+}
 }
 
 /* Derived tokens: recomputed from the active palette and --vt-accent. */
@@ -595,7 +598,7 @@
   .vt-avatar--xl { --vt-avatar: 64px; }
   .vt-avatar-group { display: inline-flex; }
   .vt-avatar-group > .vt-avatar { box-shadow: 0 0 0 2px var(--vt-surface); }
-  .vt-avatar-group > .vt-avatar + .vt-avatar { margin-left: calc(var(--vt-avatar) * -.28); }
+  .vt-avatar-group > .vt-avatar + .vt-avatar { margin-left: calc(var(--vt-avatar) * -.18); }
 
   /* ---------- Callouts ---------- */
 
@@ -802,7 +805,7 @@
   .vt-prose li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; display: flex; align-items: baseline; gap: .6em; }
   .vt-prose li > input[type="checkbox"] { width: 15px; height: 15px; flex: none; transform: translateY(2px); }
   .vt-prose blockquote { border-left: 3px solid var(--vt-accent); padding: .1em 0 .1em 1.1em; font-family: var(--vt-font-display); font-size: 1.4rem; line-height: 1.4; color: var(--vt-ink); }
-  .vt-prose blockquote.markdown-alert, .vt-prose .vt-callout { font-family: var(--vt-font-sans); font-size: var(--vt-text-sm); color: var(--vt-ink-2); }
+  .vt-prose blockquote.markdown-alert, .vt-prose .vt-callout { font-family: var(--vt-font-sans); font-size: var(--vt-text-sm); line-height: 1.6; color: var(--vt-ink-2); border-left-color: var(--vt-callout-c); padding: var(--vt-space-4) var(--vt-space-5); }
   .vt-prose pre { font-size: .85rem; margin-block: 1.5em; }
   .vt-prose :not(pre) > code { font-size: .85em; color: var(--vt-ink); }
   .vt-prose img, .vt-prose video { border-radius: var(--vt-radius); border: 1px solid var(--vt-border); }

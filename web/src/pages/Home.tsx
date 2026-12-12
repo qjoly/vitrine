@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { ArrowRight, Bot, MessageSquare, Plug, Plus, Share2 } from "lucide-react";
 import type { ListSort } from "../api";
 import { ArtifactGrid } from "../components/ArtifactGrid";
@@ -10,6 +10,12 @@ import { useDebounced } from "../lib/hooks";
 import { useArtifactList } from "../lib/useArtifactList";
 
 export default function Home() {
+  const user = useUser();
+  if (user.role === "guest") return <Navigate to="/shared" replace />;
+  return <MemberHome />;
+}
+
+function MemberHome() {
   const user = useUser();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<ListSort>("updated");

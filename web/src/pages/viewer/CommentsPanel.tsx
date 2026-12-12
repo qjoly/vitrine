@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Crosshair, Ellipsis, MessageSquare, Quote, RotateCcw, Trash, X } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowUp, Check, Crosshair, Ellipsis, LogIn, MessageSquare, Quote, RotateCcw, Trash, X } from "lucide-react";
 import { api, errorMessage, type Anchor, type Artifact, type Comment } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { Switch } from "../../components/Controls";
 import { Menu, MenuItem } from "../../components/Menu";
-import { useUser } from "../../lib/auth";
+import { loginUrl, useAuth } from "../../lib/auth";
 import { relativeTime } from "../../lib/format";
 import { modKey } from "../../lib/hooks";
 import { useToast } from "../../lib/toast";
@@ -23,6 +24,7 @@ type Props = {
 
 export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick, onClearPick, onHighlight, onCount }: Props) {
   const toast = useToast();
+  const { user } = useAuth();
   const [threads, setThreads] = useState<Comment[] | null>(null);
   const [showResolved, setShowResolved] = useState(false);
   const countRef = useRef(onCount);
@@ -108,33 +110,46 @@ export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick
               <MessageSquare />
             </div>
             <h3>No comments yet</h3>
-            <p>Leave feedback on the whole page, or pin it to a precise element. Your AI assistant can read and resolve these threads.</p>
+            <p>
+              {user
+                ? "Leave feedback on the whole page, or pin it to a precise element. Your AI assistant can read and resolve these threads."
+                : "Sign in to leave feedback on this page."}
+            </p>
           </div>
         )}
         {sorted.map((t) => (
-          <Thread key={t.id} t={t} artifact={artifact} onReply={(b) => post(b, t.id)} onPatch={patch} onDelete={remove} onHighlight={onHighlight} />
+          <Thread key={t.id} t={t} artifact={artifact} readOnly={!user} onReply={(b) => post(b, t.id)} onPatch={patch} onDelete={remove} onHighlight={onHighlight} />
         ))}
       </div>
-      <Composer
-        placeholder="Add a comment…"
-        onSubmit={(b) => post(b)}
-        top={
-          picked ? (
-            <div className="anchor-chip">
-              <Quote />
-              <span className="truncate">{picked.text || picked.selector}</span>
-              <button onClick={onClearPick} aria-label="Remove pin">
-                <X />
-              </button>
-            </div>
-          ) : null
-        }
-        extra={
-          <button className={`btn btn-ghost btn-sm ${picking ? "picking" : ""}`} data-active={picking} onClick={onPick} type="button" title="Pin to an element on the page">
-            <Crosshair /> {picking ? "Picking…" : "Pin to element"}
-          </button>
-        }
-      />
+      {user ? (
+        <Composer
+          placeholder="Add a comment…"
+          onSubmit={(b) => post(b)}
+          top={
+            picked ? (
+              <div className="anchor-chip">
+                <Quote />
+                <span className="truncate">{picked.text || picked.selector}</span>
+                <button onClick={onClearPick} aria-label="Remove pin">
+                  <X />
+                </button>
+              </div>
+            ) : null
+          }
+          extra={
+            <button className={`btn btn-ghost btn-sm ${picking ? "picking" : ""}`} data-active={picking} onClick={onPick} type="button" title="Pin to an element on the page">
+              <Crosshair /> {picking ? "Picking…" : "Pin to element"}
+            </button>
+          }
+        />
+      ) : (
+        <div className="composer composer-signin">
+          <span className="muted">Sign in to comment.</span>
+          <Link to={loginUrl()} className="btn btn-secondary btn-sm">
+            <LogIn /> Sign in
+          </Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -142,6 +157,7 @@ export function CommentsPanel({ artifact, viewing, tick, picking, picked, onPick
 function Thread({
   t,
   artifact,
+  readOnly,
   onReply,
   onPatch,
   onDelete,
@@ -149,6 +165,7 @@ function Thread({
 }: {
   t: Comment;
   artifact: Artifact;
+  readOnly: boolean;
   onReply: (b: string) => Promise<void>;
   onPatch: (c: Comment, b: { resolved?: boolean }) => void;
   onDelete: (c: Comment) => void;
@@ -158,7 +175,7 @@ function Thread({
   return (
     <article className={`thread ${t.resolved ? "resolved" : ""}`}>
       <CommentItem c={t} artifact={artifact} onDelete={onDelete} onHighlight={onHighlight}>
-        {!t.resolved ? (
+        {readOnly ? null : !t.resolved ? (
           <button className="btn btn-ghost btn-icon btn-sm" onClick={() => onPatch(t, { resolved: true })} aria-label="Resolve" title="Resolve">
             <Check />
           </button>
@@ -181,6 +198,7 @@ function Thread({
         </div>
       )}
       {!t.resolved &&
+        !readOnly &&
         (replying ? (
           <Composer
             compact
@@ -216,8 +234,8 @@ function CommentItem({
   reply?: boolean;
   children?: React.ReactNode;
 }) {
-  const me = useUser();
-  const canDelete = c.author.id === me.id || artifact.role !== "viewer";
+  const { user: me } = useAuth();
+  const canDelete = !!me && (c.author.id === me.id || artifact.role !== "viewer");
   return (
     <div className={`comment ${reply ? "reply" : ""}`}>
       <div className="comment-head">
