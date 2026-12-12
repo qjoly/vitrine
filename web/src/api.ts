@@ -169,6 +169,7 @@ export type AdminSettings = {
   allow_public: boolean;
   signup: boolean;
   default_role: "member" | "guest";
+  hide_org_link_previews: boolean;
 };
 export type Stats = { users: number; artifacts: number; versions: number; comments: number; storage_bytes: number };
 export type Page<T> = { items: T[]; next_cursor: string | null };

@@ -14,6 +14,7 @@ internal/store          data access
 internal/auth           passwords (argon2id), sessions, OIDC, tokens
 internal/server         HTTP routes, JSON API, content origin, SSE
 internal/render         entry detection, React (esbuild) and Markdown wrappers
+internal/og             link preview card images (pure Go, embedded Inter TTF)
 internal/mcp            MCP Streamable HTTP server + tools
 internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
 internal/oauth          OAuth 2.1 authorization server for MCP clients
@@ -165,12 +166,20 @@ Admin (role admin)
 - `GET /api/admin/users?q=` → `(User & {artifact_count})[]`; `POST /api/admin/users {email, name, password?, role}`;
   `PATCH /api/admin/users/{id} {name?, role?, disabled?, groups?, password?}`; `DELETE /api/admin/users/{id}`
 - `GET /api/admin/audit?limit=&cursor=&action=&actor=` → `{items: {id, at, actor: UserRef|null, action, target_type, target_id, target_label, ip, details}[], next_cursor}`
-- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup}`
+- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup, default_role, hide_org_link_previews}`
 - `GET /api/admin/stats` → `{users, artifacts, versions, comments, storage_bytes}`
 
 Other
 - `GET /api/skill.zip` → agent skill bundle with this instance's URLs filled in
 - `GET /embed/{id}` → minimal frameable page for `org`/`public` artifacts
+
+Link previews (no auth; decided from what an anonymous visitor may see, never from the session)
+- `/a/{id}` HTML carries Open Graph / Twitter tags and an oEmbed `<link>`. Public pages show title, description
+  and owner; org pages title and description unless `hide_org_link_previews`; anything else (private, shared,
+  deleted, unknown) a generic "A page on <instance>" card, identical for every such id.
+- `GET /og/{id}.png` → 1200×630 card (ETag; `?v=` busts caches), same rules.
+- `GET /oembed?url=<page or embed URL>&format=json&maxwidth=&maxheight=` → `rich` oEmbed with an `/embed/{id}`
+  iframe; 404 for hidden, unknown or other hosts' URLs.
 
 ## Content origin
 

@@ -115,6 +115,8 @@ func (s *Server) routes(m *http.ServeMux) {
 	}
 
 	m.HandleFunc("GET /embed/{id}", s.embed)
+	m.HandleFunc("GET /og/{file}", s.ogImage)
+	m.HandleFunc("GET /oembed", s.oembed)
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 		m.HandleFunc(method+" /api/", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"code": "not_found", "message": "no such endpoint"}})
@@ -181,6 +183,9 @@ func (s *Server) serveSPA(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "web app not built: run `make web`", http.StatusServiceUnavailable)
 		return
+	}
+	if id, ok := artifactRoute(p); ok {
+		index = s.withPreview(r, index, id)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")

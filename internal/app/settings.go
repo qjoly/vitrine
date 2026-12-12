@@ -16,6 +16,8 @@ type Settings struct {
 	Signup       bool   `json:"signup"`
 	// DefaultRole is given to new accounts: member, or guest to keep open sign-ups contained.
 	DefaultRole string `json:"default_role"`
+	// HideOrgLinkPreviews keeps titles of org-visible pages out of link unfurls (zero value: shown).
+	HideOrgLinkPreviews bool `json:"hide_org_link_previews"`
 }
 
 const settingsKey = "instance"
