@@ -3,7 +3,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION)
 DEV_ENV := VITRINE_DATABASE_URL=sqlite://$(CURDIR)/data/vitrine.db \
 	VITRINE_ADMIN_EMAIL=admin@localhost VITRINE_ADMIN_PASSWORD=admin-password
 
-.PHONY: web build run dev test lint docker clean
+.PHONY: web build run dev test e2e lint docker clean
 
 web: ## Build the SPA into web/dist
 	cd web && npm ci --no-audit --no-fund && npm run build
@@ -26,6 +26,9 @@ dev: ## API on :8080 + Vite on :5173 with hot reload; open http://localhost:5173
 test: ## Go tests + SPA typecheck
 	go test ./...
 	cd web && npm run typecheck
+
+e2e: ## Browser end-to-end suite against a throwaway server (docs/testing.md)
+	cd e2e && npm ci --no-audit --no-fund && npx playwright install chromium && npx playwright test
 
 lint: ## Same checks as CI: gofmt, vet, golangci-lint
 	test -z "$$(gofmt -l cmd internal skills web/embed.go)"

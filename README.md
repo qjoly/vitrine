@@ -152,6 +152,7 @@ Health check: `GET /healthz`.
 ```bash
 make dev      # API on :8080 + Vite on http://localhost:5173 (admin@localhost / admin-password)
 make test     # Go tests + typecheck
+make e2e      # Playwright suite against a throwaway server (docs/testing.md)
 make lint     # gofmt, go vet, golangci-lint (as in CI)
 make build    # bin/vitrine with the SPA embedded
 ```
