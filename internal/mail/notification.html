@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Headline}}</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bg { background: #0f0e0d !important; }
+  .card { background: #1a1816 !important; border-color: #2b2825 !important; }
+  .ink { color: #f5f3ef !important; }
+  .muted, .muted a { color: #a8a29a !important; }
+  .quote { background: #221f1c !important; color: #e7e3dc !important; }
+}
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f4f3ef;-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{{.Preheader}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f4f3ef">
+<tr><td align="center" style="padding:36px 16px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif">
+    <tr><td style="padding:0 4px 18px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td style="vertical-align:middle"><img src="{{.Logo}}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px"></td>
+        <td class="ink" style="vertical-align:middle;padding-left:10px;font-size:15px;font-weight:600;letter-spacing:-0.01em;color:#1c1b19">{{.Instance}}</td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="card" style="background:#ffffff;border:1px solid #e7e5e0;border-radius:14px;padding:32px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td width="40" style="vertical-align:top;padding-right:14px">
+          <div style="width:40px;height:40px;border-radius:20px;background:{{.Accent}};color:#ffffff;font-size:15px;font-weight:600;line-height:40px;text-align:center">{{.Initials}}</div>
+        </td>
+        <td class="ink" style="vertical-align:middle;font-size:18px;line-height:26px;color:#1c1b19">
+          <span style="font-weight:600">{{.Actor}}</span> {{.Verb}} <span style="font-weight:600">{{.Artifact}}</span>{{with .Suffix}} {{.}}{{end}}
+        </td>
+      </tr></table>
+      {{- with .Excerpt}}
+      <div class="quote" style="margin-top:22px;padding:14px 16px;background:#f7f6f3;border-left:3px solid {{$.Accent}};border-radius:6px;font-size:15px;line-height:23px;color:#3a3733">{{.}}</div>
+      {{- end}}
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr>
+        <td style="border-radius:9px;background:{{.Accent}}">
+          <a href="{{.URL}}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:9px">{{.Action}} &rarr;</a>
+        </td>
+      </tr></table>
+      <p class="muted" style="margin:22px 0 0;font-size:12px;line-height:18px;color:#8a857c;word-break:break-all">Or open <a href="{{.URL}}" style="color:#8a857c">{{.URL}}</a></p>
+    </td></tr>
+    <tr><td class="muted" align="center" style="padding:22px 24px 0;font-size:12px;line-height:18px;color:#8a857c">
+      {{.Reason}}<br><a href="{{.SettingsURL}}" style="color:#8a857c">Turn off email notifications</a>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>
