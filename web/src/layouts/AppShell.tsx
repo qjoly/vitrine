@@ -9,6 +9,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../components/Menu";
 import { NotificationsBell, NotificationsProvider } from "../components/Notifications";
 import { useAuth, useUser } from "../lib/auth";
 import { modKey } from "../lib/hooks";
+import { useInstance } from "../lib/instance";
 import { useTheme, type ThemeMode } from "../lib/theme";
 
 export function AppShell() {
@@ -39,8 +40,24 @@ function Shell() {
           <span className="spacer" />
           <NotificationsBell />
         </div>
+        <DemoBanner />
         <Outlet />
       </main>
+    </div>
+  );
+}
+
+function DemoBanner() {
+  const { demo } = useInstance().instance;
+  if (!demo) return null;
+  return (
+    <div className="demo-banner" role="note">
+      <b>Vitrine demo</b>
+      {demo.notice && <span>· {demo.notice}</span>}
+      <span>·</span>
+      <a href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener noreferrer">
+        Self-host it →
+      </a>
     </div>
   );
 }

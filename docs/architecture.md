@@ -14,11 +14,13 @@ internal/store          data access
 internal/auth           passwords (argon2id), sessions, OIDC, tokens
 internal/server         HTTP routes, JSON API, content origin, SSE
 internal/render         entry detection, React (esbuild) and Markdown wrappers
+internal/og             link preview card images (pure Go, embedded Inter TTF)
 internal/mcp            MCP Streamable HTTP server + tools
 internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
 internal/oauth          OAuth 2.1 authorization server for MCP clients
-internal/kit/assets     kit.css, runtime.js, fonts (served under /_kit/)
+internal/kit/assets     kit.css, runtime.js, fonts, vendor (served under /_kit/)
 internal/templates      seed templates (one folder per template)
+internal/demo           demo mode showcase (manifest + pages), seeded on an empty database
 web/                    React + Vite SPA, built into web/dist, embedded by web/embed.go
 skills/vitrine          Agent skill (SKILL.md) for Claude Code & co
 deploy/                 docker-compose, Helm chart
@@ -50,6 +52,8 @@ Auth: session cookie `vitrine_session` (HttpOnly, SameSite=Lax) or `Authorizatio
 Mutations with a cookie must send `Content-Type: application/json` (or multipart for imports)
 and a same-origin `Origin` header. Errors: `{"error": {"code": "not_found", "message": "…"}}`.
 Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too_large`, `internal`.
+Signed out, an artifact that is not public answers `401` whether it exists or not; public ones open read-only
+in the viewer (`/a/{id}`), and live events reach such visitors without emails.
 
 ### Shapes
 
@@ -72,6 +76,7 @@ type Artifact = {
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
   favorite: boolean; comment_count: number; // open threads
+  viewer_count?: number; // signed-in people who opened it, owner excluded; owner and editors only
   created_at: string; updated_at: string; deleted_at: string | null;
   url: string; // absolute viewer URL
 };
@@ -95,7 +100,8 @@ type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" }
 
 Public / auth
 - `GET  /api/instance` → `{name, version, public_url, content_url, mcp_url, accent_color, logo_url,
-  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public}`
+  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public, email_enabled,
+  demo?: {email, password, notice}}` (`demo` only in demo mode)
 - `POST /api/auth/login {email, password}` → `User` (sets cookie)
 - `POST /api/auth/signup {email, name, password}` → `User` (when enabled)
 - `POST /api/auth/logout` → 204
@@ -147,11 +153,15 @@ Artifacts
   or 409 `behind` (pull, then push again) / `live_closed` | `live_reset` (open the file again);
   `POST …/live/cursor {key, path, anchor, head}` → 204; `POST …/live/save {message?}` → `{saved, version?}`
 - `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
+- `GET /api/artifacts/{id}/viewers` (owner, editors) → `{count, viewers: {user: UserRef, viewed_at}[]}`: the 50 latest
+  signed-in viewers, owner excluded; anonymous visits are not counted
 - `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
   `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
-- `GET|PUT /api/notifications/prefs {email?, webhook_url?, webhook_format?}` →
-  `{email, email_available, webhook: {url, format, secret, status, at} | null, webhook_available}`;
-  an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
+- `GET|PUT /api/notifications/prefs {email?, digest?, webhook_url?, webhook_format?}` →
+  `{email, email_available, digest, digest_available, digest_schedule, webhook: {url, format, secret, status, at} | null,
+  webhook_available}`; an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
+- `POST /api/notifications/digest` → `{sent}`: emails the caller their digest for the last 7 days (5 per hour). The weekly
+  digest lists new pages by others that the reader can open, and new viewers and comments on their own pages
 - `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
@@ -165,12 +175,20 @@ Admin (role admin)
 - `GET /api/admin/users?q=` → `(User & {artifact_count})[]`; `POST /api/admin/users {email, name, password?, role}`;
   `PATCH /api/admin/users/{id} {name?, role?, disabled?, groups?, password?}`; `DELETE /api/admin/users/{id}`
 - `GET /api/admin/audit?limit=&cursor=&action=&actor=` → `{items: {id, at, actor: UserRef|null, action, target_type, target_id, target_label, ip, details}[], next_cursor}`
-- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup}`
+- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup, default_role, hide_org_link_previews}`
 - `GET /api/admin/stats` → `{users, artifacts, versions, comments, storage_bytes}`
 
 Other
 - `GET /api/skill.zip` → agent skill bundle with this instance's URLs filled in
 - `GET /embed/{id}` → minimal frameable page for `org`/`public` artifacts
+
+Link previews (no auth; decided from what an anonymous visitor may see, never from the session)
+- `/a/{id}` HTML carries Open Graph / Twitter tags and an oEmbed `<link>`. Public pages show title, description
+  and owner; org pages title and description unless `hide_org_link_previews`; anything else (private, shared,
+  deleted, unknown) a generic "A page on <instance>" card, identical for every such id.
+- `GET /og/{id}.png` → 1200×630 card (ETag; `?v=` busts caches), same rules.
+- `GET /oembed?url=<page or embed URL>&format=json&maxwidth=&maxheight=` → `rich` oEmbed with an `/embed/{id}`
+  iframe; 404 for hidden, unknown or other hosts' URLs.
 
 ## Content origin
 
@@ -191,7 +209,7 @@ Other
   `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
 - `GET /c/{token}/_api/people?ids=a,b` → `{[id]: {id, name, avatar_url, guest}}`; `?q=` → up to 8 people
   (members only, `[]` for guests and anonymous). Never emails.
-- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
+- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`, `/_kit/vendor/*` (modern-screenshot, loaded on PNG export).
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
 
@@ -223,9 +241,17 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 
 iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
 `comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
-`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`
+`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`,
+`export:done {id, clipped?}`, `export:error {id, message}`
 parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
-`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`,
+`export {id, format: pdf|png, title, name}`
+
+Export runs inside the page (the viewer cannot read the sandboxed frame), on a menu click, in the frame on
+screen only. `pdf` prints with the artifact title as document and tab title (Chrome names the PDF after the tab),
+without the runtime's controls, on light paper. `png` lazy-loads modern-screenshot, inlines the loaded web fonts
+(fetched with CORS: stylesheets are cross-origin to the page) and downloads the full page at 2× from the frame
+(lower scale, then cut, past 16384 px a side or 64 M pixels). The viewer shows its own messages, never the page's.
 
 ### Live co-editing
 

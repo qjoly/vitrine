@@ -141,12 +141,31 @@ func (s *Server) artifactEvents(w http.ResponseWriter, r *http.Request) error {
 		if ev.Type == "db" || ev.Type == "dbrules" {
 			return db.filter(ev)
 		}
-		if ev.Type == "kv" {
+		switch ev.Type {
+		case "kv":
 			ch, _ := ev.Data.(app.KVChange)
 			if ev.Scope != "shared" && ev.Scope != mine && !canSeeAll {
 				return nil, false
 			}
 			return map[string]any{"scope": ch.Scope, "key": ch.Key}, true
+		case "meta", "version":
+			// Built for the publisher: role, favorite, fork source and emails differ per viewer.
+			art, _, err := s.svc.Load(r.Context(), actor, a.ID, "viewer")
+			if err != nil {
+				return nil, false
+			}
+			d, err := s.svc.View(r.Context(), actor, art)
+			if err != nil {
+				return nil, false
+			}
+			if ev.Type == "meta" {
+				return d, true
+			}
+			return map[string]any{"artifact": d, "version": d.Version}, true
+		case "comment":
+			if c, ok := ev.Data.(*app.CommentDTO); ok {
+				return c.For(actor), true
+			}
 		}
 		return ev.Data, true
 	}, presence, false)

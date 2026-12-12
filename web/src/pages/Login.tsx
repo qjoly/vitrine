@@ -50,21 +50,24 @@ export default function Login() {
     return <Navigate to={next} replace />;
   }
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const signIn = async (run: () => ReturnType<typeof api.login>) => {
     setBusy(true);
     setError(null);
     try {
-      const u = mode === "signin" ? await api.login(email, password) : await api.signup(email, name, password);
-      setUser(u);
+      setUser(await run());
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    signIn(() => (mode === "signin" ? api.login(email, password) : api.signup(email, name, password)));
+  };
 
   const name_ = instance.name || "Vitrine";
+  const demo = mode === "signin" ? instance.demo : undefined;
 
   return (
     <div className="login">
@@ -75,15 +78,36 @@ export default function Login() {
         </div>
 
         <div className="login-form-wrap">
-          <h1 className="display login-title">{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
+          <h1 className="display login-title">{demo ? "Try Vitrine" : mode === "signin" ? "Welcome back" : "Create your account"}</h1>
           <p className="login-sub">
-            {mode === "signin" ? `Sign in to ${name_} to see what your team and your AI have been building.` : `Join ${name_} and start publishing pages from any AI assistant.`}
+            {demo
+              ? "A sample team workspace with pages, versions and comments, shared by every visitor."
+              : mode === "signin"
+                ? `Sign in to ${name_} to see what your team and your AI have been building.`
+                : `Join ${name_} and start publishing pages from any AI assistant.`}
           </p>
 
           {error && (
             <div className="callout danger login-error" role="alert">
               <CircleExclamationPoint />
               <span>{error}</span>
+            </div>
+          )}
+
+          {demo && (
+            <div className="login-demo">
+              <p>
+                <b>This is the Vitrine demo.</b> Sign in as <code>{demo.email}</code> / <code>{demo.password}</code>.{demo.notice && ` ${demo.notice}`}
+              </p>
+              <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={() => signIn(() => api.login(demo.email, demo.password))}>
+                Enter the demo
+                <ArrowRight />
+              </button>
+            </div>
+          )}
+          {demo && instance.password_login && (
+            <div className="login-or">
+              <span>or sign in with your own account</span>
             </div>
           )}
 
@@ -119,7 +143,7 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  autoFocus={!instance.oidc.enabled}
+                  autoFocus={!instance.oidc.enabled && !demo}
                 />
               </div>
               <div className="field">
@@ -135,8 +159,8 @@ export default function Login() {
                   required
                 />
               </div>
-              <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
-                {busy ? <span className="spinner" style={{ borderTopColor: "#fff" }} /> : <>{mode === "signin" ? "Sign in" : "Create account"}<ArrowRight /></>}
+              <button className={`btn btn-lg btn-block ${demo ? "btn-secondary" : "btn-primary"}`} disabled={busy}>
+                {busy && !demo ? <span className="spinner" style={{ borderTopColor: "#fff" }} /> : <>{mode === "signin" ? "Sign in" : "Create account"}<ArrowRight /></>}
               </button>
             </form>
           )}

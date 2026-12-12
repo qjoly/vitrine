@@ -24,6 +24,7 @@ import (
 	"github.com/qjoly/vitrine/internal/auth"
 	"github.com/qjoly/vitrine/internal/config"
 	"github.com/qjoly/vitrine/internal/db"
+	"github.com/qjoly/vitrine/internal/demo"
 	"github.com/qjoly/vitrine/internal/events"
 	"github.com/qjoly/vitrine/internal/kit"
 	"github.com/qjoly/vitrine/internal/mail"
@@ -141,6 +142,12 @@ func serve() error {
 		return err
 	}
 	cfg, log := svc.Cfg, svc.Log
+	// Before the bootstrap admin: the showcase is only seeded on an empty database.
+	if cfg.Demo.Enabled {
+		if err := demo.Seed(ctx, svc); err != nil {
+			log.Error("seed demo", "err", err)
+		}
+	}
 	if err := bootstrapAdmin(ctx, svc); err != nil {
 		return err
 	}
@@ -162,10 +169,16 @@ func serve() error {
 		IdleTimeout:       120 * time.Second,
 	}
 	go janitor(ctx, svc)
+	digest := "off"
+	if svc.DigestAvailable() {
+		digest = cfg.Digest.String()
+		go svc.DigestLoop(ctx)
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
 	log.Info("vitrine started", "version", version, "listen", cfg.Listen, "url", cfg.PublicURL.String(),
-		"content_url", cfg.ContentURL.String(), "db", svc.Store.DB.Dialect, "oidc", cfg.OIDC.Enabled(), "ai", cfg.AI.Enabled())
+		"content_url", cfg.ContentURL.String(), "db", svc.Store.DB.Dialect, "oidc", cfg.OIDC.Enabled(), "ai", cfg.AI.Enabled(),
+		"digest", digest, "demo", cfg.Demo.Enabled)
 	if !cfg.SplitOrigins() {
 		log.Info("artifacts share the app origin; set VITRINE_CONTENT_URL to a separate host for defence in depth")
 	}

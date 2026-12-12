@@ -16,7 +16,7 @@ import (
 func TestBuildKeepsHeadersClean(t *testing.T) {
 	from, _ := mail.ParseAddress("Vitrine <vitrine@example.com>")
 	to, _ := mail.ParseAddress("bob@example.com")
-	msg, err := Build(from, to, "Alice commented on Plan\r\nBcc: eve@example.com", "Café\nline")
+	msg, err := Build(from, to, Message{Subject: "Alice commented on Plan\r\nBcc: eve@example.com", Body: "Café\nline"})
 	if err != nil {
 		t.Fatal(err)
 	}

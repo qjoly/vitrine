@@ -83,3 +83,17 @@ func (s *Store) SetSetting(ctx context.Context, k, v string) error {
 	_, err := s.q().Exec(ctx, `INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, k, v)
 	return err
 }
+
+// ClaimSetting raises k to v when it holds a smaller value; only one caller wins each v,
+// across processes too.
+func (s *Store) ClaimSetting(ctx context.Context, k, v string) (bool, error) {
+	if _, err := s.q().Exec(ctx, `INSERT INTO settings (k, v) VALUES (?, '') ON CONFLICT (k) DO NOTHING`, k); err != nil {
+		return false, err
+	}
+	res, err := s.q().Exec(ctx, `UPDATE settings SET v = ? WHERE k = ? AND v < ?`, v, k, v)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
