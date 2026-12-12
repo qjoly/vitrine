@@ -104,9 +104,12 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce, verifier string) (*Ide
 	id.Email = strings.ToLower(str(claims["email"]))
 	id.Name = firstNonEmpty(str(claims["name"]), strings.TrimSpace(str(claims["given_name"])+" "+str(claims["family_name"])), str(claims["preferred_username"]))
 	id.Picture = str(claims["picture"])
-	if v, ok := claims["email_verified"].(bool); ok {
+	switch v := claims["email_verified"].(type) {
+	case bool:
 		id.EmailVerified = v
-	} else {
+	case string:
+		id.EmailVerified = v == "true"
+	case nil:
 		id.EmailVerified = true // IdPs that omit the claim are trusted to send real addresses
 	}
 	id.Groups = groups(claims[o.cfg.GroupsClaim])

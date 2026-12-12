@@ -14,11 +14,13 @@ internal/store          data access
 internal/auth           passwords (argon2id), sessions, OIDC, tokens
 internal/server         HTTP routes, JSON API, content origin, SSE
 internal/render         entry detection, React (esbuild) and Markdown wrappers
+internal/og             link preview card images (pure Go, embedded Inter TTF)
 internal/mcp            MCP Streamable HTTP server + tools
 internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
 internal/oauth          OAuth 2.1 authorization server for MCP clients
-internal/kit/assets     kit.css, runtime.js, fonts (served under /_kit/)
+internal/kit/assets     kit.css, runtime.js, fonts, vendor (served under /_kit/)
 internal/templates      seed templates (one folder per template)
+internal/demo           demo mode showcase (manifest + pages), seeded on an empty database
 web/                    React + Vite SPA, built into web/dist, embedded by web/embed.go
 skills/vitrine          Agent skill (SKILL.md) for Claude Code & co
 deploy/                 docker-compose, Helm chart
@@ -50,13 +52,15 @@ Auth: session cookie `vitrine_session` (HttpOnly, SameSite=Lax) or `Authorizatio
 Mutations with a cookie must send `Content-Type: application/json` (or multipart for imports)
 and a same-origin `Origin` header. Errors: `{"error": {"code": "not_found", "message": "…"}}`.
 Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `too_large`, `internal`.
+Signed out, an artifact that is not public answers `401` whether it exists or not; public ones open read-only
+in the viewer (`/a/{id}`), and live events reach such visitors without emails.
 
 ### Shapes
 
 ```ts
 type UserRef = { id: string; name: string; email: string; avatar_url: string };
 type User = UserRef & {
-  role: "admin" | "member"; groups: string[]; auth: "password" | "oidc";
+  role: "admin" | "member" | "guest"; groups: string[]; auth: "password" | "oidc";
   disabled: boolean; created_at: string; last_login_at: string | null;
 };
 type VersionSummary = {
@@ -72,6 +76,7 @@ type Artifact = {
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
   favorite: boolean; comment_count: number; // open threads
+  viewer_count?: number; // signed-in people who opened it, owner excluded; owner and editors only
   created_at: string; updated_at: string; deleted_at: string | null;
   url: string; // absolute viewer URL
 };
@@ -95,7 +100,8 @@ type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" }
 
 Public / auth
 - `GET  /api/instance` → `{name, version, public_url, content_url, mcp_url, accent_color, logo_url,
-  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public}`
+  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public, email_enabled,
+  demo?: {email, password, notice}}` (`demo` only in demo mode)
 - `POST /api/auth/login {email, password}` → `User` (sets cookie)
 - `POST /api/auth/signup {email, name, password}` → `User` (when enabled)
 - `POST /api/auth/logout` → 204
@@ -124,15 +130,38 @@ Artifacts
 - `GET /api/artifacts/{id}/versions/{n}/files/{path...}` → raw bytes
 - `POST /api/artifacts/{id}/versions/{n}/restore` → `{artifact, version}`
 - `POST /api/artifacts/{id}/fork {title?}` → 201 `Artifact`
+- `POST /api/artifacts/{id}/assets/copy {from, ids?: string[] | paths?: string[]}` (1-10, editor on `id`) →
+  `{assets: [{id, path: "_blob/<id>", name, content_type, size, from_id | from_path, existing}]}`. Uploaded files
+  keep their id; a file the destination already has is reused; blobs are shared.
+- `POST /api/artifacts/{id}/files/copy {base_version, from, files: [{from_path, as?}], message?}` (1-6) →
+  `{artifact, version}`: published files of `from` in a new version. Entry documents are neither copied nor replaced.
 - `GET /api/artifacts/{id}/download?version=n` → zip
-- `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean}` → `{url, expires_at}`
-  (`url` is the iframe src on the content origin, ends with `/`)
+- `POST /api/artifacts/{id}/view-token {version?: number, embed?: boolean, draft?: boolean}` → `{url, expires_at}`
+  (`url` is the iframe src on the content origin, ends with `/`). `draft` (editors, live version) serves unsaved
+  live edits over the version's files, uncached.
 - `PUT|DELETE /api/artifacts/{id}/favorite` → 204
 - `GET /api/artifacts/{id}/shares` → `Share[]`; `POST /api/artifacts/{id}/shares {type, principal, role}`
   (`principal` = email for users, name for groups) → `Share`; `DELETE /api/artifacts/{id}/shares/{type}/{principal}` → 204
 - `GET /api/artifacts/{id}/events` → SSE: `version` (`{artifact, version}`), `meta` (`Artifact`),
   `comment` (`Comment`), `kv` (`{scope, key}`)
 - `GET /api/artifacts/{id}/comments?resolved=true` → `Comment[]` (threads, replies nested)
+- Live co-editing (editors, live version only), see below:
+  `GET /api/artifacts/{id}/live` → SSE `presence {type: hello (with your room key)|peer|leave, …}` (peer `state` is
+  `{path, anchor, head}`), `updates {path, from, updates}`, `saved {id, number}`, `file {path}`, `gone {path}`, `error {message}`;
+  `POST …/live/open {path}` → `{path, text, version, base, new?, pending}` (a missing text file is created);
+  `GET …/live/pull?path&version` → `{path, from, updates}`; `POST …/live/push {path, version, updates}` → `{version}`
+  or 409 `behind` (pull, then push again) / `live_closed` | `live_reset` (open the file again);
+  `POST …/live/cursor {key, path, anchor, head}` → 204; `POST …/live/save {message?}` → `{saved, version?}`
+- `GET|PUT /api/artifacts/{id}/follow {following}` → `{following}` (owners follow by default)
+- `GET /api/artifacts/{id}/viewers` (owner, editors) → `{count, viewers: {user: UserRef, viewed_at}[]}`: the 50 latest
+  signed-in viewers, owner excluded; anonymous visits are not counted
+- `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
+  `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
+- `GET|PUT /api/notifications/prefs {email?, digest?, webhook_url?, webhook_format?}` →
+  `{email, email_available, digest, digest_available, digest_schedule, webhook: {url, format, secret, status, at} | null,
+  webhook_available}`; an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`
+- `POST /api/notifications/digest` → `{sent}`: emails the caller their digest for the last 7 days (5 per hour). The weekly
+  digest lists new pages by others that the reader can open, and new viewers and comments on their own pages
 - `POST /api/artifacts/{id}/comments {body, parent_id?, anchor?, version?: number}` → `Comment`
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
@@ -146,42 +175,125 @@ Admin (role admin)
 - `GET /api/admin/users?q=` → `(User & {artifact_count})[]`; `POST /api/admin/users {email, name, password?, role}`;
   `PATCH /api/admin/users/{id} {name?, role?, disabled?, groups?, password?}`; `DELETE /api/admin/users/{id}`
 - `GET /api/admin/audit?limit=&cursor=&action=&actor=` → `{items: {id, at, actor: UserRef|null, action, target_type, target_id, target_label, ip, details}[], next_cursor}`
-- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup}`
+- `GET /api/admin/settings` / `PUT /api/admin/settings` → `{instance_name, accent_color, logo_url, allow_public, signup, default_role, hide_org_link_previews}`
 - `GET /api/admin/stats` → `{users, artifacts, versions, comments, storage_bytes}`
 
 Other
 - `GET /api/skill.zip` → agent skill bundle with this instance's URLs filled in
 - `GET /embed/{id}` → minimal frameable page for `org`/`public` artifacts
 
+Link previews (no auth; decided from what an anonymous visitor may see, never from the session)
+- `/a/{id}` HTML carries Open Graph / Twitter tags and an oEmbed `<link>`. Public pages show title, description
+  and owner; org pages title and description unless `hide_org_link_previews`; anything else (private, shared,
+  deleted, unknown) a generic "A page on <instance>" card, identical for every such id.
+- `GET /og/{id}.png` → 1200×630 card (ETag; `?v=` busts caches), same rules.
+- `GET /oembed?url=<page or embed URL>&format=json&maxwidth=&maxheight=` → `rich` oEmbed with an `/embed/{id}`
+  iframe; 404 for hidden, unknown or other hosts' URLs.
+
 ## Content origin
 
 - `GET /c/{token}/{path...}` → file of the pinned version (`/` → entry document).
 - `GET|PUT|DELETE /c/{token}/_api/kv/{scope}/{key}`, `GET /c/{token}/_api/kv/{scope}?prefix=`
   (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
-- `GET /c/{token}/_api/events` → SSE `kv` events for this artifact.
-- `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?}` → `{text}` (if AI configured).
-- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
+- `GET /c/{token}/_api/events` → SSE `kv` events for this artifact, `db {path, version, deleted?}` for documents the
+  viewer may read, `dbrules` when the rules change.
+- `GET /c/{token}/_api/db/doc?path=` → `{exists, doc?}`; `POST …/_api/db/query {collection, where?, order_by?, limit?, cursor?}`
+  → `{docs, next_cursor}`; `POST …/_api/db/write {ops: [{op, path, data?, if_version?}]}` → `{results}`. Signed-in viewers only.
+- `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?, model_tier?, images?, tools?, turns?, stream?}`
+  → `{text, truncated, tool_calls?, turn?}`, or with `stream: true` SSE `text {delta}` … `done {…}` | `error {code, message}`.
+  `images`: `[{media_type, data (base64)}]` on the last user message. A tool call returns a sealed `turn`
+  (HMAC, bound to user and artifact, 1 h); the page replays it in `turns: [{turn, results: [{id, content, is_error?}]}]`.
+- `GET /c/{token}/_api/room?name=` → SSE `hello {you, key, peers}`, `peer`, `leave`, `msg {topic, data, from}`;
+  `POST …/_api/room/emit {key, topic, data}` and `…/room/presence {key, state}`. In memory, one process.
+- `POST /c/{token}/_api/assets?name=` (raw body, `Content-Type` = file type) → `{id, url, …}`;
+  `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
+- `GET /c/{token}/_api/people?ids=a,b` → `{[id]: {id, name, avatar_url, guest}}`; `?q=` → up to 8 people
+  (members only, `[]` for guests and anonymous). Never emails.
+- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`, `/_kit/vendor/*` (modern-screenshot, loaded on PNG export).
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
 
 ```js
 vitrine.artifact            // {id, title, version}
-vitrine.user()              // Promise<{id, name, email} | null>
+vitrine.user()              // Promise<{id, name, email, avatar_url, guest} | null>
+vitrine.user.isOwner() / canEdit() / can(name) / me() / id() / profiles(ids) / search(q)  // claude.use("user")
+vitrine.comments.openComposer({element}) / anchorFor(el) / create({anchor, text}) / reply / resolve / delete
+vitrine.ui.share({at, change}) / comment(…) / people(…) / claim(list|"all")  // + <claude-header|share|comment>
 vitrine.storage.get(key, {shared})          // Promise<value | null>
 vitrine.storage.set(key, value, {shared})
 vitrine.storage.delete(key, {shared})
 vitrine.storage.list(prefix, {shared})      // Promise<{key, value, updated_at}[]>
 vitrine.storage.subscribe(cb)               // shared changes, returns unsubscribe
+vitrine.sample(input, {system, maxTokens, modelTier, onText, signal, images, tools}) // Promise<{text, truncated}> | null
+vitrine.sample.json(input, opts) / vitrine.sample.limits()
 vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens}) // Promise<string>
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
+vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
+vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
+vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // claude.use("db"), Firestore-like
+claude.use("dictation")  // start/stop/onPartial/onFinal/onState, through the viewer
+claude.use("tts")        // speak/add/stop/pause/resume/setRate/onState/onLine/onPosition, through the viewer
 ```
-Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`,
+Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
 
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`
 
-iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`
-parent → iframe: `theme {theme}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
+`comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
+`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`,
+`export:done {id, clipped?}`, `export:error {id, message}`
+parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
+`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`,
+`export {id, format: pdf|png, title, name}`
+
+Export runs inside the page (the viewer cannot read the sandboxed frame), on a menu click, in the frame on
+screen only. `pdf` prints with the artifact title as document and tab title (Chrome names the PDF after the tab),
+without the runtime's controls, on light paper. `png` lazy-loads modern-screenshot, inlines the loaded web fonts
+(fetched with CORS: stylesheets are cross-origin to the page) and downloads the full page at 2× from the frame
+(lower scale, then cut, past 16384 px a side or 64 M pixels). The viewer shows its own messages, never the page's.
+
+### Live co-editing
+
+Editors of the live version edit its text files together in the Code panel (CodeMirror `@codemirror/collab`).
+`internal/live` keeps each open file as text plus the updates since it was opened; updates are CodeMirror
+ChangeSet JSON with UTF-16 lengths. The server is the authority: a push made against an older version gets 409
+`behind`, and the client rebases with `receiveUpdates` before pushing again. Sessions live in memory (one
+process) and are saved as a normal version (`via: live`, author: last editor) on "Save version", after a minute
+without edits, when the last editor leaves, and on shutdown. Any other write (publish, `edit`, restore, file
+copy) first saves pending live edits, so a stale `base_version` conflicts; afterwards the open files follow the
+new version through a server update. MCP reads of the live version save pending edits first.
+
+`GET /api/artifacts/{id}/events` also sends `presence {type: hello|peer|leave, …}` to signed-in viewers: who else
+has the artifact open (names and avatars only). The viewer shows them and feeds `ui.people`.
+Forks copy the source's uploaded files with the same ids (assets are keyed by artifact and id).
+
+The viewer answers `comments:*` with the viewer's session after a one-time consent per artifact, and only for
+threads of this artifact. Embeds and pages opened in their own tab get no `host`, so these resolve `null`.
+Dictation and reading aloud run in the viewer with the browser's Web Speech API (`SpeechRecognition`,
+`speechSynthesis`): the page never gets the microphone or the sound, only words, and the viewer shows a Stop
+control. Dictation asks once per artifact; both are offered to signed-in viewers only. Nothing goes through the server.
+
+Notifications: followers get new threads and versions (unread versions coalesce into one), thread participants
+get replies, a user added to an artifact gets `share`. Muting an artifact (`following: false`) stops all of it.
+Nobody hears about their own actions or about artifacts they cannot open. New ones are emailed when SMTP is set
+and the user kept email on; kept 90 days.
+
+Page database: JSON documents at slash paths (even segment counts are documents), 256 KB each, 10 000 documents
+and 20 MB per artifact. Rules (`[{path, read?, write?}]`, levels `viewer` < `editor` < `owner`, plus `self` that
+nobody holds, `{self}` = caller's id) pick per level the longest matching rule; default viewer for both.
+`data/users/<id>/…` belongs to that user alone. Rules follow forks. REST: `GET /api/artifacts/{id}/db` (readable
+documents and usage), `GET|POST /api/artifacts/{id}/db/{doc|query|write}`, `GET|PUT /api/artifacts/{id}/db/rules`.
+
+Webhooks (members only): each new notification is POSTed to the user's https URL as `chat` (`{text}`, Slack,
+Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Title` and `Click` headers) or `json`
+(`{event, title, excerpt, url, artifact, actor, version?, comment_id?, created_at}`). Every request carries
+`X-Vitrine-Event` and `X-Vitrine-Signature: sha256=<hex HMAC of the body with the user's secret>`. Private,
+loopback and link-local addresses are refused after DNS resolution, redirects are not followed, and failures
+(network, 5xx, 429) are retried twice; the last status shows in Settings.
+
+Guests (`role: guest`) see only what is shared with them (plus public links), cannot create or fork artifacts,
+cannot list users or groups, and get no emails. `default_role` in admin settings applies to new accounts.
 
 The parent must check `event.source === iframe.contentWindow`.
 
@@ -190,9 +302,11 @@ The parent must check `event.source === iframe.contentWindow`.
 `POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
-`edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`,
-`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_templates`,
-`create_from_template`.
+`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`,
+`edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`, `read_all_comments`,
+`reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
+`read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`, `db_whoami`,
+`db_get`, `db_list`, `db_query`, `db_write`, `db_str_replace`, `db_usage`, `db_rules_get`, `db_rules_set`, `db_profiles`.
 
 ## Visual identity (shared by app and kit)
 

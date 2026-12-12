@@ -74,7 +74,14 @@ func (s *Store) CreateArtifact(ctx context.Context, a *Artifact, nv *NewVersion)
 		}
 		nv.ArtifactID = a.ID
 		var err error
-		v, err = createVersion(ctx, q, nv)
+		if v, err = createVersion(ctx, q, nv); err != nil {
+			return err
+		}
+		if a.ForkedFrom != "" {
+			// Uploaded files come along with their ids; the forker owns the copies.
+			_, err = q.Exec(ctx, `INSERT INTO assets (`+assetCols+`)
+				SELECT id, ?, ?, name, content_type, size, blob_sha, created_at FROM assets WHERE artifact_id = ?`, a.ID, a.OwnerID, a.ForkedFrom)
+		}
 		return err
 	})
 	if err != nil {
@@ -112,6 +119,8 @@ func (s *Store) PurgeArtifact(ctx context.Context, id string) error {
 			`DELETE FROM versions WHERE artifact_id = ?`,
 			`DELETE FROM comments WHERE artifact_id = ?`,
 			`DELETE FROM kv WHERE artifact_id = ?`,
+			`DELETE FROM db_docs WHERE artifact_id = ?`,
+			`DELETE FROM db_rules WHERE artifact_id = ?`,
 			`DELETE FROM artifact_shares WHERE artifact_id = ?`,
 			`DELETE FROM favorites WHERE artifact_id = ?`,
 			`DELETE FROM artifact_views WHERE artifact_id = ?`,
@@ -152,6 +161,7 @@ func (s *Store) PurgeTrash(ctx context.Context, before int64) error {
 type ListParams struct {
 	UserID string
 	Groups []string
+	Guest  bool
 	Filter string // all | mine | shared | org | favorites | recent | templates | trash
 	Query  string
 	Tag    string
@@ -186,6 +196,9 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 	}
 	share, shareArgs := shareMatch(p.UserID, p.Groups)
 	access := `(a.owner_id = ? OR a.visibility IN ('org', 'public') OR ` + share + `)`
+	if p.Guest {
+		access = `(a.owner_id = ? OR ` + share + `)`
+	}
 	accessArgs := append([]any{p.UserID}, shareArgs...)
 
 	switch p.Filter {
@@ -195,8 +208,11 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 		where = append(where, "a.owner_id <> ?", "a.is_template = 0", share)
 		args = append(append(args, p.UserID), shareArgs...)
 	case "org":
-		where = append(where, "a.owner_id <> ?", "a.is_template = 0", "a.visibility IN ('org', 'public')")
-		args = append(args, p.UserID)
+		// Includes the viewer's own: Explore lists everything published to the organization.
+		where = append(where, "a.is_template = 0", "a.visibility IN ('org', 'public')")
+		if p.Guest {
+			where = append(where, "1 = 0")
+		}
 	case "favorites":
 		join = "JOIN favorites f ON f.artifact_id = a.id AND f.user_id = ?"
 		args = append(args, p.UserID)
@@ -369,8 +385,9 @@ func (s *Store) Favorites(ctx context.Context, userID string, ids []string) (map
 }
 
 func (s *Store) RecordView(ctx context.Context, userID, artifactID string) error {
-	_, err := s.q().Exec(ctx, `INSERT INTO artifact_views (user_id, artifact_id, viewed_at) VALUES (?, ?, ?)
-		ON CONFLICT (user_id, artifact_id) DO UPDATE SET viewed_at = excluded.viewed_at`, userID, artifactID, Now())
+	now := Now()
+	_, err := s.q().Exec(ctx, `INSERT INTO artifact_views (user_id, artifact_id, viewed_at, first_viewed_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (user_id, artifact_id) DO UPDATE SET viewed_at = excluded.viewed_at`, userID, artifactID, now, now)
 	return err
 }
 

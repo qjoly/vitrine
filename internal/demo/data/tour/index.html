@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Start here: a tour of this demo</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .intro { display: grid; gap: var(--vt-space-8); grid-template-columns: minmax(0, 1fr) 320px; align-items: end; }
+    .intro h1 { max-width: 16ch; }
+    @media (max-width: 860px) { .intro { grid-template-columns: minmax(0, 1fr); } }
+    .you { display: flex; gap: var(--vt-space-3); align-items: center; }
+    .you b { display: block; font-weight: 600; }
+    .team { display: flex; flex-wrap: wrap; gap: var(--vt-space-2) var(--vt-space-4); margin: var(--vt-space-4) 0 0; padding: var(--vt-space-4) 0 0; list-style: none; border-top: 1px solid var(--vt-border); }
+    .team li { display: flex; align-items: center; gap: var(--vt-space-2); font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .team b { color: var(--vt-ink); font-weight: 550; }
+    .tries { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    @media (max-width: 1080px) { .tries { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .tries { grid-template-columns: minmax(0, 1fr); } }
+    .try { display: flex; flex-direction: column; gap: var(--vt-space-3); }
+    .try__top { display: flex; align-items: center; justify-content: space-between; gap: var(--vt-space-2); }
+    .icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--vt-accent-soft); color: var(--vt-accent-text); }
+    .icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .try h3 { font-size: var(--vt-text-base); font-weight: 600; letter-spacing: -0.01em; }
+    .try p { font-size: var(--vt-text-sm); color: var(--vt-ink-2); line-height: 1.55; }
+    .try .go { margin-top: auto; padding-top: var(--vt-space-2); font-size: var(--vt-text-sm); font-weight: 500; color: var(--vt-accent-text); }
+    .off { display: grid; gap: var(--vt-space-2) var(--vt-space-8); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; font-size: var(--vt-text-sm); color: var(--vt-ink-2); }
+    .off li { display: flex; gap: var(--vt-space-2); }
+    .off li::before { content: "–"; color: var(--vt-faint); }
+    .cmd { display: block; padding: var(--vt-space-3) var(--vt-space-4); border-radius: var(--vt-radius); background: var(--vt-bg-subtle); border: 1px solid var(--vt-border); font: 500 var(--vt-text-sm)/1.6 var(--vt-font-mono); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container vt-stack vt-stack--lg">
+
+      <header class="intro" id="intro">
+        <div class="vt-stack vt-stack--sm">
+          <span class="vt-eyebrow">Start here</span>
+          <h1 class="vt-display">A short tour of this <em>demo</em></h1>
+          <p class="vt-lead">Vitrine is where the pages a team and its AI agents make get shared: reports, docs, decks and small apps,
+            with versions and comments. This workspace belongs to a fictional company: click, edit and comment freely.</p>
+        </div>
+        <aside class="vt-card vt-card--compact" id="you">
+          <div class="you">
+            <span class="vt-avatar vt-avatar--lg">AM</span>
+            <div><b>You are {{name:demo}}</b><span class="vt-text-sm vt-muted">Product designer</span></div>
+          </div>
+          <ul class="team" aria-label="Your teammates">
+            <li><span class="vt-avatar vt-avatar--sm">MC</span><span><b>Maya</b> Finance</span></li>
+            <li><span class="vt-avatar vt-avatar--sm">TB</span><span><b>Tom</b> Engineering</span></li>
+            <li><span class="vt-avatar vt-avatar--sm">SO</span><span><b>Sam</b> SRE</span></li>
+            <li><span class="vt-avatar vt-avatar--sm">PN</span><span><b>Priya</b> People</span></li>
+            <li><span class="vt-avatar vt-avatar--sm">LM</span><span><b>Lucas</b> Product</span></li>
+          </ul>
+        </aside>
+      </header>
+
+      <section class="vt-stack" id="try">
+        <h2 class="vt-h2">Eight things to try</h2>
+        <div class="vt-grid tries">
+          <a class="vt-card vt-card--interactive try" href="{{url:business-review}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+              <span class="vt-badge">Chart.js</span>
+            </div>
+            <h3>Compare versions</h3>
+            <p>Three versions, one of them published by Claude Code over MCP. Open History and compare the draft with the final numbers.</p>
+            <span class="go">Business review →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:incident}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+              <span class="vt-badge">Markdown</span>
+            </div>
+            <h3>Comment on a passage</h3>
+            <p>Pick any part of the page to pin a comment to it. One thread is resolved, another still waits for an owner.</p>
+            <span class="go">Search latency incident →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:retro}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+              <span class="vt-badge">Live data</span>
+            </div>
+            <h3>Add a card, cast a vote</h3>
+            <p>The board stores shared data: open it in two tabs and watch both update.</p>
+            <span class="go">Sprint 48 retro →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:okrs}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg></span>
+              <span class="vt-badge">Page database</span>
+            </div>
+            <h3>Move a key result</h3>
+            <p>A small app on the page database: change a number or post a check-in, signed with your name.</p>
+            <span class="go">Platform OKRs →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:pricing}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M8 6h8"/><path d="M16 14v4"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg></span>
+              <span class="vt-badge vt-badge--accent">Yours</span>
+            </div>
+            <h3>Own an artifact</h3>
+            <p>A React app you made with Claude Code. Edit it, share it, tag it or restore an old version.</p>
+            <span class="go">API pricing calculator →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:survey}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span>
+              <span class="vt-badge">Form</span>
+            </div>
+            <h3>Answer a survey</h3>
+            <p>Send a response, then read the results. Priya shared it with you as an editor, so you see every answer.</p>
+            <span class="go">Pulse survey →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:allhands}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></svg></span>
+              <span class="vt-badge">Slides</span>
+            </div>
+            <h3>Present a deck</h3>
+            <p>Arrow keys move between slides. The comments show how the ARR figure was corrected before the meeting.</p>
+            <span class="go">December all-hands →</span>
+          </a>
+          <a class="vt-card vt-card--interactive try" href="{{url:decision}}" target="_blank" rel="noopener">
+            <div class="try__top">
+              <span class="icon"><svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></span>
+              <span class="vt-badge">Private</span>
+            </div>
+            <h3>Read a private doc</h3>
+            <p>Lucas shared his pricing decision with three people, you included. Nobody else in the workspace can open it.</p>
+            <span class="go">Pricing decision →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="vt-card vt-card--sunken vt-stack vt-stack--sm" id="off">
+        <h2 class="vt-card__title">Turned off in this demo</h2>
+        <ul class="off">
+          <li>Public links, webhooks and email</li>
+          <li>AI features that call a model provider</li>
+          <li>Changing this account's password or email</li>
+          <li>Signing up: everyone shares this one account</li>
+        </ul>
+        <p class="vt-text-sm vt-muted">They all work on your own instance: <a href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener">self-host Vitrine</a>.</p>
+      </section>
+
+    </div>
+  </main>
+</body>
+</html>

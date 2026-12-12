@@ -27,6 +27,9 @@ type User struct {
 
 func (u *User) IsAdmin() bool { return u != nil && u.Role == "admin" }
 
+// IsGuest reports an outside user: they only see what is shared with them.
+func (u *User) IsGuest() bool { return u != nil && u.Role == "guest" }
+
 const userCols = `id, email, name, avatar_url, password_hash, oidc_issuer, oidc_subject, role, groups_json, disabled, system, created_at, last_login_at`
 
 type scanner interface{ Scan(dest ...any) error }

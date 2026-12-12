@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vitrine: how it works</title>
+<meta name="viewport" content="width=1200">
+<style>
+@font-face { font-family: "Inter Variable"; font-weight: 100 900; src: url(../../internal/kit/assets/fonts/inter-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; src: url(../../internal/kit/assets/fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; src: url(../../internal/kit/assets/fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono Variable"; font-weight: 100 800; src: url(../../internal/kit/assets/fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2"); }
+
+:root {
+  --bg: #FBFAF8; --surface: #FFFFFF; --surface-2: #F6F4F0; --ink: #1B1A17; --ink-2: #3A3833;
+  --muted: #6B6760; --faint: #9A968F; --border: #E8E5DF; --border-strong: #D6D2CA;
+  --accent: #E2553A; --accent-subtle: color-mix(in oklab, #E2553A 10%, transparent);
+  --av1: #ECE7DE; --av2: #E2DBCF; --av3: #D8D0C2;
+  --shadow: 0 1px 2px rgba(27,26,23,.05), 0 8px 24px -12px rgba(27,26,23,.14);
+  --sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111110; --surface: #1A1918; --surface-2: #222120; --ink: #EDEBE7; --ink-2: #CFCCC6;
+    --muted: #9A968F; --faint: #6E6A64; --border: #2A2826; --border-strong: #3A3835;
+    --accent-subtle: color-mix(in oklab, #E2553A 16%, transparent);
+    --av1: #2C2926; --av2: #36322E; --av3: #403B36;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); }
+body {
+  width: 1200px; padding: 56px 48px 52px;
+  font: 17px/1.45 var(--sans); color: var(--ink);
+  -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01";
+}
+
+/* Header */
+.eyebrow { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 17px; font-weight: 550; letter-spacing: .08em; text-transform: uppercase; }
+.eyebrow svg { width: 28px; height: 28px; border-radius: 7px; }
+.eyebrow .brand { font: 400 26px/1 var(--serif); letter-spacing: -.01em; text-transform: none; color: var(--ink); }
+.eyebrow .sep { width: 1px; height: 18px; background: var(--border-strong); }
+h1 { margin-top: 18px; font: 400 60px/1.02 var(--serif); letter-spacing: -.015em; }
+h1 em { font-style: italic; }
+
+/* Steps */
+.steps {
+  position: relative; margin-top: 8px; padding-top: 80px;
+  display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 20px;
+  grid-template-rows: auto auto auto 1fr;
+}
+.step { display: grid; grid-row: span 4; grid-template-rows: subgrid; }
+.rail { display: flex; align-items: center; height: 46px; }
+.num {
+  flex: none; width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  font: italic 400 26px/1 var(--serif); color: var(--accent); padding-bottom: 2px;
+}
+.line { flex: 1; display: flex; align-items: center; margin: 0 -12px 0 10px; color: var(--border-strong); }
+.line i { flex: 1; height: 1.5px; background: currentColor; }
+.line svg { flex: none; width: 10px; height: 12px; margin-left: -2px; }
+.step h2 { margin-top: 18px; font: 400 36px/1 var(--serif); letter-spacing: -.01em; }
+.step p { margin-top: 8px; color: var(--muted); }
+.card {
+  margin-top: 20px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+}
+.body { flex: 1; display: flex; flex-direction: column; padding: 16px; }
+.bar { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-weight: 550; color: var(--ink-2); white-space: nowrap; }
+.bar svg { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.bar .logo { width: 20px; height: 20px; border-radius: 5px; }
+.bar .dots { display: flex; gap: 6px; margin-right: 6px; }
+.bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); }
+.mono { font-family: var(--mono); font-size: 17px; letter-spacing: -.02em; }
+
+/* Loop between steps 3 and 4 */
+.loop { position: absolute; left: 0; top: 0; overflow: visible; color: var(--accent); }
+.loop-label {
+  position: absolute; top: 40px; transform: translateX(-50%);
+  font: italic 400 24px/1 var(--serif); color: var(--accent); white-space: nowrap;
+}
+
+/* 1 · Ask */
+.bubble {
+  align-self: flex-end; background: var(--surface-2); border-radius: 14px 14px 4px 14px;
+  padding: 12px 14px; color: var(--ink);
+}
+.file { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 4px 10px 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink-2); }
+.file svg { width: 18px; height: 18px; color: var(--muted); }
+.reply { display: flex; align-items: center; gap: 9px; margin-top: auto; padding-top: 14px; color: var(--muted); }
+.reply svg { width: 20px; height: 20px; flex: none; color: var(--ink); }
+
+/* 2 · Publish */
+.call { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.call svg { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.args { margin-top: 10px; padding-left: 12px; border-left: 1.5px solid var(--border); display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; }
+.args .k { color: var(--faint); }
+.divider { height: 1px; background: var(--border); margin: 14px -16px; }
+.result { display: flex; align-items: center; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font-weight: 550; white-space: nowrap; }
+.chip svg { width: 16px; height: 16px; }
+.chip.v { font-family: var(--mono); font-weight: 650; color: var(--ink); border: 1px solid var(--border-strong); background: var(--surface); }
+.link { margin-top: 12px; display: flex; align-items: center; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+.link svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.link span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
+
+/* 3 · Review */
+.page { position: relative; }
+.chart { display: flex; align-items: flex-end; gap: 9px; height: 74px; padding-bottom: 1px; border-bottom: 1px solid var(--border); }
+.chart i { flex: 1; border-radius: 4px 4px 0 0; background: var(--border-strong); }
+.chart i.hi { background: var(--ink); opacity: .85; }
+.pin {
+  position: absolute; width: 24px; height: 24px; border-radius: 50% 50% 50% 4px;
+  background: var(--accent); border: 3px solid var(--surface); box-shadow: 0 2px 6px rgba(0,0,0,.18);
+  left: 157px; top: 4px;
+}
+.comment { margin-top: 14px; display: flex; gap: 10px; align-items: flex-start; }
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 17px; letter-spacing: -.02em; color: var(--ink-2); background: var(--av1); box-shadow: 0 0 0 2.5px var(--surface); }
+.avatar.b { background: var(--av2); } .avatar.c { background: var(--av3); }
+.comment .txt { padding-top: 5px; line-height: 1.3; }
+.comment .txt b { font-weight: 600; }
+.people { display: flex; align-items: center; margin-top: auto; padding-top: 12px; color: var(--muted); }
+.people .avatar { margin-right: -2px; }
+.people .sso { margin-left: 22px; display: flex; align-items: center; gap: 7px; }
+.people svg { width: 17px; height: 17px; }
+
+/* 4 · Iterate */
+.calls { display: grid; row-gap: 6px; }
+.calls div { display: flex; align-items: center; gap: 9px; }
+.calls svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.calls .sub { padding-left: 27px; color: var(--faint); margin-top: -4px; }
+.timeline { position: relative; display: grid; row-gap: 10px; padding-left: 26px; }
+.timeline::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 12px; width: 1.5px; background: var(--border); }
+.ver { position: relative; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.ver::before { content: ""; position: absolute; left: -26px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border-strong); }
+.ver.now::before { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-subtle); }
+.ver b { font-family: var(--mono); font-weight: 650; }
+.ver .via { color: var(--muted); }
+.ver.old { color: var(--muted); }
+.ver .acts { margin-left: auto; display: flex; gap: 12px; font-family: var(--sans); font-size: 17px; color: var(--ink-2); }
+.ver .acts span { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lm0t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2825"/><stop offset="1" stop-color="#151412"/></linearGradient><linearGradient id="lm0a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6A85E"/><stop offset="1" stop-color="#E2553A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lm0t)"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/><path d="M43.5 15.5 32 48.5" stroke="#FBFAF8" stroke-opacity=".92" stroke-width="10.5" stroke-linecap="round"/><path d="M20.5 15.5 32 48.5" stroke="url(#lm0a)" stroke-opacity=".94" stroke-width="10.5" stroke-linecap="round"/></svg>
+    <span class="brand">Vitrine</span><span class="sep"></span><span>How it works</span>
+  </div>
+  <h1>From a prompt to a page <em>your team can use</em></h1>
+</header>
+
+<section class="steps">
+  <svg class="loop" width="1104" height="90" aria-hidden="true">
+    <path d="M 860 82 C 860 10, 586 10, 586 76" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 6" stroke-linecap="round"/>
+    <path d="M 579 70 L 586 80 L 593 70" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <span class="loop-label" style="left: 723px">until it’s right</span>
+
+  <!-- 1 -->
+  <div class="step">
+    <div class="rail"><span class="num">1</span><span class="line"><i></i><svg viewBox="0 0 10 12"><path d="M1 1l7 5-7 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <h2>Ask</h2>
+    <p>Claude Code, Claude Desktop, Cursor or any MCP client.</p>
+    <div class="card">
+      <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Claude Code</div>
+      <div class="body">
+        <div class="bubble">Turn these numbers into a dashboard and share it with the team.
+          <div class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="mono">q3-sales.csv</span></div>
+        </div>
+        <div class="reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Publishing to Vitrine…</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="step">
+    <div class="rail"><span class="num">2</span><span class="line"><i></i><svg viewBox="0 0 10 12"><path d="M1 1l7 5-7 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <h2>Publish</h2>
+    <p>One MCP tool call. Vitrine renders the page and stores it.</p>
+    <div class="card">
+      <div class="bar"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lm3t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2825"/><stop offset="1" stop-color="#151412"/></linearGradient><linearGradient id="lm3a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6A85E"/><stop offset="1" stop-color="#E2553A"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#lm3t)"/><rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.5"/><path d="M43.5 15.5 32 48.5" stroke="#FBFAF8" stroke-opacity=".92" stroke-width="10.5" stroke-linecap="round"/><path d="M20.5 15.5 32 48.5" stroke="url(#lm3a)" stroke-opacity=".94" stroke-width="10.5" stroke-linecap="round"/></svg>Vitrine MCP</div>
+      <div class="body">
+        <div class="call mono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>publish_artifact</div>
+        <div class="args mono"><span class="k">title</span><span>"Q3 sales"</span><span class="k">files</span><span>index.html</span></div>
+        <div class="divider"></div>
+        <div class="result"><span class="chip v">v1</span><span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Private</span></div>
+        <div class="link mono"><span>vitrine.acme.co/a/7KfQ</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 -->
+  <div class="step">
+    <div class="rail"><span class="num">3</span><span class="line"><i></i><svg viewBox="0 0 10 12"><path d="M1 1l7 5-7 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+    <h2>Review</h2>
+    <p>Teammates sign in with SSO, pin comments, vote, fill forms.</p>
+    <div class="card">
+      <div class="bar"><span class="dots"><i></i><i></i><i></i></span>Q3 sales</div>
+      <div class="body page">
+        <div class="chart"><i style="height:42%"></i><i style="height:64%"></i><i style="height:50%"></i><i class="hi" style="height:92%"></i><i style="height:74%"></i><i style="height:58%"></i></div>
+        <span class="pin"></span>
+        <div class="comment"><span class="avatar">MR</span><div class="txt"><b>Maya</b><br>Split it by region?</div></div>
+        <div class="people"><span class="avatar b">JL</span><span class="avatar c">AK</span><span class="avatar">SB</span><span class="sso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>SSO</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 -->
+  <div class="step">
+    <div class="rail"><span class="num">4</span></div>
+    <h2>Iterate</h2>
+    <p>The assistant reads the feedback and edits in place.</p>
+    <div class="card">
+      <div class="bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>Claude Code</div>
+      <div class="body">
+        <div class="calls mono">
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>read_comments</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>edit_artifact</div>
+          <div class="sub">base_version v1</div>
+          <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>resolve_comment</div>
+        </div>
+        <div class="divider"></div>
+        <div class="timeline">
+          <div class="ver now"><b>v2</b><span class="via">via Claude Code</span></div>
+          <div class="ver old"><b>v1</b><span class="acts"><span>Diff</span><span>Restore</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

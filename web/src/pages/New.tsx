@@ -1,11 +1,12 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { ArrowRight, Bot, ClipboardPaste, LayoutTemplate, Upload } from "lucide-react";
 import { api, errorMessage, type ArtifactKind } from "../api";
 import { KindBadge } from "../components/ArtifactBits";
 import { Segmented } from "../components/Controls";
 import { Thumbnail } from "../components/Thumbnail";
 import { formatBytes } from "../lib/format";
+import { useUser } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { useArtifactList } from "../lib/useArtifactList";
 import type { Lang } from "../components/CodeEditor";
@@ -31,7 +32,9 @@ function guessTitle(src: string): string {
 }
 
 export default function NewArtifact() {
+  const user = useUser();
   const [tab, setTab] = useState<Tab>("paste");
+  if (user.role === "guest") return <Navigate to="/shared" replace />;
   return (
     <div className="page page-narrow">
       <header className="page-head simple">

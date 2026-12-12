@@ -94,6 +94,9 @@ func (r *Renderer) ReactShell(title string) []byte {
 	return shell(title, head, body)
 }
 
+// sourceMapComment matches what esbuild's lexer takes for a source map reference.
+var sourceMapComment = regexp.MustCompile(`(//|/\*)([#@]) sourceMappingURL=`)
+
 var mountsItself = regexp.MustCompile(`createRoot\s*\(|ReactDOM\.render\s*\(|hydrateRoot\s*\(`)
 
 // Bundle compiles a JS/TS/JSX entry and its relative imports into one ES module.
@@ -129,9 +132,11 @@ else el.textContent = "This React artifact has no default export.";`, "./"+entry
 		Platform:      api.PlatformBrowser,
 		JSX:           api.JSXAutomatic,
 		Sourcemap:     api.SourceMapInline,
-		Charset:       api.CharsetUTF8,
-		LogLevel:      api.LogLevelSilent,
-		Plugins:       []api.Plugin{r.vfs(files)},
+		// esbuild fills missing sources from the host disk.
+		SourcesContent: api.SourcesContentExclude,
+		Charset:        api.CharsetUTF8,
+		LogLevel:       api.LogLevelSilent,
+		Plugins:        []api.Plugin{r.vfs(files)},
 	})
 	if len(res.Errors) > 0 {
 		msgs := api.FormatMessages(res.Errors, api.FormatMessagesOptions{Kind: api.ErrorMessage})
@@ -176,6 +181,10 @@ func (r *Renderer) vfs(files map[string][]byte) api.Plugin {
 				return api.OnResolveResult{Path: r.ESM + "/" + p + "?external=react,react-dom", External: true}, nil
 			}
 		})
+		// Glob imports (import(`./${x}`)) skip OnResolve and reach the host disk: refuse those loads.
+		b.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "file"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {
+			return api.OnLoadResult{}, fmt.Errorf("dynamic import paths are not supported")
+		})
 		b.OnLoad(api.OnLoadOptions{Filter: ".*", Namespace: "vfs"}, func(a api.OnLoadArgs) (api.OnLoadResult, error) {
 			data := files[strings.TrimPrefix(a.Path, "/")]
 			contents := string(data)
@@ -194,6 +203,10 @@ func (r *Renderer) vfs(files map[string][]byte) api.Plugin {
 				loader = api.LoaderText
 			case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".woff", ".woff2":
 				loader = api.LoaderDataURL
+			}
+			if loader != api.LoaderText && loader != api.LoaderDataURL {
+				// esbuild would read a referenced source map from the host disk.
+				contents = sourceMapComment.ReplaceAllString(contents, "${1}${2} sourceMappingURL_=")
 			}
 			return api.OnLoadResult{Contents: &contents, Loader: loader, ResolveDir: path.Dir(a.Path)}, nil
 		})

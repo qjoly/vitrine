@@ -38,7 +38,7 @@ type Server struct {
 
 func New(svc *app.Service, version string) *Server {
 	s := &Server{svc: svc, version: version, byName: map[string]*tool{}}
-	for _, t := range s.defineTools() {
+	for _, t := range append(s.defineTools(), s.moreTools()...) {
 		s.tools = append(s.tools, t)
 		s.byName[t.Name] = t
 	}
@@ -187,7 +187,7 @@ func (s *Server) dispatch(ctx context.Context, actor *app.Actor, req rpcRequest)
 			}
 			return map[string]any{"content": []map[string]any{{"type": "text", "text": "Error: " + msg}}, "isError": true}, nil
 		}
-		out := map[string]any{"content": []map[string]any{{"type": "text", "text": res.Text}}}
+		out := map[string]any{"content": append([]map[string]any{{"type": "text", "text": res.Text}}, res.Media...)}
 		if res.Structured != nil {
 			out["structuredContent"] = res.Structured
 		}

@@ -5,8 +5,24 @@ Calls fail (reject) when the viewer has no right to do the operation: always `tr
 
 ```js
 vitrine.artifact            // { id, title, version, role }  version = number viewed; role = "owner" | "editor" | "viewer"
-await vitrine.user()        // { id, name, email } or null for anonymous public viewers
+await vitrine.user()        // { id, name, email, avatar_url, guest } or null for anonymous public viewers
 ```
+
+## People (`vitrine.user.*`, same as `await claude.use("user")`)
+
+Store **ids only**; resolve names every time you render (they change, and differ per viewer).
+Guests (`guest: true`) are outside accounts that only see what is shared with them; they get no emails.
+
+```js
+const u = vitrine.user;
+await u.isOwner(); await u.canEdit();           // booleans
+await u.can("data.write");                      // "data.write" | "files.write" | "assets.write" | "people.add"; null when signed out
+const me = await u.me();                        // { id, name, avatarUrl, color, email, isOwner, canEdit }, never null
+const ps = await u.profiles(idsOnScreen);       // { [id]: { id, name, avatarUrl, color, guest, isMe } }
+cell.textContent = ps[id].name || "Someone";    // "" when unknown: use ||, never ??
+const hits = await u.search(input.value);       // up to 8 people, for pickers; [] for guests and anonymous
+```
+Names are other people's input: set them with `textContent`.
 
 ## Storage
 
@@ -33,20 +49,183 @@ const off = vitrine.storage.subscribe(() => refresh());                      // 
 `subscribe` fires when any viewer changes shared data. Treat the callback as "something changed":
 re-read with `list`/`get` (debounce if writes are frequent).
 
-## AI
+## Database (`vitrine.db`, same as `await claude.use("db")`)
+
+Documents for anything with rows, owners or access rules: tasks, sign-ups, votes, per-person state.
+Paths alternate collection and document: `tasks` is a collection, `tasks/t1` a document,
+`tasks/t1/notes` a collection again. `null` for anonymous viewers.
 
 ```js
-if (vitrine.ai.available) {
-  const text = await vitrine.ai.complete("Summarize these notes in 3 bullets:\n" + notes, {
-    system: "You are concise. Answer in English.",
-    max_tokens: 400,
+const db = vitrine.db;                                    // or await claude.use("db")
+const ref = await db.collection("tasks").add({ title, done: false, by: db.uid });
+await db.doc("tasks/" + ref.id).update({ done: true });   // merge; set() replaces; set(d, { merge: true })
+await db.doc("tasks/t1").update({ note: db.deleteField() });
+const snap = await db.collection("tasks").where("done", "==", false).orderBy("title").limit(50).get();
+snap.docs.forEach((d) => render(d.id, d.data()));        // data() is frozen: copy before editing
+const off = db.collection("tasks").onSnapshot((s) => render(s.docs), (e) => showError(e));
+await db.batch().set(db.doc("a/1"), x).delete(db.doc("a/2")).commit();   // all or none
+```
+
+- `where` ops: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not-in`, `array-contains`, on top-level fields.
+  `orderBy` drops documents without the field. Each document is at most 256 KB.
+- `snap.exists` is a boolean; `version` increments on every write. Pass `{ ifVersion }` to `set`,
+  `update` or `delete` to refuse the write if someone changed the document since you read it.
+- A viewer's private items go in `db.collection("data/users/" + db.uid)`: only that person reads or
+  writes them, not even the owner.
+- Subscribe once per query (never in render) and patch rows in place. Never seed data on load:
+  seed with the `db_write` tool after publishing, and render an empty database gracefully.
+
+**Rules** (`db_rules_set`, editors): by default every viewer reads and writes. A rule sets the minimum
+level for a path and everything under it; per level, the longest matching rule wins. Levels:
+`viewer` < `editor` < `owner`, and `self`, which nobody holds. `{self}` matches the caller's id.
+
+```js
+// All read, each writes their own vote, the owner tidies:
+[{ path: "votes", read: "viewer", write: "owner" }, { path: "votes/{self}", write: "viewer" }]
+// Sign-offs nobody else can change, the owner included:
+[{ path: "signoffs", read: "viewer", write: "self" }, { path: "signoffs/{self}", write: "viewer" }]
+```
+
+Set rules before publishing code that relies on them. Shared data comes from other viewers: treat it
+as untrusted text (`textContent`, never `innerHTML`).
+
+## Room (live, nothing persists)
+
+Reaches whoever has the page open right now: cursors, "who is here", live reactions, multiplayer moves.
+Messages are dropped for late joiners and on slow connections: send absolute state, and keep anything
+that must last in `storage`. Everything you hear comes from other viewers: treat it as untrusted text.
+
+```js
+const room = vitrine.room;                       // or vitrine.room.join("table-3") for a separate group
+room.onPeers((peers) => render(peers));           // [{ id, user: { name, avatar_url, guest }, state, you }]
+room.presence({ cursor: [x, y] });                // merged into YOUR state, seen by everyone
+const off = room.on("reaction", (data, from) => burst(data.emoji, from.user.name));
+await room.emit("reaction", { emoji: "🎉" });     // to the others only; signed-in viewers only
+```
+Anonymous visitors join as guests (`user.guest: true`): they receive messages and share presence but
+cannot `emit`. Limits: 32 KB per message, 8 KB of presence, 60 calls per second, 200 people per room.
+
+## Files (`vitrine.assets`)
+
+Uploads kept with the artifact, outside its versions (photos for a gallery, attachments, avatars).
+Signed-in viewers can upload; editors see and delete every file, others only their own.
+
+```js
+input.onchange = async () => {
+  try {
+    const { id, url } = await vitrine.assets.upload(input.files[0]);   // { id, url, name, contentType, sizeBytes }
+    await vitrine.storage.set(`photo:${id}`, { id, caption }, { shared: true });  // store the id, not the url
+  } catch (err) { show(err.message); }                                 // err.code: unsupported_type, too_large…
+};
+img.src = vitrine.assets.url(photo.id);           // rebuild the url from the id on every visit
+const { assets, usage } = await vitrine.assets.list();
+await vitrine.assets.delete(id);                  // only on a deliberate action
+```
+Accepted: images (SVG ≤ 2 MB), video, audio, PDF, fonts, text/CSV/Markdown/JSON; CSS and JavaScript
+for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide upload UI when
+`vitrine.assets.available` is false (anonymous visitor). Never inject an uploaded file as HTML.
+Forks and pages made from a template get a copy of the files with the same ids, so stored ids keep working.
+To reuse files in another artifact, copy them there (`copy_asset`, or "Copy to…" in the Files panel).
+
+## AI
+
+`vitrine.sample` (same as `await claude.use("sample")` in Claude-style pages) asks the model.
+It is `null` when AI is not configured or the viewer is signed out: hide the feature then.
+
+```js
+const sample = vitrine.sample;
+if (sample) {
+  const { text, truncated } = await sample("Summarize these notes in 3 bullets:\n" + notes, {
+    system: "You are concise.",
+    maxTokens: 400,
+    modelTier: "quick",                         // quick | default | complex
+    onText: ({ text }) => (out.textContent = text), // streaming, text = whole answer so far
+    signal: controller.signal,                  // AbortController
   });
 }
-// or a conversation:
-await vitrine.ai.complete([{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }, { role: "user", content: "…" }]);
+await sample([{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }, { role: "user", content: "…" }]);
+const data = await sample.json("Return {title, tags[]} for: " + text); // parsed JSON value
+const { images, maxImages, maxImageBytes } = await sample.limits();
+if (images) await sample("What is in this photo?", { images: [file] }); // Blobs, JPEG/PNG/GIF/WebP
 ```
-Only when the admin configured a model. Rate-limited per user. Always design a fallback when
-`vitrine.ai.available` is false (hide the button, show a hint) and show a spinner while waiting.
+
+Tools run in the page; the model calls them and continues with their results:
+```js
+await sample("What is 12 × 7?", { tools: [{
+  name: "multiply", description: "Multiply two numbers",
+  inputSchema: { type: "object", properties: { a: { type: "number" }, b: { type: "number" } }, required: ["a", "b"] },
+  execute: ({ a, b }) => a * b,   // may be async; return a string or JSON-able value
+}] });
+```
+
+- Memoryless: send the whole conversation each time.
+- Rejections carry `{code, message, text?}` (`text` = partial answer). Codes: `not_configured`,
+  `rate_limited`, `ai_error`, `aborted`, `invalid_json`, `images_unsupported`, `invalid_input`.
+- Limits: rate-limited per user; at most 5 images of 5 MB, 1 MB of text, 10 tool round trips.
+- Show a spinner or stream the text while waiting.
+- `vitrine.ai.complete(input, {system, max_tokens})` → `Promise<string>` still works.
+
+## Comments (`vitrine.comments`, same as `await claude.use("comments")`)
+
+The page writes comments as the viewer; the viewer's Comments panel shows every thread, so never build a list.
+Only inside the Vitrine viewer and for signed-in viewers (`claude.use("comments")` resolves `null` elsewhere).
+The viewer is asked once per artifact before the first write. Call writes from a click, never on load.
+
+```js
+const c = vitrine.comments;
+await c.openComposer({ element: card });         // opens the panel's composer pinned to it; no consent needed
+const anchor = await c.anchorFor(card);
+const { threadId } = await c.create({ anchor, text: "Typo here" }); // plain text, ≤ 4 KB
+await c.reply(threadId, "Fixed");
+await c.resolve(threadId, true);
+await c.delete(threadId);                        // author or owner only
+```
+Rejections carry `code`: `consent_required` (keep the draft), `forbidden`, `invalid`, `not_found`,
+`rate_limited`, `unavailable`. `sendToClaude` rejects with `claude_unavailable`; `canSendToClaude()` is `"off"`.
+
+## Viewer controls (`vitrine.ui`, same as `await claude.use("ui")`)
+
+An app can draw the viewer's Share, Comment and People (who else is viewing) buttons in its own header;
+the viewer then hides its own (Share stays in its ⋯ menu). Tags need no script and stay hidden outside the viewer:
+```html
+<claude-header><h1>Kanban</h1></claude-header>          <!-- your row, then Share/Comment at the end -->
+<claude-comment></claude-comment>                       <!-- one control, drawn as a button -->
+<claude-share hidden><button class="btn">Invite</button></claude-share> <!-- drives your own button -->
+```
+Style the drawn buttons with `--claude-color`, `--claude-background`, `--claude-radius`, `--claude-height`,
+`--claude-font-family`. From script:
+```js
+const ui = await claude.use("ui");               // null outside the viewer
+const share = await ui.share({ at: btn, change: (s) => { btn.hidden = !s; } });
+btn.onclick = () => share.set({ open: true });   // comment: s = { label, count, open, mode, list }
+```
+`people` state is `{ faces: [{ name, initials, color, photo? }], total, label, open }`, or `null` while nobody
+else is here (and for anonymous visitors). `<meta name="vitrine-ui" content="all">` hides the viewer's buttons
+without drawing any.
+
+## Voice (`await claude.use("dictation")`, `await claude.use("tts")`)
+
+The viewer holds the microphone and the voice (the browser's speech engine); the page only sends and gets
+words. Both are `null` outside the viewer, for anonymous visitors, and in browsers without speech support
+(dictation needs Chrome or Edge): hide the mic or speaker and keep the text on screen.
+```js
+const d = await claude.use("dictation");
+mic.onclick = () => (d.active() ? d.stop() : d.start().catch((e) => note(e.code))); // start() straight from the click
+d.onPartial(({ text }) => (draft.textContent = text));        // live guess, replaces the last
+d.onFinal(({ text }) => (field.value += text));               // settled piece, already joined with a space
+d.onState(({ state, reason }) => (mic.ariaPressed = state !== "idle"));
+```
+The first `start()` asks the viewer once per artifact; `not_granted` or `dismissed` → keep typing. Errors carry
+`code`: `no_gesture`, `not_granted`, `dismissed`, `stopped`, `unavailable`, `upstream_error`.
+```js
+const t = await claude.use("tts");
+await t.speak("Plain text, up to 2,000 characters");           // after the viewer clicked or typed in the page
+await t.speak([{ text: "Hi", voice: "airy", id: "q1" }, { text: "Hello", voice: "glassy" }], { rate: 1.1 });
+t.add(lines); t.stop(); t.pause(); t.resume(); t.setRate(1.2);  // a new speak() replaces the reading
+t.onState(({ state, reason }) => …); t.onLine(({ line, id }) => …); t.onPosition(({ ms, line }) => …);
+```
+Voices `buttery`, `airy`, `glassy`, `rounded` map to the browser's voices for the language; none named uses the
+viewer's default. While listening or reading, the viewer shows its own Stop (Escape works too).
 
 ## Theme
 
@@ -56,12 +235,20 @@ vitrine.onTheme((t) => redraw(t)); // re-render charts/canvas with fresh token c
 ```
 The runtime also sets `<html data-theme>`, so kit tokens update by themselves; only JS-drawn things need this.
 
+## Export
+
+The viewer's menu offers "Download as PDF…" (the page prints itself, on light paper) and "Download as PNG"
+(the whole page at 2×, web fonts and CORS images included). Keep content in the document flow or in one main
+scrolling element; `vt-no-print` keeps interactive chrome out of the PDF. A dark page switches to light a
+second before printing, so `onTheme` redraws have time to finish.
+
 ## Compatibility & persistence
 
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
-- `window.storage` (Claude artifact storage API) and `window.claude.complete(prompt)` are provided so
-  pages written for Claude.ai work unchanged. Prefer `vitrine.*` in new pages.
+- `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
+  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui" | "dictation" | "tts")` are provided so pages written for Claude.ai
+  work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.
 
@@ -111,10 +298,10 @@ Keying by user id makes a resubmission replace the previous answer.
 
 ```js
 const btn = document.querySelector("#summarize");
-btn.hidden = !vitrine.ai.available;
+btn.hidden = !vitrine.sample;
 btn.onclick = async () => {
   btn.disabled = true; out.innerHTML = '<span class="vt-spinner"></span>';
-  try { out.textContent = await vitrine.ai.complete(prompt(input.value), { max_tokens: 500 }); }
+  try { await vitrine.sample(prompt(input.value), { maxTokens: 500, onText: ({ text }) => (out.textContent = text) }); }
   catch (err) { out.innerHTML = `<div class="vt-callout vt-callout--danger">${err.message}</div>`; }
   finally { btn.disabled = false; }
 };

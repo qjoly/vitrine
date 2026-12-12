@@ -607,6 +607,28 @@
 .login-error {
   margin-bottom: 18px;
 }
+.login-demo {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--accent-subtle);
+  border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.login-demo b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.login-demo code {
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 0.92em var(--font-mono);
+  white-space: nowrap;
+}
 .login-sso svg {
   width: 17px;
   height: 17px;
@@ -1709,4 +1731,9 @@
 }
 .emoji-btn:hover {
   background: var(--hover);
+}
+
+.webhook-error {
+  color: var(--danger);
+  font-size: var(--fs-md);
 }
