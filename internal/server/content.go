@@ -164,7 +164,7 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 		"v":        1,
 		"api":      s.svc.ContentBase(tok) + "_api",
 		"app":      s.cfg.PublicOrigin(),
-		"artifact": map[string]any{"id": a.ID, "title": a.Title, "version": v.Number, "role": role},
+		"artifact": map[string]any{"id": a.ID, "title": a.Title, "version": v.Number, "role": role, "entry": v.Entry},
 		"user":     nil,
 		"ai":       s.aiLimits(u),
 		"ls":       s.svc.LocalStorageSnapshot(r.Context(), c),
@@ -344,6 +344,8 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 		s.runtimeEvents(w, r, c)
 	case segs[0] == "ai" && len(segs) == 1 && r.Method == http.MethodPost:
 		s.runtimeAI(w, r, c, u)
+	case segs[0] == "publish" && len(segs) == 1 && r.Method == http.MethodPost:
+		s.runtimePublish(w, r, c, a, u)
 	case segs[0] == "assets":
 		s.runtimeAssets(w, r, tok, a, u, segs)
 	case segs[0] == "room" && len(segs) == 1 && r.Method == http.MethodGet:
@@ -398,6 +400,46 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 	default:
 		writeErr(w, app.NotFound("endpoint"))
 	}
+}
+
+// runtimePublish persists one edited artifact file (task checkbox toggles in a
+// rendered .md) through the view token. Publish enforces the editor role, and
+// base_version defaults to the version the token pins — the same optimistic
+// concurrency the code editor uses.
+func (s *Server) runtimePublish(w http.ResponseWriter, r *http.Request, c *app.ViewClaims, a *store.Artifact, u *store.User) {
+	var in struct {
+		Doc         string `json:"doc"`
+		Content     string `json:"content"`
+		BaseVersion string `json:"base_version"`
+		Message     string `json:"message"`
+	}
+	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
+		writeErr(w, err)
+		return
+	}
+	in.Doc = strings.TrimPrefix(in.Doc, "/")
+	if !strings.HasSuffix(strings.ToLower(in.Doc), ".md") || strings.Contains(in.Doc, "..") {
+		writeErr(w, app.BadRequest("doc must be a markdown file in the artifact"))
+		return
+	}
+	base := c.V
+	if in.BaseVersion != "" {
+		base = in.BaseVersion
+	}
+	message := in.Message
+	if message == "" {
+		message = "Update " + in.Doc
+	}
+	_, v, err := s.svc.Publish(r.Context(), &app.Actor{User: u, Via: "web"}, a.ID, app.PublishInput{
+		BaseVersion: base,
+		Files:       map[string][]byte{in.Doc: []byte(in.Content)},
+		Message:     message,
+	})
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"version": v})
 }
 
 // embed is a frameable wrapper for public artifacts.
