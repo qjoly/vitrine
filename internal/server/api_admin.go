@@ -45,8 +45,8 @@ func (s *Server) adminCreateUser(w http.ResponseWriter, r *http.Request) error {
 	if in.Role == "" {
 		in.Role = "member"
 	}
-	if in.Role != "member" && in.Role != "admin" {
-		return app.BadRequest("role must be member or admin")
+	if !validRole(in.Role) {
+		return app.BadRequest("role must be member, guest or admin")
 	}
 	u := &store.User{Email: in.Email, Name: strings.TrimSpace(in.Name), Role: in.Role}
 	if in.Password != "" {
@@ -85,14 +85,17 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || u.System {
 		return app.NotFound("user")
 	}
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	me := actorOf(r).User
 	details := map[string]any{}
 	if in.Name != nil {
 		u.Name = strings.TrimSpace(*in.Name)
 	}
 	if in.Role != nil {
-		if *in.Role != "member" && *in.Role != "admin" {
-			return app.BadRequest("role must be member or admin")
+		if !validRole(*in.Role) {
+			return app.BadRequest("role must be member, guest or admin")
 		}
 		if u.ID == me.ID && *in.Role != "admin" {
 			return app.BadRequest("you cannot remove your own admin role")
@@ -138,6 +141,9 @@ func (s *Server) adminDeleteUser(w http.ResponseWriter, r *http.Request) error {
 	u, err := s.store.User(r.Context(), r.PathValue("id"))
 	if err != nil || u.System {
 		return app.NotFound("user")
+	}
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
 	}
 	me := actorOf(r).User
 	if u.ID == me.ID {
@@ -255,3 +261,5 @@ func (s *Server) skillZip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="vitrine-skill.zip"`)
 	_, _ = w.Write(buf.Bytes())
 }
+
+func validRole(r string) bool { return r == "member" || r == "guest" || r == "admin" }

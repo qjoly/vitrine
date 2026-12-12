@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+
+	"github.com/qjoly/vitrine/internal/db"
+)
 
 type Comment struct {
 	ID         string
@@ -67,4 +71,30 @@ func (s *Store) UpdateComment(ctx context.Context, c *Comment) error {
 func (s *Store) DeleteComment(ctx context.Context, id string) error {
 	_, err := s.q().Exec(ctx, `DELETE FROM comments WHERE id = ? OR parent_id = ?`, id, id)
 	return err
+}
+
+// CommentActivity returns, per artifact with comments, when its comments last changed (ms).
+func (s *Store) CommentActivity(ctx context.Context, ids []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.q().Query(ctx, `SELECT artifact_id, MAX(updated_at) FROM comments WHERE artifact_id IN (`+db.Placeholders(len(ids))+`) GROUP BY artifact_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = at
+	}
+	return out, rows.Err()
 }

@@ -21,9 +21,11 @@ Don't publish short answers, code meant for a repository, or anything the user a
 ## Tools
 
 MCP server `vitrine` ({{MCP_URL}}). Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`,
+`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`,
 `publish_artifact`, `edit_artifact`, `restore_version`, `delete_artifact`, `share_artifact`, `list_versions`,
-`read_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
-`list_templates`, `create_from_template`.
+`read_comments`, `read_all_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
+`db_get`, `db_list`, `db_query`, `db_write`, `db_str_replace`, `db_rules_get`, `db_rules_set`, `db_whoami`,
+`db_usage`, `db_profiles`, `list_assets`, `upload_asset`, `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
 
 If these tools are missing, see **Fallback without MCP** below.
 
@@ -45,7 +47,7 @@ If these tools are missing, see **Fallback without MCP** below.
      `old_text` must match exactly once (copy it from `read_artifact`).
    - big change → `publish_artifact {id, base_version, content | files, mode: "patch", message}`.
    - always pass the latest `base_version`; on `conflict`, `read_artifact` again and redo the change.
-7. **Feedback loop**: `read_comments {id}` → fix → `reply_comment {id, parent_id, body: "Fixed in v5: …"}`
+7. **Feedback loop**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, body: "Fixed in v5: …"}`
    → `resolve_comment {comment_id}`. Comments may anchor to an element (`anchor.selector`, `anchor.text`).
 8. **Collected data**: `data_list {id, scope: "shared"}` returns what a page stored (survey answers, votes…).
 
@@ -95,7 +97,10 @@ More skeletons (dashboard, document, deck, live board, form): `references/snippe
 
 - Relative paths for your own files (`./data.json`), absolute only for `/_kit/…`.
 - Sandbox: no cookies; `localStorage` works (persisted per user). Shared data → `window.vitrine.storage`
-  with `{shared: true}`; live updates via `vitrine.storage.subscribe`.
+  with `{shared: true}`; live updates via `vitrine.storage.subscribe`. Presence and live messages
+  between current viewers → `vitrine.room`; uploads → `vitrine.assets`; people → `vitrine.user.*`; comments
+  from the page → `vitrine.comments`; Share/Comment buttons in the page → `<claude-header>`; speech to text and
+  reading aloud → `claude.use("dictation")` / `claude.use("tts")` (see the `runtime` guide).
 - External scripts only from jsDelivr, unpkg, cdnjs, esm.sh (pin versions). External `fetch` may be blocked:
   embed data in the page.
 - React artifacts: default-export a component in `App.jsx`; bare imports come from esm.sh; Tailwind v4 and the

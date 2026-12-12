@@ -29,6 +29,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	return nil
 }
 
+// maxEmail is the longest valid address (RFC 5321).
+const maxEmail = 254
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if !s.cfg.PasswordLogin {
 		return app.Forbidden("password sign-in is disabled; use single sign-on")
@@ -38,18 +41,27 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	if !s.loginLimit.Allow(clientIP(r)) || !s.loginLimit.Allow("email:"+email) {
+	if len(email) > maxEmail {
+		return app.BadRequest("invalid email address")
+	}
+	// The demo password is public: counting its failures would only let one visitor lock the others out.
+	shared := s.cfg.Demo.Enabled && email == s.cfg.Demo.Email
+	if !s.loginLimit.Allow(clientIP(r)) || (!shared && s.failLimit.Exceeded(email)) {
 		return &app.Error{Status: 429, Code: "rate_limited", Message: "too many attempts, try again in a few minutes"}
 	}
 	actor := &app.Actor{IP: clientIP(r)}
 	u, err := s.store.UserByEmail(r.Context(), email)
 	if err != nil || u.PasswordHash == "" || u.System {
 		auth.CheckPassword(dummyHash, in.Password)
+		s.failLimit.Allow(email)
 		s.svc.Audit(r.Context(), actor, "auth.login_failed", "user", "", email, nil)
 		return &app.Error{Status: 401, Code: "unauthorized", Message: "wrong email or password"}
 	}
 	if !auth.CheckPassword(u.PasswordHash, in.Password) {
 		actor.User = u
+		if !shared {
+			s.failLimit.Allow(email)
+		}
 		s.svc.Audit(r.Context(), actor, "auth.login_failed", "user", u.ID, email, nil)
 		return &app.Error{Status: 401, Code: "unauthorized", Message: "wrong email or password"}
 	}
@@ -70,7 +82,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !s.cfg.PasswordLogin || (!s.svc.Settings(r.Context()).Signup && count > 0) {
+	if !s.cfg.PasswordLogin || s.cfg.Demo.Enabled || (!s.svc.Settings(r.Context()).Signup && count > 0) {
 		return app.Forbidden("sign-up is disabled; ask an administrator for an account")
 	}
 	var in struct{ Email, Name, Password string }
@@ -80,7 +92,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 	if !s.loginLimit.Allow(clientIP(r)) {
 		return &app.Error{Status: 429, Code: "rate_limited", Message: "too many attempts"}
 	}
-	if _, err := mail.ParseAddress(in.Email); err != nil {
+	if _, err := mail.ParseAddress(in.Email); err != nil || len(in.Email) > maxEmail {
 		return app.BadRequest("invalid email address")
 	}
 	if err := auth.ValidatePassword(in.Password); err != nil {
@@ -90,7 +102,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	u := &store.User{Email: in.Email, Name: strings.TrimSpace(in.Name), PasswordHash: hash}
+	u := &store.User{Email: in.Email, Name: strings.TrimSpace(in.Name), PasswordHash: hash, Role: s.svc.Settings(r.Context()).DefaultRole}
 	if count == 0 {
 		u.Role = "admin"
 	}
@@ -134,6 +146,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := actorOf(r).User
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	if in.Name != nil {
 		n := strings.TrimSpace(*in.Name)
 		if n == "" || len(n) > 100 {
@@ -167,8 +182,14 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := actorOf(r).User
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	if u.PasswordHash == "" {
 		return app.BadRequest("this account signs in with single sign-on")
+	}
+	if !s.loginLimit.Allow("password:" + u.ID) {
+		return &app.Error{Status: 429, Code: "rate_limited", Message: "too many attempts, try again in a few minutes"}
 	}
 	if !auth.CheckPassword(u.PasswordHash, in.Current) {
 		return &app.Error{Status: 401, Code: "unauthorized", Message: "current password is wrong"}
@@ -183,6 +204,15 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 	u.PasswordHash = hash
 	if err := s.store.UpdateUser(r.Context(), u); err != nil {
 		return err
+	}
+	// Sign out every other browser; this one gets a fresh session.
+	if err := s.store.DeleteUserSessions(r.Context(), u.ID); err != nil {
+		return err
+	}
+	if actorOf(r).Via == "web" {
+		if err := s.startSession(w, r, u); err != nil {
+			return err
+		}
 	}
 	s.svc.Audit(r.Context(), actorOf(r), "user.password", "user", u.ID, u.Email, nil)
 	w.WriteHeader(http.StatusNoContent)
@@ -260,8 +290,11 @@ type oidcState struct {
 	Exp      int64  `json:"e"`
 }
 
+// safeNext keeps same-site paths only; browsers drop tabs and newlines, so "/\t/evil" would leave the site.
 func safeNext(next string) string {
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+	u, err := url.Parse(next)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") ||
+		strings.IndexFunc(next, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) >= 0 {
 		return "/"
 	}
 	return next
@@ -334,21 +367,28 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.User, error) {
+	// Linking would drop the shared demo password.
+	if s.cfg.Demo.Enabled && strings.EqualFold(id.Email, s.cfg.Demo.Email) {
+		return nil, errString("This email belongs to the shared demo account.")
+	}
 	u, err := s.store.UserByOIDC(ctx, id.Issuer, id.Subject)
-	created := false
+	created, revoke := false, false
 	if err == store.ErrNotFound {
+		if !id.EmailVerified {
+			return nil, errString("Your email address is not verified by the identity provider.")
+		}
 		u, err = s.store.UserByEmail(ctx, id.Email)
 		switch err {
 		case nil:
-			if u.OIDCSubject != "" {
+			// A link to another issuer moves by verified email, so changing IdPs keeps accounts.
+			if u.OIDCSubject != "" && u.OIDCIssuer == id.Issuer {
 				return nil, errString("This email is already linked to another identity.")
 			}
-			if !id.EmailVerified {
-				return nil, errString("Your email address is not verified by the identity provider.")
-			}
-			u.OIDCIssuer, u.OIDCSubject = id.Issuer, id.Subject
+			// Sign-up does not verify emails: whoever registered this address must not keep access.
+			revoke = u.PasswordHash != ""
+			u.OIDCIssuer, u.OIDCSubject, u.PasswordHash = id.Issuer, id.Subject, ""
 		case store.ErrNotFound:
-			u = &store.User{Email: id.Email, OIDCIssuer: id.Issuer, OIDCSubject: id.Subject}
+			u = &store.User{Email: id.Email, OIDCIssuer: id.Issuer, OIDCSubject: id.Subject, Role: s.svc.Settings(ctx).DefaultRole}
 			created = true
 		default:
 			return nil, err
@@ -363,13 +403,17 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 		u.AvatarURL = id.Picture
 	}
 	u.Groups = id.Groups
-	if other, err := s.store.UserByEmail(ctx, id.Email); err == store.ErrNotFound || (err == nil && other.ID == u.ID) {
-		u.Email = id.Email
+	if id.EmailVerified {
+		if other, err := s.store.UserByEmail(ctx, id.Email); err == store.ErrNotFound || (err == nil && other.ID == u.ID) {
+			u.Email = id.Email
+		}
 	}
 	if len(s.cfg.OIDC.AdminGroups) > 0 {
-		u.Role = "member"
+		// Admin groups grant and revoke admin; a guest stays a guest otherwise.
 		if auth.Intersects(id.Groups, s.cfg.OIDC.AdminGroups) {
 			u.Role = "admin"
+		} else if u.Role == "admin" || u.Role == "" {
+			u.Role = "member"
 		}
 	} else if admins, _ := s.store.CountAdmins(ctx); admins == 0 {
 		u.Role = "admin" // first user of a fresh instance
@@ -381,7 +425,18 @@ func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.
 		s.svc.Audit(ctx, &app.Actor{User: u}, "user.create", "user", u.ID, u.Email, map[string]any{"method": "oidc"})
 		return u, nil
 	}
-	return u, s.store.UpdateUser(ctx, u)
+	if err := s.store.UpdateUser(ctx, u); err != nil {
+		return nil, err
+	}
+	if revoke {
+		if err := s.store.DeleteUserSessions(ctx, u.ID); err != nil {
+			return nil, err
+		}
+		if err := s.store.DeleteUserTokens(ctx, u.ID); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
 }
 
 type errString string

@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { ConfirmHost } from "./components/Confirm";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppShell } from "./layouts/AppShell";
-import { AuthProvider, BootScreen, RequireAuth } from "./lib/auth";
+import { AuthProvider, BootScreen, OptionalAuth, RequireAuth } from "./lib/auth";
 import { InstanceProvider } from "./lib/instance";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./lib/toast";
@@ -33,17 +33,17 @@ export default function App() {
                     <Route
                       path="/a/:id"
                       element={
-                        <RequireAuth>
+                        <OptionalAuth>
                           <Viewer />
-                        </RequireAuth>
+                        </OptionalAuth>
                       }
                     />
                     <Route
                       path="/a/:id/v/:n"
                       element={
-                        <RequireAuth>
+                        <OptionalAuth>
                           <Viewer />
-                        </RequireAuth>
+                        </OptionalAuth>
                       }
                     />
                     <Route
