@@ -18,7 +18,7 @@ internal/og             link preview card images (pure Go, embedded Inter TTF)
 internal/mcp            MCP Streamable HTTP server + tools
 internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
 internal/oauth          OAuth 2.1 authorization server for MCP clients
-internal/kit/assets     kit.css, runtime.js, fonts (served under /_kit/)
+internal/kit/assets     kit.css, runtime.js, fonts, vendor (served under /_kit/)
 internal/templates      seed templates (one folder per template)
 web/                    React + Vite SPA, built into web/dist, embedded by web/embed.go
 skills/vitrine          Agent skill (SKILL.md) for Claude Code & co
@@ -207,7 +207,7 @@ Link previews (no auth; decided from what an anonymous visitor may see, never fr
   `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
 - `GET /c/{token}/_api/people?ids=a,b` → `{[id]: {id, name, avatar_url, guest}}`; `?q=` → up to 8 people
   (members only, `[]` for guests and anonymous). Never emails.
-- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`.
+- `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/fonts/*`, `/_kit/vendor/*` (modern-screenshot, loaded on PNG export).
 
 ## Runtime (`window.vitrine`, injected in every HTML page)
 
@@ -239,9 +239,17 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 
 iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
 `comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
-`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`
+`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`,
+`export:done {id, clipped?}`, `export:error {id, message}`
 parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
-`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`,
+`export {id, format: pdf|png, title, name}`
+
+Export runs inside the page (the viewer cannot read the sandboxed frame), on a menu click, in the frame on
+screen only. `pdf` prints with the artifact title as document and tab title (Chrome names the PDF after the tab),
+without the runtime's controls, on light paper. `png` lazy-loads modern-screenshot, inlines the loaded web fonts
+(fetched with CORS: stylesheets are cross-origin to the page) and downloads the full page at 2× from the frame
+(lower scale, then cut, past 16384 px a side or 64 M pixels). The viewer shows its own messages, never the page's.
 
 ### Live co-editing
 

@@ -55,6 +55,7 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
   the model iterates.
 - **Live co-editing**: editors change the code together in the browser, with each other's cursors and a live
   preview; edits are saved as versions.
+- **Export**: download any page as a PDF (slides one per page) or a full-page PNG, to send it outside Vitrine.
 - **HTML, React, Markdown, SVG**: `index.html`, `App.jsx` (compiled server-side, npm imports via esm.sh),
   `.md` documents with callouts and Mermaid.
 - **Design kit** (`/_kit/kit.css`): tokens, components, dataviz palette, dark mode, slides, print; follows

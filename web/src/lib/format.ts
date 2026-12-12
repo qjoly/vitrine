@@ -58,3 +58,8 @@ export function viaLabel(via: string, client: string): string {
   if (via === "web") return "Web editor";
   return VIA[via] ?? via;
 }
+
+// slug matches the server's download names (app.Slug).
+export function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "artifact";
+}
