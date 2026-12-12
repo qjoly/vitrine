@@ -19,6 +19,7 @@
 </p>
 
 <p align="center">
+  <a href="https://vitrine-demo.mocha.thoughtless.eu"><b>Live demo</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-your-ai">Connect your AI</a> ·
   <a href="#features">Features</a> ·
@@ -94,10 +95,11 @@ Kubernetes: `helm install vitrine deploy/helm/vitrine --set publicUrl=https://vi
 
 ### Try the demo
 
-<!-- TODO: link the public demo instance here. -->
+Open the public demo at **[vitrine-demo.mocha.thoughtless.eu](https://vitrine-demo.mocha.thoughtless.eu)** and click
+**Enter the demo**. It resets every night at 03:00 (Paris time).
 
 Demo mode starts a sample team workspace: pages with version history, comments, live data, and one shared account
-shown on the login page.
+shown on the login page. To run it locally:
 
 ```bash
 docker run --rm -p 8080:8080 -e VITRINE_PUBLIC_URL=http://localhost:8080 -e VITRINE_DEMO=true \
