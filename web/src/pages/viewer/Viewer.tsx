@@ -10,6 +10,9 @@ import {
   Copy,
   Crosshair,
   Mic,
+  Pencil,
+  TriangleAlert,
+  Undo2,
   Volume2,
   Database,
   Download,
@@ -29,9 +32,10 @@ import {
   Trash,
   X,
 } from "lucide-react";
-import { ApiError, api, errorMessage, type Anchor, type Artifact, type ArtifactDetail, type VersionSummary } from "../../api";
+import { ApiError, api, errorMessage, type Anchor, type Artifact, type ArtifactDetail, type VersionSummary, type VisualOp } from "../../api";
 import { ArtifactIcon, VisibilityBadge } from "../../components/ArtifactBits";
 import { useArtifactActions } from "../../components/ArtifactCard";
+import { confirm } from "../../components/Confirm";
 import { EmojiPicker } from "../../components/EmojiPicker";
 import { EmptyState } from "../../components/EmptyState";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../components/Menu";
@@ -40,7 +44,7 @@ import { Tip } from "../../components/Tooltip";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime, slug, viaLabel } from "../../lib/format";
 import { loginUrl, useAuth } from "../../lib/auth";
-import { useHotkey } from "../../lib/hooks";
+import { modKey, useHotkey } from "../../lib/hooks";
 import { useInstance } from "../../lib/instance";
 import { useTheme } from "../../lib/theme";
 import { useToast } from "../../lib/toast";
@@ -52,11 +56,14 @@ import { InfoPanel } from "./InfoPanel";
 import { usePageBridge } from "./pageBridge";
 import { Facepile, othersFrom, PeoplePopover, type PresencePeer } from "./People";
 import { SeenBy } from "./SeenBy";
-import { Stage, type StageHandle } from "./Stage";
+import { Stage, type StageEdit, type StageHandle } from "./Stage";
 
 const CodePanel = lazy(() => import("./CodePanel"));
 
 export type PanelId = "comments" | "history" | "code" | "data" | "info";
+
+// Visual edit mode: the page opened at a pinned version, and the changes made so far.
+type EditState = { url: string; version: { id: string; number: number }; ops: VisualOp[]; ready: boolean; saving: boolean };
 
 export default function Viewer() {
   const { id = "", n } = useParams();
@@ -89,17 +96,22 @@ export default function Viewer() {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [edit, setEdit] = useState<EditState | null>(null);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   const panelRef = useRef(panel);
   panelRef.current = panel;
   const [draftRev, setDraftRev] = useState(0);
   const draftTimer = useRef(0);
+  // A visual save toasts once: the live event for it stays quiet.
+  const ownSave = useRef(false);
 
   const canEdit = (a?.role === "owner" || a?.role === "editor") && !a?.read_only;
   const latest = a?.version?.number ?? 0;
   const viewing = pinned ?? latest;
   const isOld = !!pinned && pinned !== latest;
+  const canVisual = canEdit && !anon && !isOld && !a?.deleted_at && (a?.kind === "html" || a?.kind === "markdown");
+  const stale = !!edit && !!a && a.version.id !== edit.version.id;
   // Editors with the code open preview unsaved live edits.
   const draft = panel === "code" && canEdit && !isOld;
   const onDraft = useCallback(() => {
@@ -123,6 +135,7 @@ export default function Viewer() {
     setA(null);
     setUrl(null);
     setVersions(null);
+    setEdit(null);
     load();
   }, [load]);
 
@@ -185,6 +198,7 @@ export default function Viewer() {
         const via = d.version.via !== "web" ? ` · ${viaLabel(d.version.via, d.version.client)}` : "";
         // The code panel already shows live saves.
         if (d.version.via === "live" && panelRef.current === "code") return;
+        if (ownSave.current && d.version.author?.id === user?.id) return;
         if (pinnedRef.current) {
           toast.show(`v${d.version.number} published by ${by}${via}`, "info", { action: { label: "View", onClick: () => nav(`/a/${d.artifact.id}`) } });
         } else {
@@ -223,6 +237,16 @@ export default function Viewer() {
   useHotkey("h", () => toggle("history"), !!a);
   useHotkey("i", () => toggle("info"), !!a);
   useHotkey("f", () => fullscreen(), !!a);
+  useHotkey("e", () => startEdit(), canVisual && !edit);
+  useHotkey(
+    "mod+z",
+    (e) => {
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) return;
+      e.preventDefault();
+      stage.current?.post("edit:undo");
+    },
+    !!edit,
+  );
 
   const fullscreen = () => {
     const el = stage.current?.element();
@@ -258,6 +282,83 @@ export default function Viewer() {
       else setExporting(false);
     }
   };
+
+  const startEdit = async () => {
+    if (!a || edit) return;
+    try {
+      const r = await api.viewToken(a.id, { edit: true, version: a.version.id });
+      if (!r.version) throw new Error("This page can't be edited visually");
+      if (picking) stopPick();
+      setPanel(null);
+      setEdit({ url: r.url, version: r.version, ops: [], ready: false, saving: false });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        toast.show("A newer version was just published: loading it.");
+        load();
+      } else toast.error(errorMessage(e));
+    }
+  };
+
+  const cancelEdit = async () => {
+    if (!edit || edit.saving) return;
+    const n = edit.ops.length;
+    if (n && !(await confirm({ title: "Discard your changes?", message: `${n} ${n === 1 ? "change" : "changes"} will be lost.`, confirmLabel: "Discard", danger: true }))) return;
+    setEdit(null);
+  };
+
+  const reloadEdit = () => {
+    setEdit(null);
+    load();
+  };
+
+  const finishEdit = async () => {
+    if (!a || !edit || edit.saving || !edit.ready) return;
+    if (!edit.ops.length) return setEdit(null);
+    const cur = edit;
+    setEdit({ ...cur, saving: true });
+    try {
+      // Each change carries the source it was made on, so the server refuses it if that moved on.
+      const files = [...new Set(cur.ops.map((o) => o.file))];
+      const bytes = new Map(await Promise.all(files.map(async (f) => [f, new Uint8Array(await api.fileBytes(a.id, cur.version.number, f))] as const)));
+      const dec = new TextDecoder("utf-8", { ignoreBOM: true });
+      const slice = (f: string, s: number, e: number) => dec.decode(bytes.get(f)!.subarray(s, e));
+      const ops = cur.ops.map((o) => ({ ...o, expect: slice(o.file, o.start, o.end), ref: o.ref && { ...o.ref, expect: slice(o.file, o.ref.start, o.ref.end) } }));
+      ownSave.current = true;
+      const r = await api.visualEdit(a.id, { base_version: cur.version.id, ops, message: "Visual edits" });
+      setEdit(null);
+      toast.success(`Saved as v${r.version.number}`);
+      onPublished(r.artifact);
+    } catch (e) {
+      setEdit((x) => (x ? { ...x, saving: false } : x));
+      if (e instanceof ApiError && e.status === 409) {
+        const ok = await confirm({
+          title: "This page changed while you were editing",
+          message: "Someone saved a newer version, so your changes can't be applied safely. Reload to edit the latest version (your changes will be lost).",
+          confirmLabel: "Reload",
+        });
+        if (ok) reloadEdit();
+      } else toast.error(`Couldn't save: ${errorMessage(e)}`);
+    } finally {
+      setTimeout(() => (ownSave.current = false), 3000);
+    }
+  };
+
+  const stageEdit = useMemo<StageEdit | null>(
+    () =>
+      edit
+        ? {
+            accent: instance.accent_color,
+            onReady: () => setEdit((x) => (x ? { ...x, ready: true } : x)),
+            onOps: (ops) => setEdit((x) => (x && !x.saving ? { ...x, ops } : x)),
+            onError: () => {
+              toast.error("The editor couldn't start on this page.");
+              setEdit(null);
+            },
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [!!edit, instance.accent_color],
+  );
 
   const others = useMemo(() => othersFrom(peers, user?.id), [peers, user?.id]);
 
@@ -350,6 +451,18 @@ export default function Viewer() {
 
   return (
     <div className={`viewer ${panelOpen ? "with-panel" : ""} ${panel === "code" ? "wide-panel" : ""}`}>
+      {edit && a ? (
+        <EditBar
+          count={edit.ops.length}
+          ready={edit.ready}
+          saving={edit.saving}
+          stale={stale}
+          onUndo={() => stage.current?.post("edit:undo")}
+          onCancel={cancelEdit}
+          onDone={finishEdit}
+          onReload={reloadEdit}
+        />
+      ) : (
       <header className="vbar">
         <div className="vbar-left">
           {!anon && (
@@ -430,6 +543,13 @@ export default function Viewer() {
                   <button className="btn btn-ghost btn-sm vtool" data-active={panel === "comments"} onClick={() => toggle("comments")} aria-label="Comments">
                     <MessageSquare />
                     {a.comment_count > 0 && <span className="vtool-count">{a.comment_count}</span>}
+                  </button>
+                </Tip>
+              )}
+              {canVisual && (
+                <Tip label="Edit page" shortcut="E">
+                  <button className="btn btn-ghost btn-icon btn-sm" onClick={startEdit} aria-label="Edit page">
+                    <Pencil />
                   </button>
                 </Tip>
               )}
@@ -577,11 +697,13 @@ export default function Viewer() {
           </div>
         )}
       </header>
+      )}
 
       <div className="vbody">
         <Stage
           ref={stage}
-          url={url && draft && draftRev ? `${url}?draft=${draftRev}` : url}
+          url={edit ? edit.url : url && draft && draftRev ? `${url}?draft=${draftRev}` : url}
+          edit={stageEdit}
           theme={theme}
           onPick={(anchor) => {
             setPicked(anchor);
@@ -709,6 +831,55 @@ export default function Viewer() {
       )}
       <EmojiPicker anchor={emojiAnchor} onClose={() => setEmojiAnchor(null)} onPick={(icon) => update({ icon })} />
     </div>
+  );
+}
+
+function EditBar(p: {
+  count: number;
+  ready: boolean;
+  saving: boolean;
+  stale: boolean;
+  onUndo: () => void;
+  onCancel: () => void;
+  onDone: () => void;
+  onReload: () => void;
+}) {
+  return (
+    <header className="vbar editbar" role="toolbar" aria-label="Visual editing">
+      <div className="editbar-left">
+        <span className="editbar-mark">
+          <Pencil />
+        </span>
+        <b>Editing</b>
+        <span className="faint">·</span>
+        <span className="editbar-count" aria-live="polite">
+          {!p.ready ? "Loading the editor…" : p.count ? `${p.count} ${p.count === 1 ? "change" : "changes"}` : "No changes yet"}
+        </span>
+        {p.stale ? (
+          <span className="editbar-stale" role="alert">
+            <TriangleAlert /> A newer version was published: these changes can’t be saved.
+            <button className="btn btn-sm btn-secondary" onClick={p.onReload}>
+              Reload
+            </button>
+          </span>
+        ) : (
+          <span className="editbar-help">Double-click a text to edit it · drag a block by its handle to move it</span>
+        )}
+      </div>
+      <div className="editbar-right">
+        <Tip label="Undo" shortcut={`${modKey}Z`}>
+          <button className="btn btn-ghost btn-icon btn-sm" onClick={p.onUndo} disabled={!p.count || p.saving} aria-label="Undo">
+            <Undo2 />
+          </button>
+        </Tip>
+        <button className="btn btn-secondary btn-sm" onClick={p.onCancel} disabled={p.saving}>
+          Cancel
+        </button>
+        <button className="btn btn-primary btn-sm" onClick={p.onDone} disabled={!p.ready || p.saving || p.stale}>
+          {p.saving ? <span className="spinner" /> : <Check />} Done
+        </button>
+      </div>
+    </header>
   );
 }
 

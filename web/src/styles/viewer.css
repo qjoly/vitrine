@@ -1362,3 +1362,80 @@
   border-radius: var(--r-md, 8px);
   font-size: var(--fs-md, 13.5px);
 }
+
+/* Visual edit mode */
+.editbar {
+  gap: 16px;
+  padding: 0 10px 0 14px;
+  font-size: var(--fs-md);
+  animation: rise-in var(--dur) var(--ease);
+}
+.editbar-left,
+.editbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.editbar-left {
+  flex: 1;
+  white-space: nowrap;
+}
+.editbar-right {
+  flex-shrink: 0;
+  gap: 6px;
+}
+.editbar-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.editbar-mark svg {
+  width: 14px;
+  height: 14px;
+}
+.editbar-count {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.editbar-help {
+  margin-left: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+.editbar-stale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--r-full);
+  background: var(--warning-subtle);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+}
+.editbar-stale > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--warning);
+  flex-shrink: 0;
+}
+.editbar .btn-primary .spinner {
+  width: 13px;
+  height: 13px;
+  border-color: color-mix(in oklab, var(--accent-ink) 35%, transparent);
+  border-top-color: var(--accent-ink);
+}
+@media (max-width: 900px) {
+  .editbar-help {
+    display: none;
+  }
+}

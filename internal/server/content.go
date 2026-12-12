@@ -18,6 +18,7 @@ import (
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/render"
 	"github.com/qjoly/vitrine/internal/store"
+	"github.com/qjoly/vitrine/internal/visual"
 )
 
 var defaultCDNs = []string{
@@ -175,6 +176,9 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 	// What the viewer may do, for the page to offer only those controls (the server still enforces).
 	edit := role == "owner" || role == "editor"
 	b["can"] = map[string]bool{"data.write": u != nil && s.svc.DemoPublic(a, u) == nil, "files.write": edit, "assets.write": edit, "people.add": role == "owner"}
+	if c.X && edit {
+		b["edit"] = true
+	}
 	return b
 }
 
@@ -190,6 +194,11 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 	loadAll := func() (map[string][]byte, error) { return s.store.ReadAll(r.Context(), v.ID) }
 	readFile := func(p string) (*store.File, []byte, error) { return s.store.ReadFile(r.Context(), v.ID, p) }
 	bundleKey, cache := v.ID, "private, max-age=3600"
+	// The visual editor gets pages marked with their source ranges, for editors only.
+	marks := c.X && s.svc.CanVisualEdit(r.Context(), a, u)
+	if marks {
+		cache = "no-store"
+	}
 	// Editors previewing live edits get the unsaved text over the version's files.
 	if c.L {
 		cache = "no-store"
@@ -256,6 +265,9 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 	}
 	switch ext := strings.ToLower(path.Ext(p)); {
 	case ext == ".html" || ext == ".htm":
+		if marks {
+			data = visual.AnnotateHTML(f.Path, data)
+		}
 		page(data)
 	case ext == ".md" && r.URL.Query().Get("raw") == "":
 		title := a.Title
@@ -263,6 +275,9 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 			title = ""
 		}
 		doc, err := render.MarkdownPage(title, data)
+		if marks {
+			doc, err = render.MarkdownEditPage(title, f.Path, data)
+		}
 		if err != nil {
 			s.contentError(w, 500, "Rendering failed", err.Error())
 			return
@@ -356,6 +371,23 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 			return
 		}
 		s.roomCall(w, r, c, segs[1])
+	case segs[0] == "visual" && len(segs) == 2 && segs[1] == "markdown" && r.Method == http.MethodPost:
+		var in struct {
+			File     string `json:"file"`
+			Start    int    `json:"start"`
+			End      int    `json:"end"`
+			Markdown string `json:"markdown"`
+		}
+		if err := readJSON(r, &in, 512<<10); err != nil {
+			fail(err)
+			return
+		}
+		out, err := s.svc.VisualPreview(ctx, c, a, u, in.File, in.Start, in.End, in.Markdown)
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, 200, map[string]string{"html": out})
 	case segs[0] == "db" && len(segs) == 2:
 		x, err := s.svc.DBAccessForView(ctx, c)
 		if err == nil {

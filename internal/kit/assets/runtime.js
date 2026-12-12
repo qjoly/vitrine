@@ -1019,6 +1019,7 @@
     root.setAttribute("data-theme", t);
     root.style.colorScheme = t;
     themeListeners.slice().forEach(function (l) { try { l(t); } catch (err) { console.error(err); } });
+    if (editor) editor.theme(t);
   }
   if (boot.theme) applyTheme(boot.theme);
 
@@ -1123,7 +1124,8 @@
 
   // Export, asked by the viewer: print (Save as PDF) or a PNG of the whole page, rendered here since the
   // viewer cannot read this frame.
-  var kitBase = String((document.currentScript && document.currentScript.src) || "/_kit/runtime.js").replace(/[^/]*$/, "");
+  var kitSrc = String((document.currentScript && document.currentScript.src) || "/_kit/runtime.js");
+  var kitBase = kitSrc.replace(/[?#].*$/, "").replace(/[^/]*$/, "");
   var CHROME = "[data-vitrine-overlay],claude-share,claude-comment,claude-people,vitrine-share,vitrine-comment,vitrine-people";
   var EXPAND = "overflow:visible!important;height:auto!important;max-height:none!important";
   var printing = null, exporting = false;
@@ -1365,6 +1367,24 @@
     }).then(function () { exporting = false; });
   }
 
+  // Visual editing, asked by the viewer on pages served with source marks (editors only).
+  var editor = null, editLoading = false;
+  function onEditStart(d) {
+    if (!boot.edit || editor || editLoading) return;
+    editLoading = true;
+    var s = document.createElement("script");
+    s.src = kitBase + "edit.js" + (kitSrc.match(/\?[^#]*/) || [""])[0];
+    s.onload = s.onerror = function () {
+      var start = window.__vitrineEdit;
+      delete window.__vitrineEdit;
+      s.remove();
+      editLoading = false;
+      if (typeof start !== "function") return post("edit:error");
+      editor = start({ post: post, theme: vitrine.theme, accent: d.accent, base: contentBase, api: api });
+    };
+    (document.head || root).appendChild(s);
+  }
+
   window.addEventListener("message", function (e) {
     if (e.source !== window.parent) return;
     if (appOrigin !== "*" && e.origin !== appOrigin) return;
@@ -1382,6 +1402,8 @@
       case "dictation": onDictation(d); break;
       case "tts": onTts(d); break;
       case "export": onExport(d); break;
+      case "edit:start": onEditStart(d); break;
+      case "edit:undo": if (editor) editor.undo(); break;
     }
   });
 

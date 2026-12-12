@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { Anchor } from "../../api";
+import type { Anchor, VisualOp } from "../../api";
 import { SANDBOX } from "../../lib/viewTokens";
 import type { PageRequest, Reply } from "./pageBridge";
 
@@ -11,6 +11,8 @@ export type StageHandle = {
 };
 
 type Frame = { url: string; loaded: boolean };
+// Visual edit mode: the page on screen runs the editor and reports its changes.
+export type StageEdit = { accent: string; onReady: () => void; onOps: (ops: VisualOp[]) => void; onError: () => void };
 type ExportJob = { url: string; done: (clipped: boolean) => void; fail: (e: Error) => void };
 
 type Props = {
@@ -22,18 +24,21 @@ type Props = {
   // What the viewer offers the page (comments, ui), and how it answers the page's requests.
   host?: Record<string, unknown>;
   onRequest?: (d: PageRequest, reply: Reply) => void;
+  edit?: StageEdit | null;
   children?: React.ReactNode;
 };
 
 // Hosts the sandboxed artifact iframe and crossfades between URLs (versions).
-export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme, onReady, onPick, onPickCancel, host, onRequest, children }, ref) {
+export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme, onReady, onPick, onPickCancel, host, onRequest, edit, children }, ref) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const refs = useRef(new Map<string, HTMLIFrameElement>());
   const box = useRef<HTMLDivElement>(null);
   const ready = useRef(new WeakSet<MessageEventSource>());
   const exports = useRef(new Map<string, ExportJob>());
-  const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest });
-  cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest };
+  const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest, edit, url });
+  cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest, edit, url };
+  const [readyTick, setReadyTick] = useState(0);
+  const editStarted = useRef<string | null>(null);
 
   // The frame on screen: the current URL's once loaded, else the previous one meanwhile.
   const [shown, setShown] = useState<string | null>(null);
@@ -105,6 +110,20 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
     if (host) postTo(active(), "host", { host });
   }, [host, active]);
 
+  // The editor starts in the edit URL's frame once it is on screen and ready.
+  const editing = !!edit;
+  useEffect(() => {
+    if (!editing) {
+      editStarted.current = null;
+      return;
+    }
+    const el = shown && shown === url ? refs.current.get(shown) : undefined;
+    const win = el?.contentWindow;
+    if (!win || !ready.current.has(win) || editStarted.current === shown) return;
+    editStarted.current = shown;
+    postTo(el, "edit:start", { accent: cb.current.edit?.accent });
+  }, [editing, shown, url, readyTick]);
+
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       const d = e.data;
@@ -118,7 +137,22 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
           postTo(src, "theme", { theme: cb.current.theme });
           if (cb.current.host) postTo(src, "host", { host: cb.current.host });
           cb.current.onReady?.(String(d.title ?? ""));
+          setReadyTick((t) => t + 1);
           break;
+        case "edit:ready":
+        case "edit:ops":
+        case "edit:error": {
+          // Only the edit URL's frame speaks for the editor, and only while edit mode is on.
+          const ed = cb.current.edit;
+          if (!ed || !cb.current.url || refs.current.get(cb.current.url) !== src) break;
+          if (d.type === "edit:ready") ed.onReady();
+          else if (d.type === "edit:error") ed.onError();
+          else {
+            const ops = visualOps(d.ops);
+            if (ops) ed.onOps(ops);
+          }
+          break;
+        }
         case "pick:result":
           if (d.anchor) cb.current.onPick?.(d.anchor as Anchor);
           break;
@@ -181,3 +215,32 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
     </div>
   );
 });
+
+const OPS = new Set(["text", "move", "delete", "duplicate"]);
+const isOffset = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+
+// The frame is untrusted: keep well-formed ops only, field by field.
+function visualOps(raw: unknown): VisualOp[] | null {
+  if (!Array.isArray(raw) || raw.length > 500) return null;
+  const out: VisualOp[] = [];
+  for (const o of raw) {
+    if (!o || typeof o !== "object") return null;
+    const { op, file, start, end, text, markdown, ref, place } = o as Record<string, unknown>;
+    if (typeof op !== "string" || !OPS.has(op) || typeof file !== "string" || !file || file.length > 1024) return null;
+    if (!isOffset(start) || !isOffset(end) || end <= start) return null;
+    const v: VisualOp = { op: op as VisualOp["op"], file, start, end };
+    if (op === "text") {
+      if (Array.isArray(text) && text.length <= 10_000 && text.every((t) => typeof t === "string")) v.text = text as string[];
+      else if (typeof markdown === "string") v.markdown = markdown;
+      else return null;
+    }
+    if (op === "move") {
+      const r = ref as Record<string, unknown> | null;
+      if (!r || typeof r !== "object" || !isOffset(r.start) || !isOffset(r.end) || (place !== "before" && place !== "after")) return null;
+      v.ref = { start: r.start, end: r.end };
+      v.place = place;
+    }
+    out.push(v);
+  }
+  return out;
+}
