@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/qjoly/vitrine/internal/ai"
 	"github.com/qjoly/vitrine/internal/app"
@@ -96,6 +97,10 @@ func setupWith(t *testing.T, fake ai.Client, tweak func(*app.Service)) string {
 		tweak(svc)
 	}
 	spa, _ := fs.Sub(web.Dist, "dist")
+	// CI's Go job does not build the web app: stand in for its index so page routes still render.
+	if _, err := fs.Stat(spa, "index.html"); err != nil {
+		spa = fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><head><title>Vitrine</title></head><body></body></html>")}}
+	}
 	kitFS, _ := fs.Sub(kit.FS, "assets")
 	skillFS, _ := fs.Sub(skills.FS, "vitrine")
 	client := fake
