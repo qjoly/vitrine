@@ -40,6 +40,7 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/artifacts/{id}/versions", s.authed(s.publishVersion))
 	m.HandleFunc("POST /api/artifacts/{id}/import", s.authed(s.importVersion))
 	m.HandleFunc("POST /api/artifacts/{id}/edit", s.authed(s.editArtifact))
+	m.HandleFunc("POST /api/artifacts/{id}/visual-edit", s.authed(s.visualEdit))
 	m.HandleFunc("GET /api/artifacts/{id}/versions", s.api(s.listVersions))
 	m.HandleFunc("GET /api/artifacts/{id}/versions/{n}", s.api(s.getVersion))
 	m.HandleFunc("GET /api/artifacts/{id}/versions/{n}/files/{path...}", s.api(s.getVersionFile))

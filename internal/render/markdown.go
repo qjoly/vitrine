@@ -7,20 +7,30 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
 	ghtml "github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
-var md = goldmark.New(
+var mdOptions = []goldmark.Option{
 	goldmark.WithExtensions(extension.GFM, extension.Footnote, extension.DefinitionList),
 	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 	goldmark.WithRendererOptions(ghtml.WithUnsafe()),
+}
+
+var (
+	md = goldmark.New(mdOptions...)
+	// mdEdit also renders attributes on code blocks, for the visual editor.
+	mdEdit = goldmark.New(append(mdOptions, goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(codeRenderer{}, 100))))...)
 )
 
 var (
-	calloutRe  = regexp.MustCompile(`(?s)<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|DANGER)\]\s*`)
-	mermaidRe  = regexp.MustCompile(`(?s)<pre><code class="language-mermaid">(.*?)</code></pre>`)
+	calloutRe  = regexp.MustCompile(`(?s)<blockquote([^>]*)>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|DANGER)\]\s*`)
+	mermaidRe  = regexp.MustCompile(`(?s)<pre([^>]*)><code class="language-mermaid">(.*?)</code></pre>`)
 	taskBoxRe  = regexp.MustCompile(`<input ([^>]*?)disabled=""([^>]*?)>`)
 	frontRe    = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---\r?\n`)
 	titleField = regexp.MustCompile(`(?m)^title:\s*(.+)$`)
@@ -34,7 +44,16 @@ var calloutKinds = map[string][2]string{
 
 // MarkdownPage renders Markdown into a kit-styled document.
 func MarkdownPage(fallbackTitle string, src []byte) ([]byte, error) {
-	title := fallbackTitle
+	return markdownPage(fallbackTitle, src, "")
+}
+
+// MarkdownEditPage is MarkdownPage with each block marked with its source range in file.
+func MarkdownEditPage(fallbackTitle, file string, src []byte) ([]byte, error) {
+	return markdownPage(fallbackTitle, src, file)
+}
+
+func markdownPage(fallbackTitle string, src []byte, editFile string) ([]byte, error) {
+	full, title := src, fallbackTitle
 	if m := frontRe.FindSubmatch(src); m != nil {
 		if t := titleField.FindSubmatch(m[1]); t != nil {
 			title = strings.Trim(strings.TrimSpace(string(t[1])), `"'`)
@@ -44,14 +63,18 @@ func MarkdownPage(fallbackTitle string, src []byte) ([]byte, error) {
 		title = strings.TrimSpace(string(t[1]))
 	}
 	var buf bytes.Buffer
-	if err := md.Convert(src, &buf); err != nil {
-		return nil, err
+	if editFile == "" {
+		if err := md.Convert(src, &buf); err != nil {
+			return nil, err
+		}
+	} else {
+		doc, off := annotateMarkdown(full, editFile)
+		if err := mdEdit.Renderer().Render(&buf, full[off:], doc); err != nil {
+			return nil, err
+		}
 	}
-	out := buf.String()
-	out = calloutRe.ReplaceAllStringFunc(out, func(s string) string {
-		k := calloutKinds[calloutRe.FindStringSubmatch(s)[1]]
-		return `<blockquote class="vt-callout vt-callout--` + k[0] + `"><p><strong class="vt-callout__title">` + k[1] + `</strong> `
-	})
+	hasMermaid := mermaidRe.MatchString(buf.String())
+	out := postMarkdown(buf.String())
 	// Task checkboxes become interactive: rank in document order (goldmark renders
 	// them in source order) so the injected script can flip the matching source line.
 	taskIdx := 0
@@ -68,8 +91,6 @@ func MarkdownPage(fallbackTitle string, src []byte) ([]byte, error) {
 		return box
 	})
 	hasTasks := taskIdx > 0
-	hasMermaid := mermaidRe.MatchString(out)
-	out = mermaidRe.ReplaceAllString(out, `<pre class="mermaid">$1</pre>`)
 	hasCode := strings.Contains(out, `<code class="language-`)
 
 	var scripts strings.Builder
@@ -227,3 +248,65 @@ if (!editable) {
   }));
 }
 </script>`
+
+// postMarkdown turns GitHub callouts and mermaid fences into kit markup.
+func postMarkdown(out string) string {
+	out = calloutRe.ReplaceAllStringFunc(out, func(s string) string {
+		m := calloutRe.FindStringSubmatch(s)
+		k := calloutKinds[m[2]]
+		return `<blockquote class="vt-callout vt-callout--` + k[0] + `"` + m[1] + `><p><strong class="vt-callout__title">` + k[1] + `</strong> `
+	})
+	return mermaidRe.ReplaceAllString(out, `<pre class="mermaid"$1>$2</pre>`)
+}
+
+// MarkdownSnippet renders blocks for the visual editor's preview; items renders list items without their list.
+func MarkdownSnippet(src []byte, items bool) (string, error) {
+	var buf bytes.Buffer
+	doc := md.Parser().Parse(text.NewReader(src))
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		if !items || n.Kind() != ast.KindList {
+			if err := md.Renderer().Render(&buf, src, n); err != nil {
+				return "", err
+			}
+			continue
+		}
+		for it := n.FirstChild(); it != nil; it = it.NextSibling() {
+			if err := md.Renderer().Render(&buf, src, it); err != nil {
+				return "", err
+			}
+		}
+	}
+	return postMarkdown(buf.String()), nil
+}
+
+// codeRenderer writes code blocks as goldmark does, plus the node's attributes on <pre>.
+type codeRenderer struct{}
+
+func (codeRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
+	reg.Register(ast.KindCodeBlock, renderCode)
+	reg.Register(ast.KindFencedCodeBlock, renderCode)
+}
+
+func renderCode(w util.BufWriter, source []byte, n ast.Node, entering bool) (ast.WalkStatus, error) {
+	if !entering {
+		_, _ = w.WriteString("</code></pre>\n")
+		return ast.WalkContinue, nil
+	}
+	_, _ = w.WriteString("<pre")
+	ghtml.RenderAttributes(w, n, nil)
+	_, _ = w.WriteString("><code")
+	if f, ok := n.(*ast.FencedCodeBlock); ok {
+		if lang := f.Language(source); lang != nil {
+			_, _ = w.WriteString(` class="language-`)
+			ghtml.DefaultWriter.Write(w, lang)
+			_ = w.WriteByte('"')
+		}
+	}
+	_ = w.WriteByte('>')
+	lines := n.Lines()
+	for i := range lines.Len() {
+		line := lines.At(i)
+		ghtml.DefaultWriter.RawWrite(w, line.Value(source))
+	}
+	return ast.WalkContinue, nil
+}

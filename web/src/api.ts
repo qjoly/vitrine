@@ -184,6 +184,18 @@ export type Page<T> = { items: T[]; next_cursor: string | null };
 export type ListFilter = "all" | "mine" | "shared" | "org" | "favorites" | "recent" | "templates" | "trash";
 export type ListSort = "updated" | "created" | "title";
 export type PublishResult = { artifact: Artifact; version: VersionSummary };
+// A change made in the visual editor, on source ranges of the version it was opened at.
+export type VisualOp = {
+  op: "text" | "move" | "delete" | "duplicate";
+  file: string;
+  start: number;
+  end: number;
+  expect?: string;
+  text?: string[];
+  markdown?: string;
+  ref?: { start: number; end: number; expect?: string };
+  place?: "before" | "after";
+};
 
 export type LiveUpdate = { clientID: string; changes: unknown };
 export type LiveBatch = { path: string; from: number; updates: LiveUpdate[] };
@@ -201,7 +213,7 @@ export class ApiError extends Error {
   }
 }
 
-type Opts = { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal; raw?: boolean; quiet401?: boolean };
+type Opts = { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal; raw?: boolean; bytes?: boolean; quiet401?: boolean };
 
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: () => void) {
@@ -242,6 +254,7 @@ export async function request<T>(path: string, opts: Opts = {}): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   if (opts.raw) return (await res.text()) as T;
+  if (opts.bytes) return (await res.arrayBuffer()) as T;
   const ct = res.headers.get("content-type") ?? "";
   if (!ct.includes("json")) return (await res.text()) as T;
   return (await res.json()) as T;
@@ -296,6 +309,10 @@ export const api = {
   version: (id: string, n: number | string) => request<VersionDetail>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}`),
   fileText: (id: string, n: number | string, path: string) =>
     request<string>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { raw: true }),
+  fileBytes: (id: string, n: number | string, path: string) =>
+    request<ArrayBuffer>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { bytes: true }),
+  visualEdit: (id: string, b: { base_version: string; ops: VisualOp[]; message?: string }) =>
+    request<PublishResult>(`/api/artifacts/${enc(id)}/visual-edit`, { body: b }),
   restoreVersion: (id: string, n: number | string) =>
     request<PublishResult>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/restore`, { body: {} }),
   fork: (id: string, title?: string) => request<Artifact>(`/api/artifacts/${enc(id)}/fork`, { body: { title } }),
@@ -309,8 +326,8 @@ export const api = {
     request<void>(`/api/artifacts/${enc(id)}/live/cursor`, { body: b }),
   liveSave: (id: string, message?: string) =>
     request<{ saved: boolean; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/live/save`, { body: { message } }),
-  viewToken: (id: string, b: { version?: number; embed?: boolean; draft?: boolean } = {}) =>
-    request<{ url: string; expires_at: string }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
+  viewToken: (id: string, b: { version?: number | string; embed?: boolean; draft?: boolean; edit?: boolean } = {}) =>
+    request<{ url: string; expires_at: string; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
   favorite: (id: string, on: boolean) => request<void>(`/api/artifacts/${enc(id)}/favorite`, { method: on ? "PUT" : "DELETE" }),
   shares: (id: string) => request<Share[]>(`/api/artifacts/${enc(id)}/shares`),
   addShare: (id: string, b: { type: "user" | "group"; principal: string; role: "viewer" | "editor" }) =>

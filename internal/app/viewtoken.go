@@ -7,9 +7,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/qjoly/vitrine/internal/render"
 	"github.com/qjoly/vitrine/internal/store"
 )
 
@@ -21,6 +23,7 @@ type ViewClaims struct {
 	E int64  `json:"e"`           // expiry, unix seconds
 	M bool   `json:"m,omitempty"` // embeddable anywhere
 	L bool   `json:"l,omitempty"` // shows unsaved live edits (editors only)
+	X bool   `json:"x,omitempty"` // marks pages for the visual editor (editors only)
 }
 
 var b64 = base64.RawURLEncoding
@@ -83,6 +86,31 @@ func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, emb
 		_ = s.Store.RecordView(ctx, actor.User.ID, a.ID)
 	}
 	return s.ContentBase(tok), exp, nil
+}
+
+// EditViewURL issues an iframe URL serving the live version marked for the visual editor.
+// ref must name the live version, so the editor's changes and the server agree on the source.
+func (s *Service) EditViewURL(ctx context.Context, actor *Actor, id, ref string) (string, time.Time, *store.Version, error) {
+	a, _, err := s.Load(ctx, actor, id, "editor")
+	if err != nil {
+		return "", time.Time{}, nil, err
+	}
+	if a.DeletedAt > 0 {
+		return "", time.Time{}, nil, BadRequest("the artifact is in the trash; restore it first")
+	}
+	if a.Kind != render.KindHTML && a.Kind != render.KindMarkdown {
+		return "", time.Time{}, nil, BadRequest("only HTML and Markdown pages can be edited visually")
+	}
+	cur, err := s.Store.VersionByID(ctx, a.CurrentVersionID)
+	if err != nil {
+		return "", time.Time{}, nil, err
+	}
+	if ref != "" && ref != cur.ID && ref != strconv.Itoa(cur.Number) {
+		return "", time.Time{}, nil, &store.ConflictError{CurrentID: cur.ID, CurrentNumber: cur.Number}
+	}
+	exp := time.Now().Add(s.Cfg.ViewTokenTTL)
+	tok := s.SignView(ViewClaims{A: a.ID, V: cur.ID, U: actor.UserID(), E: exp.Unix(), X: true})
+	return s.ContentBase(tok), exp, cur, nil
 }
 
 // CheckView re-validates access for a token so revocations apply immediately.

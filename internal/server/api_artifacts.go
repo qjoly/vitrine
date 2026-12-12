@@ -14,6 +14,7 @@ import (
 
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/render"
+	"github.com/qjoly/vitrine/internal/visual"
 )
 
 type fileInput struct {
@@ -274,6 +275,23 @@ func (s *Server) editArtifact(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+func (s *Server) visualEdit(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		BaseVersion json.RawMessage `json:"base_version"`
+		Ops         []visual.Op     `json:"ops"`
+		Message     string          `json:"message"`
+	}
+	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
+		return err
+	}
+	a, v, err := s.svc.VisualEdit(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.BaseVersion), in.Ops, in.Message)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"artifact": a, "version": v})
+	return nil
+}
+
 func (s *Server) listVersions(w http.ResponseWriter, r *http.Request) error {
 	vs, err := s.svc.Versions(r.Context(), actorOf(r), r.PathValue("id"))
 	if err != nil {
@@ -355,11 +373,20 @@ func (s *Server) viewToken(w http.ResponseWriter, r *http.Request) error {
 		Version json.RawMessage `json:"version"`
 		Embed   bool            `json:"embed"`
 		Draft   bool            `json:"draft"`
+		Edit    bool            `json:"edit"`
 	}
 	if r.ContentLength != 0 {
 		if err := readJSON(r, &in, 64<<10); err != nil {
 			return err
 		}
+	}
+	if in.Edit {
+		u, exp, v, err := s.svc.EditViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version))
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, map[string]any{"url": u, "expires_at": exp.UTC().Format(time.RFC3339), "version": map[string]any{"id": v.ID, "number": v.Number}})
+		return nil
 	}
 	u, exp, err := s.svc.ViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version), in.Embed, in.Draft)
 	if err != nil {
