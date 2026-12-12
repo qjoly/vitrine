@@ -9,6 +9,8 @@ small apps — that your team can open, comment on and share, behind your own SS
 
 An open-source take on Claude Artifacts, built to run inside the company.
 
+https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
   <img alt="Vitrine home: recent artifacts published by the team and their AI assistants" src="docs/images/home-light.webp">
