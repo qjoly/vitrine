@@ -63,6 +63,16 @@ webhooks:
   # Allow private and loopback targets (a chat server inside the cluster).
   allowPrivate: false
 
+# Public demo: one shared account shown on the login page and a seeded showcase. Turns off sign-up,
+# public links, webhooks, email and AI. With persistence disabled, each restart starts it fresh.
+demo:
+  enabled: false
+  email: demo@example.com
+  # Shown to every visitor, so not a secret. At least 10 characters.
+  password: vitrine-demo
+  # Shown in the app banner, e.g. "Resets every night."
+  notice: ""
+
 # Secret holding sensitive values. Keys: secret, database-url, oidc-client-secret,
 # admin-password, ai-api-key, smtp-url (all but `secret` optional).
 existingSecret: ""

@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
@@ -105,6 +106,14 @@ func ParseDigest(v string) (Digest, error) {
 	return d, nil
 }
 
+// Demo runs a public sandbox: one shared account whose credentials are shown on the login page.
+type Demo struct {
+	Enabled  bool
+	Email    string
+	Password string
+	Notice   string // e.g. "Everything resets every night at 03:00 UTC."
+}
+
 type Config struct {
 	Listen          string
 	PublicURL       *url.URL
@@ -124,6 +133,7 @@ type Config struct {
 	AI              AI
 	SMTP            SMTP
 	Digest          Digest
+	Demo            Demo
 	Webhooks        bool // users may send notifications to a webhook
 	WebhookPrivate  bool // webhooks may reach private networks and plain http
 	MaxFileSize     int64
@@ -246,7 +256,34 @@ func Load(version string) (*Config, error) {
 		c.AI.BaseURL = or(c.AI.BaseURL, "https://api.openai.com/v1")
 		c.AI.Model = or(c.AI.Model, "gpt-4o-mini")
 	}
+	if err := c.loadDemo(); err != nil {
+		return nil, err
+	}
 	return c, nil
+}
+
+// loadDemo reads demo mode and turns off what strangers sharing one account could abuse.
+func (c *Config) loadDemo() error {
+	c.Demo = Demo{
+		Enabled:  envBool("VITRINE_DEMO", false),
+		Email:    strings.ToLower(strings.TrimSpace(env("VITRINE_DEMO_EMAIL", "demo@example.com"))),
+		Password: env("VITRINE_DEMO_PASSWORD", "vitrine-demo"),
+		Notice:   strings.TrimSpace(os.Getenv("VITRINE_DEMO_NOTICE")),
+	}
+	if !c.Demo.Enabled {
+		return nil
+	}
+	if _, err := mail.ParseAddress(c.Demo.Email); err != nil {
+		return fmt.Errorf("VITRINE_DEMO_EMAIL must be an email address")
+	}
+	if len(c.Demo.Password) < 10 {
+		return fmt.Errorf("VITRINE_DEMO_PASSWORD must be at least 10 characters")
+	}
+	c.PasswordLogin, c.Signup, c.OIDC.AutoRedirect = true, false, false
+	// Public links would host anyone's pages, webhooks reach out (SSRF), email reaches strangers.
+	c.AllowPublic, c.Webhooks, c.SMTP = false, false, SMTP{}
+	c.AI.Provider, c.AI.APIKey = "", ""
+	return nil
 }
 
 func parseURL(name, v string) (*url.URL, error) {

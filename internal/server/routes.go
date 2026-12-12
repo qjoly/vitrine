@@ -130,7 +130,7 @@ func (s *Server) routes(m *http.ServeMux) {
 func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 	st := s.svc.Settings(r.Context())
 	count, _ := s.store.CountUsers(r.Context())
-	writeJSON(w, 200, map[string]any{
+	out := map[string]any{
 		"name":           st.InstanceName,
 		"version":        s.cfg.Version,
 		"public_url":     s.cfg.PublicURL.String(),
@@ -139,7 +139,7 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 		"accent_color":   st.AccentColor,
 		"logo_url":       st.LogoURL,
 		"password_login": s.cfg.PasswordLogin,
-		"signup":         s.cfg.PasswordLogin && (st.Signup || count == 0),
+		"signup":         s.cfg.PasswordLogin && !s.cfg.Demo.Enabled && (st.Signup || count == 0),
 		"setup_required": count == 0,
 		"oidc": map[string]any{
 			"enabled":       s.oidc != nil,
@@ -149,7 +149,11 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 		"ai_enabled":    s.ai != nil,
 		"allow_public":  st.AllowPublic,
 		"email_enabled": s.svc.Mail != nil,
-	})
+	}
+	if d := s.cfg.Demo; d.Enabled {
+		out["demo"] = map[string]any{"email": d.Email, "password": d.Password, "notice": d.Notice}
+	}
+	writeJSON(w, 200, out)
 	return nil
 }
 

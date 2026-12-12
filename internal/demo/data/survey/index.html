@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering pulse survey</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .question { display: flex; flex-direction: column; gap: var(--vt-space-3); padding-block: var(--vt-space-6); border-top: 1px solid var(--vt-border); }
+    .question:first-child { border-top: 0; padding-top: 0; }
+    .question legend { float: left; width: 100%; padding: 0; font-weight: 600; letter-spacing: -0.01em; line-height: 1.4; }
+    .question legend span { display: block; margin-top: .25rem; font-weight: 400; font-size: var(--vt-text-sm); color: var(--vt-muted); }
+    fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .question legend + * { clear: both; }
+    .scale { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; }
+    .scale label, .choices label { position: relative; display: grid; place-items: center; min-height: 40px; padding: .4rem .5rem; font-size: var(--vt-text-sm); font-weight: 500; text-align: center; color: var(--vt-ink-2); background: var(--vt-surface); border: 1px solid var(--vt-border-strong); border-radius: var(--vt-radius-sm); cursor: pointer; transition: all var(--vt-dur) var(--vt-ease); font-variant-numeric: tabular-nums; }
+    .scale label:hover, .choices label:hover { border-color: var(--vt-accent-border); background: var(--vt-accent-softer); }
+    .scale input, .choices input { position: absolute; opacity: 0; pointer-events: none; }
+    .scale label:has(input:checked), .choices label:has(input:checked) { color: var(--vt-accent-contrast); background: var(--vt-accent-solid); border-color: transparent; }
+    .scale label:has(input:focus-visible), .choices label:has(input:focus-visible) { box-shadow: var(--vt-ring); }
+    .scale-legend { display: flex; justify-content: space-between; font-size: var(--vt-text-xs); color: var(--vt-muted); }
+    .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+    @media (max-width: 560px) { .scale--11 { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+    .comment { padding: var(--vt-space-4) 0; border-top: 1px solid var(--vt-border); font-size: var(--vt-text-sm); color: var(--vt-ink-2); white-space: pre-wrap; }
+    .comment:first-child { border-top: 0; padding-top: 0; }
+    .done { text-align: center; align-items: center; padding-block: var(--vt-space-12); }
+    .done .vt-empty__icon { background: var(--vt-success-soft); color: var(--vt-success-text); }
+  </style>
+</head>
+<body>
+  <main class="vt-page">
+    <div class="vt-container vt-container--narrow vt-stack vt-stack--lg">
+      <header class="vt-stack vt-stack--sm">
+        <div class="vt-cluster vt-cluster--between">
+          <span class="vt-eyebrow">Engineering pulse · Q4 2026</span>
+          <div class="vt-segmented" id="view-switch" hidden>
+            <button type="button" data-view="form" aria-pressed="true">Answer</button>
+            <button type="button" data-view="results" aria-pressed="false">Results <span class="vt-badge" id="count-badge">0</span></button>
+          </div>
+        </div>
+        <h1>How are things, really?</h1>
+        <p class="vt-lead">Four questions, two minutes. You can change your answers until the survey closes on Friday. Names are never shown in the results.</p>
+      </header>
+
+      <section id="form-view">
+        <form class="vt-card" id="survey" style="--vt-card-pad: var(--vt-space-8)">
+          <fieldset class="question">
+            <legend>How likely are you to recommend this team as a place to work?<span>0 = not at all, 10 = absolutely</span></legend>
+            <div class="scale scale--11" style="--n: 11" id="enps"></div>
+          </fieldset>
+
+          <fieldset class="question">
+            <legend>I have what I need to do my best work.</legend>
+            <div class="scale" style="--n: 5" id="agree"></div>
+            <div class="scale-legend"><span>Strongly disagree</span><span>Strongly agree</span></div>
+          </fieldset>
+
+          <fieldset class="question">
+            <legend>Over the last month, my workload was…</legend>
+            <div class="choices" id="workload"></div>
+          </fieldset>
+
+          <div class="question vt-field">
+            <label class="vt-label" for="feedback" style="font-size: var(--vt-text-base); font-weight: 600">What should we start, stop or keep doing? <span class="vt-optional">optional</span></label>
+            <textarea class="vt-textarea" id="feedback" name="feedback" rows="4" placeholder="Be specific: what happened, what would help."></textarea>
+          </div>
+
+          <div class="vt-cluster vt-cluster--between" style="padding-top: var(--vt-space-6); border-top: 1px solid var(--vt-border)">
+            <span class="vt-hint" id="form-hint">All questions except the last are required.</span>
+            <button class="vt-btn vt-btn--primary vt-btn--lg" type="submit" id="submit">Send answers</button>
+          </div>
+        </form>
+
+        <div class="vt-card vt-stack done" id="thanks" hidden>
+          <div class="vt-empty__icon">✓</div>
+          <h2>Thank you</h2>
+          <p class="vt-muted">Your answers are saved. You can edit them any time before the survey closes.</p>
+          <div class="vt-cluster" style="justify-content:center">
+            <button class="vt-btn" type="button" id="edit">Edit my answers</button>
+            <button class="vt-btn vt-btn--soft" type="button" id="see-results" hidden>See results</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="results-view" class="vt-stack vt-stack--md" hidden>
+        <div class="vt-stat-row">
+          <div class="vt-stat"><span class="vt-stat__label">Responses</span><span class="vt-stat__value" id="r-count">0</span></div>
+          <div class="vt-stat"><span class="vt-stat__label">eNPS</span><span class="vt-stat__value" id="r-enps">—</span><span class="vt-stat__meta" id="r-enps-meta"></span></div>
+          <div class="vt-stat"><span class="vt-stat__label">Has what they need</span><span class="vt-stat__value" id="r-agree">—</span><span class="vt-stat__meta">agree or strongly agree</span></div>
+        </div>
+        <div class="vt-grid vt-grid--2">
+          <article class="vt-card">
+            <div class="vt-card__header"><div><h3 class="vt-card__title">Workload</h3><p class="vt-card__meta">Share of responses</p></div></div>
+            <ul class="vt-bar-list" id="r-workload"></ul>
+          </article>
+          <article class="vt-card">
+            <div class="vt-card__header"><div><h3 class="vt-card__title">Recommendation score</h3><p class="vt-card__meta">Detractors 0–6 · passives 7–8 · promoters 9–10</p></div></div>
+            <ul class="vt-bar-list" id="r-enps-dist"></ul>
+          </article>
+        </div>
+        <article class="vt-card">
+          <div class="vt-card__header">
+            <div><h3 class="vt-card__title">Start, stop, keep</h3><p class="vt-card__meta">Anonymous, newest first</p></div>
+            <button class="vt-btn vt-btn--sm" type="button" id="export">Download CSV</button>
+          </div>
+          <div id="r-comments"></div>
+        </article>
+      </section>
+    </div>
+  </main>
+  <div class="vt-toast-region" id="toasts"></div>
+
+  <script type="module">
+    const AGREE = ["1", "2", "3", "4", "5"];
+    const WORKLOAD = ["Too light", "About right", "Heavy", "Unsustainable"];
+    const vt = window.vitrine;
+
+    // Shared storage with an in-memory fallback outside Vitrine.
+    const mem = new Map();
+    const store = vt ? {
+      get: (k) => vt.storage.get(k, { shared: true }),
+      set: (k, v) => vt.storage.set(k, v, { shared: true }),
+      list: (p) => vt.storage.list(p, { shared: true }),
+      subscribe: (cb) => vt.storage.subscribe(cb),
+    } : {
+      get: async (k) => mem.get(k) ?? null,
+      set: async (k, v) => void mem.set(k, v),
+      list: async (p) => [...mem].filter(([k]) => k.startsWith(p)).map(([key, value]) => ({ key, value })),
+      subscribe: () => () => {},
+    };
+
+    const me = (await vt?.user()) ?? { id: "preview" };
+    const key = `response:${me.id}`;
+    const role = vt?.artifact?.role;
+    const canSeeResults = !role || role === "owner" || role === "editor";
+
+    const radios = (el, name, values, labels = values) =>
+      (el.innerHTML = values.map((v, i) => `<label><input type="radio" name="${name}" value="${v}" required>${labels[i]}</label>`).join(""));
+    radios(document.getElementById("enps"), "enps", [...Array(11).keys()].map(String));
+    radios(document.getElementById("agree"), "agree", AGREE);
+    radios(document.getElementById("workload"), "workload", WORKLOAD);
+
+    const form = document.getElementById("survey");
+    const show = (id, on) => (document.getElementById(id).hidden = !on);
+
+    function setView(view) {
+      show("form-view", view === "form");
+      show("results-view", view === "results");
+      document.querySelectorAll("#view-switch [data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === view));
+      if (view === "results") renderResults();
+    }
+    if (canSeeResults) {
+      show("view-switch", true);
+      show("see-results", true);
+      document.getElementById("view-switch").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+      document.getElementById("see-results").addEventListener("click", () => setView("results"));
+    }
+
+    // list, not get: a missing key would log a 404 for everyone who has not answered yet.
+    const existing = (await store.list(key)).find((e) => e.key === key)?.value;
+    if (existing) {
+      for (const [name, value] of Object.entries(existing)) {
+        const field = form.elements[name];
+        if (field) field.value = value;
+      }
+      show("survey", false);
+      show("thanks", true);
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      const btn = document.getElementById("submit");
+      btn.disabled = true;
+      try {
+        await store.set(key, { ...data, at: new Date().toISOString() });
+        show("survey", false);
+        show("thanks", true);
+        toast("Answers saved");
+      } catch (err) {
+        toast(err.message || "Could not save your answers");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    document.getElementById("edit").addEventListener("click", () => { show("thanks", false); show("survey", true); });
+
+    let responses = [];
+    async function load() {
+      responses = (await store.list("response:")).map((e) => e.value).filter(Boolean);
+      document.getElementById("count-badge").textContent = responses.length;
+      if (!document.getElementById("results-view").hidden) renderResults();
+    }
+
+    const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+    function renderResults() {
+      const n = responses.length;
+      document.getElementById("r-count").textContent = n;
+      const scores = responses.map((r) => Number(r.enps)).filter((x) => !Number.isNaN(x));
+      const promoters = scores.filter((s) => s >= 9).length, passives = scores.filter((s) => s >= 7 && s <= 8).length, detractors = scores.filter((s) => s <= 6).length;
+      const enps = scores.length ? pct(promoters, scores.length) - pct(detractors, scores.length) : null;
+      document.getElementById("r-enps").textContent = enps == null ? "—" : (enps > 0 ? "+" : "") + enps;
+      document.getElementById("r-enps-meta").textContent = scores.length ? "from −100 to +100" : "";
+      const agreeing = responses.filter((r) => Number(r.agree) >= 4).length;
+      document.getElementById("r-agree").innerHTML = n ? `${pct(agreeing, n)}<small>%</small>` : "—";
+
+      const bars = (rows) => {
+        const max = Math.max(1, ...rows.map((r) => r.count));
+        return rows.map((r) => `<li style="--value:${(r.count / max) * 100};--vt-bar-c:${r.color ?? "var(--vt-surface-3)"}"><span>${r.label}</span><b>${pct(r.count, n)}%</b></li>`).join("");
+      };
+      document.getElementById("r-workload").innerHTML = bars(WORKLOAD.map((w, i) => ({
+        label: w, count: responses.filter((r) => r.workload === w).length,
+        color: i === 3 ? "var(--vt-danger-soft)" : i === 1 ? "var(--vt-success-soft)" : undefined,
+      })));
+      document.getElementById("r-enps-dist").innerHTML = bars([
+        { label: "Promoters", count: promoters, color: "var(--vt-success-soft)" },
+        { label: "Passives", count: passives },
+        { label: "Detractors", count: detractors, color: "var(--vt-danger-soft)" },
+      ]);
+      const comments = responses.filter((r) => r.feedback?.trim()).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+      document.getElementById("r-comments").innerHTML = comments.length
+        ? comments.map((r) => `<p class="comment">${esc(r.feedback.trim())}</p>`).join("")
+        : `<div class="vt-empty"><p class="vt-empty__title">No comments yet</p><p>Written feedback will appear here as people answer.</p></div>`;
+    }
+
+    document.getElementById("export").addEventListener("click", () => {
+      const cols = ["at", "enps", "agree", "workload", "feedback"];
+      const csv = [cols.join(","), ...responses.map((r) => cols.map((c) => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "engineering-pulse.csv" });
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    function toast(text) {
+      const el = Object.assign(document.createElement("div"), { className: "vt-toast vt-toast--success", textContent: text });
+      document.getElementById("toasts").append(el);
+      setTimeout(() => el.remove(), 2400);
+    }
+
+    let t;
+    store.subscribe(() => { clearTimeout(t); t = setTimeout(load, 200); });
+    load();
+  </script>
+</body>
+</html>

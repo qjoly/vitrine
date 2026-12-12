@@ -20,6 +20,7 @@ internal/mcp/guides     guide topics served to LLMs (*.md, embedded)
 internal/oauth          OAuth 2.1 authorization server for MCP clients
 internal/kit/assets     kit.css, runtime.js, fonts (served under /_kit/)
 internal/templates      seed templates (one folder per template)
+internal/demo           demo mode showcase (manifest + pages), seeded on an empty database
 web/                    React + Vite SPA, built into web/dist, embedded by web/embed.go
 skills/vitrine          Agent skill (SKILL.md) for Claude Code & co
 deploy/                 docker-compose, Helm chart
@@ -99,7 +100,8 @@ type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" }
 
 Public / auth
 - `GET  /api/instance` → `{name, version, public_url, content_url, mcp_url, accent_color, logo_url,
-  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public}`
+  password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public, email_enabled,
+  demo?: {email, password, notice}}` (`demo` only in demo mode)
 - `POST /api/auth/login {email, password}` → `User` (sets cookie)
 - `POST /api/auth/signup {email, name, password}` → `User` (when enabled)
 - `POST /api/auth/logout` → 204
