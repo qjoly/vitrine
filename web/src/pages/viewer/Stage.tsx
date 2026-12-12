@@ -6,9 +6,12 @@ import type { PageRequest, Reply } from "./pageBridge";
 export type StageHandle = {
   post: (type: string, payload?: Record<string, unknown>) => void;
   element: () => HTMLDivElement | null;
+  // Asks the page on screen to print itself or download itself as a PNG (the runtime does it inside the sandbox).
+  exportPage: (format: "pdf" | "png", opts: { title: string; name: string }) => Promise<{ clipped: boolean }>;
 };
 
 type Frame = { url: string; loaded: boolean };
+type ExportJob = { url: string; done: (clipped: boolean) => void; fail: (e: Error) => void };
 
 type Props = {
   url: string | null;
@@ -27,6 +30,8 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
   const [frames, setFrames] = useState<Frame[]>([]);
   const refs = useRef(new Map<string, HTMLIFrameElement>());
   const box = useRef<HTMLDivElement>(null);
+  const ready = useRef(new WeakSet<MessageEventSource>());
+  const exports = useRef(new Map<string, ExportJob>());
   const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest });
   cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest };
 
@@ -50,12 +55,47 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
 
   const active = useCallback(() => (shown ? refs.current.get(shown) : undefined), [shown]);
 
+  useEffect(() => {
+    for (const [id, job] of exports.current) {
+      if (frames.some((f) => f.url === job.url)) continue;
+      exports.current.delete(id);
+      job.fail(new Error("the page changed meanwhile"));
+    }
+  }, [frames]);
+
   const postTo = (el: HTMLIFrameElement | undefined, type: string, payload: Record<string, unknown> = {}) => {
     // Sandboxed frames have an opaque origin, so "*" is the only valid target.
     el?.contentWindow?.postMessage({ vitrine: 1, type, ...payload }, "*");
   };
 
-  useImperativeHandle(ref, () => ({ post: (type, payload) => postTo(active(), type, payload), element: () => box.current }), [active]);
+  const exportPage = useCallback<StageHandle["exportPage"]>(
+    (format, opts) =>
+      new Promise((resolve, reject) => {
+        const el = shown ? refs.current.get(shown) : undefined;
+        const win = el?.contentWindow;
+        if (!shown || !win || !ready.current.has(win)) return reject(new Error("the page is still loading"));
+        const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+        // Printing waits for the dialog to close.
+        const timer = setTimeout(() => {
+          if (exports.current.delete(id)) reject(new Error("the page did not answer"));
+        }, format === "png" ? 120_000 : 600_000);
+        exports.current.set(id, {
+          url: shown,
+          done: (clipped) => {
+            clearTimeout(timer);
+            resolve({ clipped });
+          },
+          fail: (e) => {
+            clearTimeout(timer);
+            reject(e);
+          },
+        });
+        postTo(el, "export", { id, format, title: opts.title, name: opts.name });
+      }),
+    [shown],
+  );
+
+  useImperativeHandle(ref, () => ({ post: (type, payload) => postTo(active(), type, payload), element: () => box.current, exportPage }), [active, exportPage]);
 
   useEffect(() => {
     postTo(active(), "theme", { theme });
@@ -74,6 +114,7 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
       const src = Array.from(refs.current.values()).find((f) => f.contentWindow === e.source);
       switch (d.type) {
         case "ready":
+          if (e.source) ready.current.add(e.source);
           postTo(src, "theme", { theme: cb.current.theme });
           if (cb.current.host) postTo(src, "host", { host: cb.current.host });
           cb.current.onReady?.(String(d.title ?? ""));
@@ -84,6 +125,19 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
         case "pick:cancel":
           cb.current.onPickCancel?.();
           break;
+        case "export:done":
+        case "export:error": {
+          const job = typeof d.id === "string" ? exports.current.get(d.id) : undefined;
+          if (!job || refs.current.get(job.url) !== src) break;
+          exports.current.delete(d.id);
+          if (d.type === "export:done") job.done(d.clipped === true);
+          else {
+            // The page's own words never reach the shell's UI.
+            console.warn("[vitrine] export failed in the page:", d.message);
+            job.fail(new Error("the page could not export itself"));
+          }
+          break;
+        }
         default:
           if (typeof d.type === "string" && /^(comments|ui|dictation|tts):/.test(d.type)) {
             const rid = d.rid;

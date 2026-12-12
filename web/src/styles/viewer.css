@@ -251,6 +251,15 @@
     opacity: 0.45;
   }
 }
+.export-pill {
+  padding-right: 14px;
+}
+.export-pill .spinner {
+  width: 13px;
+  height: 13px;
+  border-color: color-mix(in oklab, var(--canvas) 30%, transparent);
+  border-top-color: var(--canvas);
+}
 .stage-hint-btn {
   background: color-mix(in oklab, var(--canvas) 16%, transparent);
   color: inherit;

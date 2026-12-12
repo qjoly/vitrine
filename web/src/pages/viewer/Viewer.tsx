@@ -15,7 +15,9 @@ import {
   Download,
   Ellipsis,
   ExternalLink,
+  FileDown,
   GitFork,
+  ImageDown,
   Info,
   LayoutTemplate,
   LogIn,
@@ -36,7 +38,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../components/Menu"
 import { ShareDialog } from "../../components/ShareDialog";
 import { Tip } from "../../components/Tooltip";
 import { copyText } from "../../lib/clipboard";
-import { relativeTime, viaLabel } from "../../lib/format";
+import { relativeTime, slug, viaLabel } from "../../lib/format";
 import { loginUrl, useAuth } from "../../lib/auth";
 import { useHotkey } from "../../lib/hooks";
 import { useInstance } from "../../lib/instance";
@@ -86,6 +88,7 @@ export default function Viewer() {
   const [following, setFollowing] = useState<boolean | null>(null);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [emojiAnchor, setEmojiAnchor] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [exporting, setExporting] = useState(false);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   const panelRef = useRef(panel);
@@ -236,6 +239,24 @@ export default function Viewer() {
   const stopPick = () => {
     setPicking(false);
     stage.current?.post("pick:stop");
+  };
+
+  const exportPage = async (format: "pdf" | "png") => {
+    if (!a || !stage.current) return;
+    const title = a.title || "Untitled";
+    const tab = document.title;
+    // Save as PDF proposes the tab's title as the file name.
+    if (format === "pdf") document.title = title;
+    else setExporting(true);
+    try {
+      const r = await stage.current.exportPage(format, { title, name: slug(title) });
+      if (r.clipped) toast.show("This page is very long: the PNG stops partway down.");
+    } catch (e) {
+      toast.error(`Couldn't export as ${format.toUpperCase()}: ${errorMessage(e)}.`);
+    } finally {
+      if (format === "pdf") document.title = tab;
+      else setExporting(false);
+    }
   };
 
   const others = useMemo(() => othersFrom(peers, user?.id), [peers, user?.id]);
@@ -507,6 +528,12 @@ export default function Viewer() {
               <MenuItem icon={<Download />} onSelect={() => window.location.assign(api.downloadUrl(a.id, pinned))}>
                 Download .zip
               </MenuItem>
+              <MenuItem icon={<FileDown />} disabled={!url || exporting} onSelect={() => exportPage("pdf")}>
+                Download as PDF…
+              </MenuItem>
+              <MenuItem icon={<ImageDown />} disabled={!url || exporting} onSelect={() => exportPage("png")}>
+                Download as PNG
+              </MenuItem>
               <MenuItem icon={<ExternalLink />} disabled={!url} onSelect={() => url && window.open(url, "_blank", "noopener")}>
                 Open in new tab
               </MenuItem>
@@ -578,6 +605,11 @@ export default function Viewer() {
               <button className="btn btn-sm stage-hint-btn" onClick={bridge.voice.stop}>
                 Stop <span className="kbd">esc</span>
               </button>
+            </div>
+          )}
+          {exporting && (
+            <div className="stage-hint export-pill" role="status">
+              <span className="spinner" /> Exporting PNG…
             </div>
           )}
           {picking && (

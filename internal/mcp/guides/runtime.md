@@ -235,6 +235,13 @@ vitrine.onTheme((t) => redraw(t)); // re-render charts/canvas with fresh token c
 ```
 The runtime also sets `<html data-theme>`, so kit tokens update by themselves; only JS-drawn things need this.
 
+## Export
+
+The viewer's menu offers "Download as PDF…" (the page prints itself, on light paper) and "Download as PNG"
+(the whole page at 2×, web fonts and CORS images included). Keep content in the document flow or in one main
+scrolling element; `vt-no-print` keeps interactive chrome out of the PDF. A dark page switches to light a
+second before printing, so `onTheme` redraws have time to finish.
+
 ## Compatibility & persistence
 
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
