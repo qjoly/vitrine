@@ -30,16 +30,25 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
   const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest });
   cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest };
 
+  // The frame on screen: the current URL's once loaded, else the previous one meanwhile.
+  const [shown, setShown] = useState<string | null>(null);
+
   useEffect(() => {
     if (!url) return;
     setFrames((fs) => (fs.some((f) => f.url === url) ? fs : [...fs, { url, loaded: false }]));
   }, [url]);
 
-  const active = useCallback(() => {
-    const loaded = frames.filter((f) => f.loaded);
-    const f = loaded[loaded.length - 1];
-    return f ? refs.current.get(f.url) : undefined;
-  }, [frames]);
+  useEffect(() => {
+    if (url && frames.some((f) => f.url === url && f.loaded)) setShown(url);
+  }, [url, frames]);
+
+  // Drop frames that are neither shown nor pending once the fade is over (e.g. a version switched away from mid-load).
+  useEffect(() => {
+    const t = setTimeout(() => setFrames((fs) => (fs.every((f) => f.url === shown || f.url === url) ? fs : fs.filter((f) => f.url === shown || f.url === url))), 320);
+    return () => clearTimeout(t);
+  }, [shown, url]);
+
+  const active = useCallback(() => (shown ? refs.current.get(shown) : undefined), [shown]);
 
   const postTo = (el: HTMLIFrameElement | undefined, type: string, payload: Record<string, unknown> = {}) => {
     // Sandboxed frames have an opaque origin, so "*" is the only valid target.
@@ -88,21 +97,12 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
 
   const onLoad = (u: string) => {
     postTo(refs.current.get(u), "theme", { theme: cb.current.theme });
-    setFrames((fs) => fs.map((f) => (f.url === u ? { ...f, loaded: true } : f)));
-    // Drop older frames once the new one has faded in.
-    setTimeout(() => {
-      setFrames((fs) => {
-        const i = fs.findIndex((f) => f.url === u);
-        return i > 0 ? fs.slice(i) : fs;
-      });
-    }, 320);
+    setFrames((fs) => fs.map((f) => (f.url === u && !f.loaded ? { ...f, loaded: true } : f)));
   };
-
-  const anyLoaded = frames.some((f) => f.loaded);
 
   return (
     <div className="stage" ref={box}>
-      {!anyLoaded && (
+      {!shown && (
         <div className="stage-loading">
           <span className="spinner" />
         </div>
@@ -119,7 +119,7 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
           sandbox={SANDBOX}
           allow="clipboard-write; fullscreen"
           className={`stage-frame ${f.loaded ? "loaded" : ""}`}
-          style={{ zIndex: i + 1 }}
+          style={{ zIndex: f.url === shown ? frames.length + 1 : i + 1 }}
           onLoad={() => onLoad(f.url)}
         />
       ))}
