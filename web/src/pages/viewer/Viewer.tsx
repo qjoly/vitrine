@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import {
   ArrowLeft,
   Bell,
@@ -18,6 +18,7 @@ import {
   GitFork,
   Info,
   LayoutTemplate,
+  LogIn,
   Maximize2,
   MessageSquare,
   RotateCcw,
@@ -36,7 +37,7 @@ import { ShareDialog } from "../../components/ShareDialog";
 import { Tip } from "../../components/Tooltip";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime, viaLabel } from "../../lib/format";
-import { useAuth } from "../../lib/auth";
+import { loginUrl, useAuth } from "../../lib/auth";
 import { useHotkey } from "../../lib/hooks";
 import { useInstance } from "../../lib/instance";
 import { useTheme } from "../../lib/theme";
@@ -62,12 +63,19 @@ export default function Viewer() {
   const { theme } = useTheme();
   const { instance } = useInstance();
   const { user } = useAuth();
+  // Signed-out visitors of a public page get a read-only viewer.
+  const anon = !user;
+  const loc = useLocation();
+  const signIn = loginUrl(loc.pathname + loc.search);
   const stage = useRef<StageHandle>(null);
 
   const [a, setA] = useState<ArtifactDetail | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [url, setUrl] = useState<string | null>(null);
-  const [panel, setPanel] = useState<PanelId | null>(() => (new URLSearchParams(location.search).get("panel") as PanelId) || null);
+  const [panel, setPanel] = useState<PanelId | null>(() => {
+    const p = (new URLSearchParams(location.search).get("panel") as PanelId) || null;
+    return anon && p === "data" ? null : p;
+  });
   const [shareOpen, setShareOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Anchor | null>(null);
@@ -97,7 +105,7 @@ export default function Viewer() {
 
   const load = useCallback(async () => {
     try {
-      const d = await api.get(id);
+      const d = await api.get(id, { quiet401: anon });
       setA(d);
       setErr(null);
       return d;
@@ -105,7 +113,7 @@ export default function Viewer() {
       setErr(e instanceof ApiError ? e : new ApiError(0, "internal", errorMessage(e)));
       return null;
     }
-  }, [id]);
+  }, [id, anon]);
 
   useEffect(() => {
     setA(null);
@@ -131,12 +139,12 @@ export default function Viewer() {
 
   useEffect(() => {
     setFollowing(null);
-    if (!a?.id) return;
+    if (!a?.id || anon) return;
     api
       .following(a.id)
       .then(setFollowing)
       .catch(() => {});
-  }, [a?.id]);
+  }, [a?.id, anon]);
 
   // Live updates: new versions, comments, data, metadata.
   useEffect(() => {
@@ -243,7 +251,7 @@ export default function Viewer() {
     shareOpen,
     panel,
     picking,
-    openShare: () => setShareOpen(true),
+    openShare: () => (anon ? nav(signIn) : setShareOpen(true)),
     openComments: (anchor) => {
       if (anchor) setPicked(anchor);
       setPanel("comments");
@@ -290,6 +298,8 @@ export default function Viewer() {
   };
 
   if (err) {
+    // Signed out, anything but a public page asks to sign in, as before.
+    if (anon && [401, 403, 404].includes(err.status)) return <Navigate to={signIn} replace />;
     const gone = err.status === 404 || err.status === 403;
     return (
       <div className="viewer-missing">
@@ -320,12 +330,16 @@ export default function Viewer() {
     <div className={`viewer ${panelOpen ? "with-panel" : ""} ${panel === "code" ? "wide-panel" : ""}`}>
       <header className="vbar">
         <div className="vbar-left">
-          <Tip label="Back">
-            <button className="btn btn-ghost btn-icon" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label="Back">
-              <ArrowLeft />
-            </button>
-          </Tip>
-          <span className="vbar-sep" />
+          {!anon && (
+            <>
+              <Tip label="Back">
+                <button className="btn btn-ghost btn-icon" onClick={() => (history.length > 1 ? nav(-1) : nav("/"))} aria-label="Back">
+                  <ArrowLeft />
+                </button>
+              </Tip>
+              <span className="vbar-sep" />
+            </>
+          )}
           {a ? (
             <>
               <button
@@ -407,11 +421,13 @@ export default function Viewer() {
                   <CodeXml />
                 </button>
               </Tip>
-              <Tip label="Data">
-                <button className="btn btn-ghost btn-icon btn-sm" data-active={panel === "data"} onClick={() => toggle("data")} aria-label="Stored data">
-                  <Database />
-                </button>
-              </Tip>
+              {!anon && (
+                <Tip label="Data">
+                  <button className="btn btn-ghost btn-icon btn-sm" data-active={panel === "data"} onClick={() => toggle("data")} aria-label="Stored data">
+                    <Database />
+                  </button>
+                </Tip>
+              )}
               <Tip label="Details" shortcut="I">
                 <button className="btn btn-ghost btn-icon btn-sm" data-active={panel === "info"} onClick={() => toggle("info")} aria-label="Details">
                   <Info />
@@ -429,13 +445,22 @@ export default function Viewer() {
                 <Facepile people={others} open={peopleOpen} onToggle={() => setPeopleOpen((o) => !o)} />
               </>
             )}
-            {!bridge.claims.has("share") && (
+            {anon ? (
               <>
                 <span className="vbar-sep" />
-                <button className="btn btn-secondary btn-sm" onClick={() => setShareOpen(true)}>
-                  <Share2 /> Share
-                </button>
+                <Link to={signIn} className="btn btn-primary btn-sm">
+                  <LogIn /> Sign in
+                </Link>
               </>
+            ) : (
+              !bridge.claims.has("share") && (
+                <>
+                  <span className="vbar-sep" />
+                  <button className="btn btn-secondary btn-sm" onClick={() => setShareOpen(true)}>
+                    <Share2 /> Share
+                  </button>
+                </>
+              )
             )}
             <Menu
               align="end"
@@ -446,7 +471,7 @@ export default function Viewer() {
                 </button>
               )}
             >
-              {bridge.claims.has("share") && (
+              {bridge.claims.has("share") && !anon && (
                 <MenuItem icon={<Share2 />} onSelect={() => setShareOpen(true)}>
                   Share…
                 </MenuItem>
@@ -467,9 +492,11 @@ export default function Viewer() {
                   {following ? "Unfollow" : "Follow"}
                 </MenuItem>
               )}
-              <MenuItem icon={a.is_template ? <LayoutTemplate /> : <GitFork />} onSelect={() => actions.fork(a)}>
-                {a.is_template ? "Use this template" : "Duplicate"}
-              </MenuItem>
+              {!anon && (
+                <MenuItem icon={a.is_template ? <LayoutTemplate /> : <GitFork />} onSelect={() => actions.fork(a)}>
+                  {a.is_template ? "Use this template" : "Duplicate"}
+                </MenuItem>
+              )}
               <MenuItem icon={<Download />} onSelect={() => window.location.assign(api.downloadUrl(a.id, pinned))}>
                 Download .zip
               </MenuItem>
@@ -632,13 +659,15 @@ export default function Viewer() {
                 <CodePanel artifact={a} viewing={viewing} isOld={isOld} canEdit={canEdit} onPublished={onPublished} onDraft={onDraft} />
               </Suspense>
             )}
-            {panel === "data" && <DataPanel artifact={a} tick={ticks.data} />}
+            {panel === "data" && !anon && <DataPanel artifact={a} tick={ticks.data} />}
             {panel === "info" && <InfoPanel artifact={a} canEdit={canEdit} onUpdate={update} />}
           </aside>
         )}
       </div>
 
-      <ShareDialog artifact={a} open={shareOpen} onClose={() => setShareOpen(false)} onChange={(x) => setA((cur) => (cur ? { ...cur, ...x } : cur))} />
+      {!anon && (
+        <ShareDialog artifact={a} open={shareOpen} onClose={() => setShareOpen(false)} onChange={(x) => setA((cur) => (cur ? { ...cur, ...x } : cur))} />
+      )}
       <EmojiPicker anchor={emojiAnchor} onClose={() => setEmojiAnchor(null)} onPick={(icon) => update({ icon })} />
     </div>
   );

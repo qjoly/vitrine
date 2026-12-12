@@ -96,6 +96,10 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 func (s *Service) Load(ctx context.Context, actor *Actor, id, need string) (*store.Artifact, string, error) {
 	a, err := s.Store.Artifact(ctx, id)
 	if err == store.ErrNotFound {
+		// Signed out, unknown ids look like private ones.
+		if actor.User == nil {
+			return nil, "", Unauthorized()
+		}
 		return nil, "", NotFound("artifact")
 	}
 	if err != nil {

@@ -546,6 +546,12 @@
   align-items: center;
   gap: 4px;
 }
+.composer-signin {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 12px;
+}
 .composer-hint {
   font-size: var(--fs-xs);
   margin-right: 4px;

@@ -65,6 +65,8 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
   between artifacts, notifications (in the app, by email when SMTP is set, and to a Slack, Discord, ntfy or signed JSON webhook)
   on artifacts you own or follow.
 - **Sharing**: private, specific people or groups, whole organization, or public link; embeds.
+- **Link previews**: pasted links unfurl in Slack, Teams, Discord or Notion with a generated card image and oEmbed;
+  private pages show a generic card.
 - **Auth**: native OIDC (groups → admin/allowed), local accounts, guests who only see what is shared with them,
   personal tokens, OAuth 2.1 for MCP clients.
 - **Ops**: single binary, SQLite or Postgres, audit log, Helm chart.
