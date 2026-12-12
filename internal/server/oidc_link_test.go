@@ -128,3 +128,12 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestOIDCCannotClaimDemoAccount(t *testing.T) {
+	t.Setenv("VITRINE_DEMO", "true")
+	s := newTestServer(t)
+	id := &auth.Identity{Issuer: "https://idp", Subject: "x", Email: "Demo@Example.com", EmailVerified: true}
+	if _, err := s.upsertOIDCUser(context.Background(), id); err == nil {
+		t.Fatal("an SSO login must not link to the shared demo account")
+	}
+}

@@ -154,6 +154,8 @@ export type Instance = {
   ai_enabled: boolean;
   allow_public: boolean;
   email_enabled: boolean;
+  // Only in demo mode: the shared account shown on the login page.
+  demo?: { email: string; password: string; notice: string };
 };
 export type AdminUser = User & { artifact_count: number };
 export type AuditEntry = {

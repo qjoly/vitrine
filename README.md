@@ -92,6 +92,22 @@ docker compose -f deploy/docker-compose.yml up --build
 Kubernetes: `helm install vitrine deploy/helm/vitrine --set publicUrl=https://vitrine.example.com`
 (see `deploy/helm/vitrine/values.yaml`).
 
+### Try the demo
+
+<!-- TODO: link the public demo instance here. -->
+
+Demo mode starts a sample team workspace: pages with version history, comments, live data, and one shared account
+shown on the login page.
+
+```bash
+docker run --rm -p 8080:8080 -e VITRINE_PUBLIC_URL=http://localhost:8080 -e VITRINE_DEMO=true \
+  -e VITRINE_DEMO_NOTICE="Resets on every restart." ghcr.io/qjoly/vitrine:latest
+```
+
+Open http://localhost:8080 and click **Enter the demo**. The showcase is only seeded on an empty database, so without
+a volume every restart starts fresh. Sign-up, public links, webhooks, email and AI are off, and the shared account
+cannot change its password, email or profile. With Helm: `--set demo.enabled=true --set persistence.enabled=false`.
+
 ## Connect your AI
 
 MCP endpoint: `https://<your-vitrine>/mcp`.
@@ -129,6 +145,9 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_PASSWORD_LOGIN` | `true` | Allow email/password accounts |
 | `VITRINE_SIGNUP` | `false` | Allow self-registration |
 | `VITRINE_ADMIN_EMAIL` / `_PASSWORD` | | Bootstrap admin, created at startup if missing |
+| `VITRINE_DEMO` | `false` | Public demo: a shared account shown on the login page, a seeded showcase, and sign-up, public links, webhooks, email and AI turned off |
+| `VITRINE_DEMO_EMAIL` / `_PASSWORD` | `demo@example.com` / `vitrine-demo` | The shared demo account (password: 10 characters or more) |
+| `VITRINE_DEMO_NOTICE` | | Shown in the demo banner, e.g. `Resets every night.` |
 | `VITRINE_ALLOW_PUBLIC` | `true` | Allow public links |
 | `VITRINE_ARTIFACT_NETWORK` | `cdn` | Network allowed to pages: `cdn` (known CDNs), `open`, `none` |
 | `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call |

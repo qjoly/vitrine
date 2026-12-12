@@ -44,7 +44,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	if len(email) > maxEmail {
 		return app.BadRequest("invalid email address")
 	}
-	if !s.loginLimit.Allow(clientIP(r)) || s.failLimit.Exceeded(email) {
+	// The demo password is public: counting its failures would only let one visitor lock the others out.
+	shared := s.cfg.Demo.Enabled && email == s.cfg.Demo.Email
+	if !s.loginLimit.Allow(clientIP(r)) || (!shared && s.failLimit.Exceeded(email)) {
 		return &app.Error{Status: 429, Code: "rate_limited", Message: "too many attempts, try again in a few minutes"}
 	}
 	actor := &app.Actor{IP: clientIP(r)}
@@ -57,7 +59,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !auth.CheckPassword(u.PasswordHash, in.Password) {
 		actor.User = u
-		s.failLimit.Allow(email)
+		if !shared {
+			s.failLimit.Allow(email)
+		}
 		s.svc.Audit(r.Context(), actor, "auth.login_failed", "user", u.ID, email, nil)
 		return &app.Error{Status: 401, Code: "unauthorized", Message: "wrong email or password"}
 	}
@@ -78,7 +82,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !s.cfg.PasswordLogin || (!s.svc.Settings(r.Context()).Signup && count > 0) {
+	if !s.cfg.PasswordLogin || s.cfg.Demo.Enabled || (!s.svc.Settings(r.Context()).Signup && count > 0) {
 		return app.Forbidden("sign-up is disabled; ask an administrator for an account")
 	}
 	var in struct{ Email, Name, Password string }
@@ -142,6 +146,9 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := actorOf(r).User
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	if in.Name != nil {
 		n := strings.TrimSpace(*in.Name)
 		if n == "" || len(n) > 100 {
@@ -175,6 +182,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u := actorOf(r).User
+	if s.svc.IsDemoAccount(u) {
+		return app.DemoLocked()
+	}
 	if u.PasswordHash == "" {
 		return app.BadRequest("this account signs in with single sign-on")
 	}
@@ -357,6 +367,10 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) upsertOIDCUser(ctx context.Context, id *auth.Identity) (*store.User, error) {
+	// Linking would drop the shared demo password.
+	if s.cfg.Demo.Enabled && strings.EqualFold(id.Email, s.cfg.Demo.Email) {
+		return nil, errString("This email belongs to the shared demo account.")
+	}
 	u, err := s.store.UserByOIDC(ctx, id.Issuer, id.Subject)
 	created, revoke := false, false
 	if err == store.ErrNotFound {

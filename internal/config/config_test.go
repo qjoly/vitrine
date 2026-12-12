@@ -75,3 +75,53 @@ func TestDigestIn(t *testing.T) {
 		t.Errorf("sunday: %s", got)
 	}
 }
+
+func TestDemoOffByDefault(t *testing.T) {
+	c, err := Load("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Demo.Enabled || !c.AllowPublic || !c.Webhooks {
+		t.Fatalf("demo must be off by default: %+v", c.Demo)
+	}
+}
+
+func TestDemoForcesFeaturesOff(t *testing.T) {
+	t.Setenv("VITRINE_DEMO", "true")
+	t.Setenv("VITRINE_DEMO_NOTICE", " Resets every night. ")
+	t.Setenv("VITRINE_PASSWORD_LOGIN", "false")
+	t.Setenv("VITRINE_SIGNUP", "true")
+	t.Setenv("VITRINE_OIDC_AUTO_REDIRECT", "true")
+	t.Setenv("VITRINE_SMTP_URL", "smtp://u:p@mail.example.com:587")
+	t.Setenv("VITRINE_SMTP_FROM", "Vitrine <v@example.com>")
+	t.Setenv("VITRINE_AI_PROVIDER", "anthropic")
+	t.Setenv("VITRINE_AI_API_KEY", "sk-test")
+	c, err := Load("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Demo.Enabled || c.Demo.Email != "demo@example.com" || c.Demo.Password != "vitrine-demo" || c.Demo.Notice != "Resets every night." {
+		t.Fatalf("demo: %+v", c.Demo)
+	}
+	if !c.PasswordLogin || c.Signup || c.OIDC.AutoRedirect || c.AllowPublic || c.Webhooks || c.SMTP.Enabled() || c.AI.Enabled() {
+		t.Fatalf("demo must force password login on and the rest off: %+v", c)
+	}
+}
+
+func TestDemoValidatesAccount(t *testing.T) {
+	t.Setenv("VITRINE_DEMO", "1")
+	t.Setenv("VITRINE_DEMO_PASSWORD", "short")
+	if _, err := Load("test"); err == nil {
+		t.Fatal("short demo password: want an error")
+	}
+	t.Setenv("VITRINE_DEMO_PASSWORD", "long-enough-password")
+	t.Setenv("VITRINE_DEMO_EMAIL", "not an email")
+	if _, err := Load("test"); err == nil {
+		t.Fatal("invalid demo email: want an error")
+	}
+	t.Setenv("VITRINE_DEMO_EMAIL", " Visitor@Example.com ")
+	c, err := Load("test")
+	if err != nil || c.Demo.Email != "visitor@example.com" {
+		t.Fatalf("demo account: %+v, err = %v", c, err)
+	}
+}
