@@ -76,7 +76,7 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
           cb.current.onPickCancel?.();
           break;
         default:
-          if (typeof d.type === "string" && /^(comments|ui):/.test(d.type)) {
+          if (typeof d.type === "string" && /^(comments|ui|dictation|tts):/.test(d.type)) {
             const rid = d.rid;
             cb.current.onRequest?.(d as PageRequest, (value, error) => postTo(src, "reply", error ? { rid, error } : { rid, value }));
           }

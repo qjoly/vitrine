@@ -205,6 +205,8 @@ vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
 vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
 vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
 vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // claude.use("db"), Firestore-like
+claude.use("dictation")  // start/stop/onPartial/onFinal/onState, through the viewer
+claude.use("tts")        // speak/add/stop/pause/resume/setRate/onState/onLine/onPosition, through the viewer
 ```
 Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
@@ -212,9 +214,10 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 ### postMessage (viewer ⇄ iframe), messages carry `{vitrine: 1, type, …}`
 
 iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
-`comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`
-parent → iframe: `theme {theme}`, `host {host: {comments, ui}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
-`pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
+`comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
+`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`
+parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
+`dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`
 
 `GET /api/artifacts/{id}/events` also sends `presence {type: hello|peer|leave, …}` to signed-in viewers: who else
 has the artifact open (names and avatars only). The viewer shows them and feeds `ui.people`.
@@ -222,6 +225,9 @@ Forks copy the source's uploaded files with the same ids (assets are keyed by ar
 
 The viewer answers `comments:*` with the viewer's session after a one-time consent per artifact, and only for
 threads of this artifact. Embeds and pages opened in their own tab get no `host`, so these resolve `null`.
+Dictation and reading aloud run in the viewer with the browser's Web Speech API (`SpeechRecognition`,
+`speechSynthesis`): the page never gets the microphone or the sound, only words, and the viewer shows a Stop
+control. Dictation asks once per artifact; both are offered to signed-in viewers only. Nothing goes through the server.
 
 Notifications: followers get new threads and versions (unread versions coalesce into one), thread participants
 get replies, a user added to an artifact gets `share`. Muting an artifact (`following: false`) stops all of it.

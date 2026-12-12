@@ -242,6 +242,15 @@
   width: 15px;
   height: 15px;
 }
+.voice-pill > svg {
+  color: var(--accent);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+@keyframes voice-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
 .stage-hint-btn {
   background: color-mix(in oklab, var(--canvas) 16%, transparent);
   color: inherit;

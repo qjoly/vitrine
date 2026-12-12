@@ -571,15 +571,15 @@
     e.code = code;
     return e;
   }
-  // The viewer may ask for consent first, so answers can take a while.
-  function call(feature, type, data) {
+  // The viewer may ask for consent first, so answers can take a while; a reading aloud takes as long as it lasts.
+  function call(feature, type, data, endless) {
     return hostReady().then(function (h) {
       if (!h || !h[feature]) throw cErr("unavailable", "Only available inside the Vitrine viewer");
       return new Promise(function (res, rej) {
         var id = ++rid;
         pending[id] = { res: res, rej: rej };
         post(type, Object.assign({ rid: id }, data));
-        setTimeout(function () {
+        if (!endless) setTimeout(function () {
           if (pending[id]) { delete pending[id]; rej(cErr("unavailable", "The viewer did not answer")); }
         }, 300000);
       });
@@ -589,8 +589,115 @@
     var p = pending[d.rid];
     if (!p) return;
     delete pending[d.rid];
-    if (d.error) p.rej(cErr(String(d.error.code || "upstream_error"), String(d.error.message || "")));
-    else p.res(d.value);
+    if (d.error) {
+      var e = cErr(String(d.error.code || "upstream_error"), String(d.error.message || ""));
+      if (d.error.reason) e.reason = String(d.error.reason);
+      p.rej(e);
+    } else p.res(d.value);
+  }
+
+  // Dictation and reading aloud: the viewer holds the microphone and the voice; the page only gets words.
+  function handlerList() { return []; }
+  function listen(list, fn, now) {
+    if (typeof fn !== "function") throw cErr("invalid_argument", "Pass a function");
+    list.push(fn);
+    if (now) setTimeout(function () { if (list.indexOf(fn) >= 0) fn(now()); }, 0);
+    return function () { var i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); };
+  }
+  function fire(list, e) {
+    list.slice().forEach(function (fn) { try { fn(e); } catch (err) { console.error(err); } });
+  }
+  // A call must come from the viewer's own click or key press in this page.
+  function gesture(sticky) {
+    var u = navigator.userActivation;
+    return !u || (sticky ? u.hasBeenActive : u.isActive);
+  }
+  var dict = { state: "idle", partial: handlerList(), final: handlerList(), states: handlerList() };
+  var dictation = Object.freeze({
+    start: function (opts) {
+      var ok = gesture(false);
+      return later(function () {
+        if (!ok) throw cErr("no_gesture", "Call start() from the viewer's click or key press, before awaiting anything");
+        var lang = opts && opts.language;
+        if (lang != null && (typeof lang !== "string" || !/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})?$/.test(lang))) {
+          throw cErr("invalid_argument", "language must be a code such as \"es\" or \"es-MX\"");
+        }
+        return call("dictation", "dictation:start", { language: lang || "" }, true);
+      }).then(function () {});
+    },
+    stop: function () {
+      return dict.state === "idle" ? Promise.resolve() : call("dictation", "dictation:stop", {}, true).then(function () {});
+    },
+    active: function () { return dict.state !== "idle"; },
+    onPartial: function (fn) { return listen(dict.partial, fn); },
+    onFinal: function (fn) { return listen(dict.final, fn); },
+    onState: function (fn) {
+      return listen(dict.states, fn, dict.state !== "idle" ? function () { return { state: dict.state }; } : null);
+    }
+  });
+  function onDictation(d) {
+    if (d.kind === "state") {
+      dict.state = String(d.state || "idle");
+      fire(dict.states, d.reason ? { state: dict.state, reason: String(d.reason) } : { state: dict.state });
+    } else if (d.kind === "partial") fire(dict.partial, { text: String(d.text || "") });
+    else if (d.kind === "final") fire(dict.final, { text: String(d.text || "") });
+  }
+
+  var VOICES = ["buttery", "airy", "glassy", "rounded"];
+  var speech = { state: "idle", states: handlerList(), lines: handlerList(), positions: handlerList() };
+  function ttsLines(what, opts) {
+    var o = opts || {};
+    if (o.language != null && typeof o.language !== "string") throw cErr("invalid_argument", "language must be a string");
+    var list = typeof what === "string" ? [{ text: what }] : what;
+    if (!Array.isArray(list) || !list.length) throw cErr("invalid_argument", "Pass a text or a list of lines");
+    if (list.length > 100) throw cErr("invalid_argument", "At most 100 lines");
+    return list.map(function (l) {
+      var text = l && typeof l.text === "string" ? l.text : "";
+      if (!text.trim() || text.length > 2000) throw cErr("invalid_argument", "Each text must be 1 to 2,000 characters");
+      if (l.language != null && typeof l.language !== "string") throw cErr("invalid_argument", "language must be a string");
+      return {
+        text: text,
+        voice: VOICES.indexOf(l.voice || o.voice) >= 0 ? l.voice || o.voice : "",
+        rate: typeof (l.rate != null ? l.rate : o.rate) === "number" ? l.rate != null ? l.rate : o.rate : null,
+        language: l.language || o.language || "",
+        id: l.id != null ? String(l.id).slice(0, 64) : undefined
+      };
+    });
+  }
+  function ttsSay(what, opts, append) {
+    var ok = gesture(true);
+    return later(function () {
+      if (!ok) throw cErr("no_gesture", "The viewer has not clicked or typed in this page yet");
+      return call("tts", "tts:speak", { lines: ttsLines(what, opts), append: !!append }, true);
+    });
+  }
+  function ttsDo(type, data) { return call("tts", type, data || {}, true).then(function () {}); }
+  var tts = Object.freeze({
+    speak: function (what, opts) { return ttsSay(what, opts, false); },
+    add: function (what, opts) { return ttsSay(what, opts, true); },
+    stop: function () { return ttsDo("tts:stop"); },
+    pause: function () { return ttsDo("tts:pause"); },
+    resume: function () { return ttsDo("tts:resume"); },
+    setRate: function (r) { return ttsDo("tts:rate", { rate: typeof r === "number" ? r : null }); },
+    // The viewer's own control is always shown: pages draw theirs.
+    soundButton: function () { return Promise.resolve(false); },
+    mute: function () { return Promise.resolve(); },
+    onSound: function () { return function () {}; },
+    active: function () { return speech.state !== "idle"; },
+    voices: function () { return Promise.resolve(VOICES.slice()); },
+    languages: function () { return call("tts", "tts:languages", {}); },
+    onState: function (fn) {
+      return listen(speech.states, fn, speech.state !== "idle" ? function () { return { state: speech.state }; } : null);
+    },
+    onLine: function (fn) { return listen(speech.lines, fn); },
+    onPosition: function (fn) { return listen(speech.positions, fn); }
+  });
+  function onTts(d) {
+    if (d.kind === "state") {
+      speech.state = String(d.state || "idle");
+      fire(speech.states, d.reason ? { state: speech.state, reason: String(d.reason) } : { state: speech.state });
+    } else if (d.kind === "line") fire(speech.lines, d.id != null ? { line: d.line, id: d.id } : { line: d.line });
+    else if (d.kind === "position") fire(speech.positions, d.id != null ? { ms: d.ms, line: d.line, id: d.id } : { ms: d.ms, line: d.line });
   }
 
   // Comments: write-only, as the viewer. The viewer's panel shows every thread.
@@ -853,8 +960,9 @@
       complete: function (prompt) { return ai.complete(prompt); },
       // Capability namespaces resolve later, never synchronously; unknown or unavailable ones resolve null.
       use: function (name) {
-        if (name === "comments" || name === "ui") {
-          return hostReady().then(function (h) { return h && h[name] ? Object.freeze(name === "ui" ? ui : comments) : null; });
+        var hosted = { comments: comments, ui: ui, dictation: dictation, tts: tts }[name];
+        if (hosted) {
+          return hostReady().then(function (h) { return h && h[name] ? Object.freeze(hosted) : null; });
         }
         var ns = { sample: limits ? sample : null, room: api ? room : null, db: db, assets: assets.available ? assets : null, user: Object.freeze(user) }[name] || null;
         return new Promise(function (res) { setTimeout(function () { res(ns); }, 0); });
@@ -1027,6 +1135,8 @@
       case "host": onHost(d.host); break;
       case "reply": onReply(d); break;
       case "ui:state": onUiState(d.control, d.state); break;
+      case "dictation": onDictation(d); break;
+      case "tts": onTts(d); break;
     }
   });
 

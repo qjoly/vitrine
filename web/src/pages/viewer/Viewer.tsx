@@ -9,6 +9,8 @@ import {
   CodeXml,
   Copy,
   Crosshair,
+  Mic,
+  Volume2,
   Database,
   Download,
   Ellipsis,
@@ -186,7 +188,8 @@ export default function Viewer() {
   const toggle = (p: PanelId) => setPanel((cur) => (cur === p ? null : p));
 
   useHotkey("escape", () => {
-    if (peopleOpen) setPeopleOpen(false);
+    if (bridge.voice.mode !== "idle") bridge.voice.stop();
+    else if (peopleOpen) setPeopleOpen(false);
     else if (picking) {
       stage.current?.post("pick:stop");
       setPicking(false);
@@ -517,6 +520,20 @@ export default function Viewer() {
           onRequest={bridge.onRequest}
         >
           {peopleOpen && <PeoplePopover people={others} low={bridge.claims.has("people")} onClose={() => setPeopleOpen(false)} />}
+          {bridge.voice.mode !== "idle" && (
+            <div className="stage-hint voice-pill" role="status">
+              {bridge.voice.mode === "listening" ? <Mic /> : <Volume2 />}
+              {{ listening: "Listening…", speaking: "Reading aloud", paused: "Paused" }[bridge.voice.mode]}
+              {bridge.voice.mode !== "listening" && (
+                <button className="btn btn-sm stage-hint-btn" onClick={bridge.voice.mode === "paused" ? bridge.voice.resume : bridge.voice.pause}>
+                  {bridge.voice.mode === "paused" ? "Resume" : "Pause"}
+                </button>
+              )}
+              <button className="btn btn-sm stage-hint-btn" onClick={bridge.voice.stop}>
+                Stop <span className="kbd">esc</span>
+              </button>
+            </div>
+          )}
           {picking && (
             <div className="stage-hint">
               <Crosshair /> Click anything on the page to pin your comment
