@@ -39,14 +39,42 @@ artifacts:
   maxArtifactSize: 50MB
 
 ai:
-  # anthropic | openai (any OpenAI-compatible endpoint); empty disables window.vitrine.ai.
+  # anthropic | openai (any OpenAI-compatible endpoint); empty disables vitrine.sample.
   provider: ""
   baseUrl: ""
   model: ""
+  # Models for the quick and complex tiers pages may ask for; empty uses `model`.
+  modelQuick: ""
+  modelComplex: ""
+  # Accept image inputs; turn off for text-only models.
+  images: true
   rateLimit: 20
 
+# Notification emails. The SMTP URL holds credentials, so it goes in the secret (smtp-url).
+smtp:
+  # Sender, e.g. "Vitrine <vitrine@example.com>"; required with smtp-url.
+  from: ""
+  # Weekly digest email: UTC weekday and time, or "off".
+  digest: "mon 08:00"
+
+# Notification webhooks set by each member in Settings.
+webhooks:
+  enabled: true
+  # Allow private and loopback targets (a chat server inside the cluster).
+  allowPrivate: false
+
+# Public demo: one shared account shown on the login page and a seeded showcase. Turns off sign-up,
+# public links, webhooks, email and AI. With persistence disabled, each restart starts it fresh.
+demo:
+  enabled: false
+  email: demo@example.com
+  # Shown to every visitor, so not a secret. At least 10 characters.
+  password: vitrine-demo
+  # Shown in the app banner, e.g. "Resets every night."
+  notice: ""
+
 # Secret holding sensitive values. Keys: secret, database-url, oidc-client-secret,
-# admin-password, ai-api-key (all but `secret` optional).
+# admin-password, ai-api-key, smtp-url (all but `secret` optional).
 existingSecret: ""
 # Used only when existingSecret is empty; `secret` is generated when left blank.
 secrets:
@@ -55,6 +83,8 @@ secrets:
   oidcClientSecret: ""
   adminPassword: ""
   aiApiKey: ""
+  # smtp://user:pass@host:587 (STARTTLS) or smtps://user:pass@host:465
+  smtpUrl: ""
 
 # Extra plain environment variables.
 extraEnv: []

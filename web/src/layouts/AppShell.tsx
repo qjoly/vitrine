@@ -6,14 +6,18 @@ import { Avatar } from "../components/Avatar";
 import { CommandPaletteProvider, usePalette } from "../components/CommandPalette";
 import { Logo } from "../components/Logo";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../components/Menu";
+import { NotificationsBell, NotificationsProvider } from "../components/Notifications";
 import { useAuth, useUser } from "../lib/auth";
 import { modKey } from "../lib/hooks";
+import { useInstance } from "../lib/instance";
 import { useTheme, type ThemeMode } from "../lib/theme";
 
 export function AppShell() {
   return (
     <CommandPaletteProvider>
-      <Shell />
+      <NotificationsProvider>
+        <Shell />
+      </NotificationsProvider>
     </CommandPaletteProvider>
   );
 }
@@ -33,24 +37,43 @@ function Shell() {
             <MenuIcon />
           </button>
           <Logo size={22} />
+          <span className="spacer" />
+          <NotificationsBell />
         </div>
+        <DemoBanner />
         <Outlet />
       </main>
     </div>
   );
 }
 
+function DemoBanner() {
+  const { demo } = useInstance().instance;
+  if (!demo) return null;
+  return (
+    <div className="demo-banner" role="note">
+      <b>Vitrine demo</b>
+      {demo.notice && <span>· {demo.notice}</span>}
+      <span>·</span>
+      <a href="https://github.com/qjoly/vitrine" target="_blank" rel="noopener noreferrer">
+        Self-host it →
+      </a>
+    </div>
+  );
+}
+
 const NAV = [
-  { to: "/", label: "Home", icon: House, end: true },
+  { to: "/", label: "Home", icon: House, end: true, members: true },
   { to: "/shared", label: "Shared with me", icon: Users },
-  { to: "/explore", label: "Explore", icon: Compass },
+  { to: "/explore", label: "Explore", icon: Compass, members: true },
   { to: "/favorites", label: "Favorites", icon: Star },
-  { to: "/templates", label: "Templates", icon: LayoutTemplate },
+  { to: "/templates", label: "Templates", icon: LayoutTemplate, members: true },
 ];
 
 function Sidebar() {
   const palette = usePalette();
   const user = useUser();
+  const guest = user.role === "guest";
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
   const loc = useLocation();
 
@@ -67,18 +90,22 @@ function Sidebar() {
         <NavLink to="/" className="sidebar-brand" aria-label="Home">
           <Logo size={24} />
         </NavLink>
+        <span className="spacer" />
+        <NotificationsBell />
       </div>
       <button className="sidebar-search" onClick={palette.open}>
         <Search />
         <span>Search</span>
         <span className="kbd">{modKey}K</span>
       </button>
-      <NavLink to="/new" className="btn btn-dark btn-block sidebar-new">
-        <Plus /> New artifact
-      </NavLink>
+      {!guest && (
+        <NavLink to="/new" className="btn btn-dark btn-block sidebar-new">
+          <Plus /> New artifact
+        </NavLink>
+      )}
 
       <nav className="sidebar-nav" aria-label="Main">
-        {NAV.map(({ to, label, icon: I, end }) => (
+        {NAV.filter((n) => !(guest && n.members)).map(({ to, label, icon: I, end }) => (
           <NavLink key={to} to={to} end={end} className="nav-item">
             <I />
             <span>{label}</span>

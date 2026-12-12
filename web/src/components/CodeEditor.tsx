@@ -98,9 +98,11 @@ type Props = {
   placeholder?: string;
   onSave?: () => void;
   autoFocus?: boolean;
+  // Set at mount; value is then only the initial text (live editing drives the doc).
+  extensions?: Extension;
 };
 
-export default function CodeEditor({ value, onChange, lang, readOnly, placeholder, onSave, autoFocus }: Props) {
+export default function CodeEditor({ value, onChange, lang, readOnly, placeholder, onSave, autoFocus, extensions }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const langComp = useRef(new Compartment());
@@ -141,6 +143,7 @@ export default function CodeEditor({ value, onChange, lang, readOnly, placeholde
           EditorView.updateListener.of((u) => {
             if (u.docChanged) cbs.current.onChange?.(u.state.doc.toString());
           }),
+          extensions ?? [],
         ],
       }),
     });
@@ -152,7 +155,7 @@ export default function CodeEditor({ value, onChange, lang, readOnly, placeholde
 
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
+    if (v && !extensions && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value } });
   }, [value]);
 
   useEffect(() => {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/qjoly/vitrine/internal/ai"
 	"github.com/qjoly/vitrine/internal/app"
@@ -68,7 +69,13 @@ func newClient(t *testing.T, base string) *client {
 	return &client{t: t, base: base, http: &http.Client{Jar: jar}}
 }
 
-func setup(t *testing.T) string {
+func setup(t *testing.T) string { return setupAI(t, nil) }
+
+// setupAI starts a server whose AI client is fake, or built from the env when nil.
+func setupAI(t *testing.T, fake ai.Client) string { return setupWith(t, fake, nil) }
+
+// setupWith lets a test adjust the service before the server starts.
+func setupWith(t *testing.T, fake ai.Client, tweak func(*app.Service)) string {
 	ts := httptest.NewUnstartedServer(nil)
 	base := "http://" + ts.Listener.Addr().String()
 	t.Setenv("VITRINE_PUBLIC_URL", base)
@@ -86,10 +93,21 @@ func setup(t *testing.T) string {
 		t.Fatal(err)
 	}
 	svc := &app.Service{Cfg: cfg, Store: store.New(d), Events: events.New(), Log: slog.New(slog.DiscardHandler), Secret: []byte(cfg.Secret)}
+	if tweak != nil {
+		tweak(svc)
+	}
 	spa, _ := fs.Sub(web.Dist, "dist")
+	// CI's Go job does not build the web app: stand in for its index so page routes still render.
+	if _, err := fs.Stat(spa, "index.html"); err != nil {
+		spa = fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><head><title>Vitrine</title></head><body></body></html>")}}
+	}
 	kitFS, _ := fs.Sub(kit.FS, "assets")
 	skillFS, _ := fs.Sub(skills.FS, "vitrine")
-	ts.Config.Handler = server.New(server.Options{Service: svc, AI: ai.New(cfg.AI), SPA: spa, Kit: kitFS, Skill: skillFS}).Handler()
+	client := fake
+	if client == nil {
+		client = ai.New(cfg.AI)
+	}
+	ts.Config.Handler = server.New(server.Options{Service: svc, AI: client, SPA: spa, Kit: kitFS, Skill: skillFS}).Handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
 	return base
@@ -229,6 +247,11 @@ func TestMCP(t *testing.T) {
 		if len(content) == 0 {
 			t.Fatalf("%s: no content: %v", name, out)
 		}
+		if sc, ok := res["structuredContent"]; ok {
+			if _, obj := sc.(map[string]any); !obj {
+				t.Fatalf("%s: structuredContent must be an object, got %T", name, sc)
+			}
+		}
 		isErr, _ := res["isError"].(bool)
 		return str(content[0].(map[string]any), "text"), isErr
 	}
@@ -263,6 +286,9 @@ func TestMCP(t *testing.T) {
 	}
 	if text, isErr := call("edit_artifact", map[string]any{"id": id, "base_version": v1, "edits": []map[string]string{{"old_text": "team", "new_text": "x"}}}); !isErr || !strings.Contains(text, "live version") {
 		t.Fatalf("stale edit must conflict: %s", text)
+	}
+	if text, isErr := call("data_list", map[string]any{"id": id}); isErr || !strings.Contains(text, "0 entries") {
+		t.Fatalf("data_list: %s", text)
 	}
 	_, vs, _ := c.do("GET", "/api/artifacts/"+id, nil)
 	if str(vs, "version", "via") != "mcp" {

@@ -126,10 +126,23 @@ func (s *Store) DeleteToken(ctx context.Context, userID, id string) error {
 	return nil
 }
 
-// RotateGrant replaces a grant's refresh secret.
-func (s *Store) RotateGrant(ctx context.Context, id, newSecret string, expiresAt int64) error {
-	_, err := s.q().Exec(ctx, `UPDATE api_tokens SET token_hash = ?, expires_at = ? WHERE id = ?`, Hash(newSecret), expiresAt, id)
+// DeleteUserTokens revokes every token of a user.
+func (s *Store) DeleteUserTokens(ctx context.Context, userID string) error {
+	_, err := s.q().Exec(ctx, `DELETE FROM api_tokens WHERE user_id = ?`, userID)
 	return err
+}
+
+// RotateGrant replaces a grant's refresh secret, once: a concurrent rotation of the same secret gets ErrNotFound.
+func (s *Store) RotateGrant(ctx context.Context, id, oldSecret, newSecret string, expiresAt int64) error {
+	res, err := s.q().Exec(ctx, `UPDATE api_tokens SET token_hash = ?, expires_at = ? WHERE id = ? AND token_hash = ?`,
+		Hash(newSecret), expiresAt, id, Hash(oldSecret))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 type OAuthClient struct {

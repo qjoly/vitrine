@@ -23,7 +23,7 @@ func (s *Service) List(ctx context.Context, actor *Actor, in ListInput) ([]*Arti
 	}
 	offset, _ := strconv.Atoi(in.Cursor)
 	arts, more, err := s.Store.ListArtifacts(ctx, store.ListParams{
-		UserID: actor.User.ID, Groups: actor.User.Groups, Filter: in.Filter, Query: in.Query,
+		UserID: actor.User.ID, Groups: actor.User.Groups, Guest: actor.User.IsGuest(), Filter: in.Filter, Query: in.Query,
 		Tag: in.Tag, Sort: in.Sort, Limit: in.Limit, Offset: offset,
 	})
 	if err != nil {
@@ -76,9 +76,20 @@ func (s *Service) newVersion(actor *Actor, files map[string][]byte) *store.NewVe
 	}
 }
 
-func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*ArtifactDTO, error) {
+// canCreate keeps guests to the artifacts shared with them.
+func canCreate(actor *Actor) error {
 	if actor.User == nil {
-		return nil, Unauthorized()
+		return Unauthorized()
+	}
+	if actor.User.IsGuest() {
+		return Forbidden("guests cannot create artifacts")
+	}
+	return nil
+}
+
+func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*ArtifactDTO, error) {
+	if err := canCreate(actor); err != nil {
+		return nil, err
 	}
 	if len(in.Files) == 0 {
 		return nil, BadRequest("files are required")
@@ -187,7 +198,7 @@ func (s *Service) Update(ctx context.Context, actor *Actor, id string, in PatchI
 	}
 	d, err := s.View(ctx, actor, a)
 	if err == nil {
-		s.publish(a.ID, "meta", d)
+		s.publish(a.ID, "meta", d.broadcast())
 	}
 	return d, err
 }
@@ -263,6 +274,11 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 	if len(in.Files) == 0 && len(in.Remove) == 0 && !in.Meta.empty() {
 		return s.metaOnly(ctx, actor, a, role, in.Meta)
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	nv := s.newVersion(actor, in.Files)
 	nv.ArtifactID, nv.BaseVersion, nv.Remove, nv.Replace, nv.Message, nv.Label = a.ID, in.BaseVersion, in.Remove, in.Replace, in.Message, in.Label
 	v, err := s.Store.CreateVersion(ctx, nv)
@@ -295,7 +311,7 @@ func (s *Service) metaOnly(ctx context.Context, actor *Actor, a *store.Artifact,
 	if err != nil {
 		return nil, nil, err
 	}
-	s.publish(a.ID, "meta", d)
+	s.publish(a.ID, "meta", d.broadcast())
 	return d, d.Version, nil
 }
 
@@ -309,7 +325,8 @@ func (s *Service) afterVersion(ctx context.Context, actor *Actor, id string, v *
 		return nil, nil, err
 	}
 	s.Audit(ctx, actor, "artifact.version", "artifact", a.ID, a.Title, map[string]any{"version": v.Number})
-	s.publish(a.ID, "version", map[string]any{"artifact": d, "version": d.Version})
+	s.publish(a.ID, "version", map[string]any{"artifact": d.broadcast(), "version": d.Version})
+	s.notifyVersion(ctx, actor, a, v)
 	return d, d.Version, nil
 }
 
@@ -327,6 +344,11 @@ func (s *Service) Edit(ctx context.Context, actor *Actor, id, base, path string,
 	if len(edits) == 0 {
 		return nil, nil, BadRequest("edits are required")
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	cur, err := s.Store.VersionByID(ctx, a.CurrentVersionID)
 	if err != nil {
 		return nil, nil, err
@@ -392,7 +414,7 @@ func (s *Service) Versions(ctx context.Context, actor *Actor, id string) ([]*Ver
 	}
 	out := make([]*VersionDTO, 0, len(vs))
 	for _, v := range vs {
-		out = append(out, versionView(v, users[v.AuthorID]))
+		out = append(out, versionView(v, refFor(actor, users[v.AuthorID])))
 	}
 	return out, nil
 }
@@ -427,7 +449,7 @@ func (s *Service) Version(ctx context.Context, actor *Actor, id, ref string) (*V
 	}
 	author, _ := s.Store.User(ctx, v.AuthorID)
 	files, err := s.Store.Files(ctx, v.ID)
-	return &VersionDetail{VersionDTO: versionView(v, author), Files: filesView(files)}, err
+	return &VersionDetail{VersionDTO: versionView(v, refFor(actor, author)), Files: filesView(files)}, err
 }
 
 func (s *Service) ReadFile(ctx context.Context, actor *Actor, id, ref, path string) (*store.File, []byte, *store.Version, error) {
@@ -450,6 +472,11 @@ func (s *Service) RestoreVersion(ctx context.Context, actor *Actor, id, ref stri
 	if err != nil {
 		return nil, nil, err
 	}
+	done, err := s.liveHold(ctx, a)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer done()
 	v, err := s.Store.Version(ctx, a.ID, ref)
 	if err == store.ErrNotFound {
 		return nil, nil, NotFound("version")
@@ -472,12 +499,12 @@ func (s *Service) RestoreVersion(ctx context.Context, actor *Actor, id, ref stri
 
 // Fork copies the live version of an artifact into a new private artifact.
 func (s *Service) Fork(ctx context.Context, actor *Actor, id, title string) (*ArtifactDTO, error) {
+	if err := canCreate(actor); err != nil {
+		return nil, err
+	}
 	src, _, err := s.Load(ctx, actor, id, "viewer")
 	if err != nil {
 		return nil, err
-	}
-	if actor.User == nil {
-		return nil, Unauthorized()
 	}
 	if title = strings.TrimSpace(title); title == "" {
 		title = src.Title
@@ -493,6 +520,7 @@ func (s *Service) Fork(ctx context.Context, actor *Actor, id, title string) (*Ar
 	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
 		return nil, err
 	}
+	s.copyDBRules(ctx, src.ID, a.ID, actor.User.ID)
 	s.Audit(ctx, actor, "artifact.fork", "artifact", a.ID, a.Title, map[string]any{"source": src.ID})
 	return s.View(ctx, actor, a)
 }
@@ -528,8 +556,11 @@ func (s *Service) Shares(ctx context.Context, actor *Actor, id string) ([]*Share
 	for _, sh := range shares {
 		d := &ShareDTO{Type: sh.PrincipalType, Principal: sh.Principal, Role: sh.Role}
 		if u := users[sh.Principal]; sh.PrincipalType == "user" && u != nil {
-			r := Ref(u)
-			d.User, d.Principal = &r, u.Email
+			r := refFor(actor, u)
+			d.User, d.Principal = &r, r.Email
+			if r.Email == "" {
+				d.Principal = u.ID
+			}
 		}
 		out = append(out, d)
 	}
@@ -551,6 +582,7 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 	principal = strings.TrimSpace(principal)
 	sh := &store.Share{ArtifactID: a.ID, PrincipalType: typ, Role: role}
 	out := &ShareDTO{Type: typ, Role: role, Principal: principal}
+	newUser := ""
 	switch typ {
 	case "user":
 		u, err := s.Store.UserByEmail(ctx, principal)
@@ -563,6 +595,9 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 		sh.Principal = u.ID
 		r := Ref(u)
 		out.User, out.Principal = &r, u.Email
+		if had, err := s.Store.ShareRoles(ctx, []string{a.ID}, u.ID, nil); err == nil && had[a.ID] == "" {
+			newUser = u.ID
+		}
 	case "group":
 		if principal == "" || len(principal) > 128 {
 			return nil, BadRequest("invalid group name")
@@ -575,6 +610,9 @@ func (s *Service) AddShare(ctx context.Context, actor *Actor, id, typ, principal
 		return nil, err
 	}
 	s.Audit(ctx, actor, "artifact.share", "artifact", a.ID, a.Title, map[string]any{"type": typ, "principal": out.Principal, "role": role})
+	if newUser != "" {
+		s.notifyShare(ctx, actor, a, newUser)
+	}
 	return out, nil
 }
 

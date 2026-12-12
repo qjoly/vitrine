@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"strings"
 
 	"github.com/qjoly/vitrine/internal/store"
@@ -15,7 +16,7 @@ type CommentInput struct {
 	Version  string // number or id; defaults to the live version
 }
 
-func (s *Service) commentViews(ctx context.Context, artifactID string, list []*store.Comment) ([]*CommentDTO, error) {
+func (s *Service) commentViews(ctx context.Context, actor *Actor, list []*store.Comment) ([]*CommentDTO, error) {
 	var uids, vids []string
 	for _, c := range list {
 		uids = append(uids, c.AuthorID, c.ResolvedBy)
@@ -31,7 +32,7 @@ func (s *Service) commentViews(ctx context.Context, artifactID string, list []*s
 	}
 	out := make([]*CommentDTO, 0, len(list))
 	for _, c := range list {
-		d := &CommentDTO{ID: c.ID, Body: c.Body, Author: Ref(users[c.AuthorID]), Resolved: c.ResolvedAt > 0,
+		d := &CommentDTO{ID: c.ID, Body: c.Body, Author: refFor(actor, users[c.AuthorID]), Resolved: c.ResolvedAt > 0,
 			ResolvedAt: tsPtr(c.ResolvedAt), CreatedAt: ts(c.CreatedAt), UpdatedAt: ts(c.UpdatedAt), Replies: []*CommentDTO{}}
 		if c.ParentID != "" {
 			p := c.ParentID
@@ -47,7 +48,7 @@ func (s *Service) commentViews(ctx context.Context, artifactID string, list []*s
 			d.Version = &CommentVersion{ID: v.ID, Number: v.Number}
 		}
 		if c.ResolvedBy != "" {
-			r := Ref(users[c.ResolvedBy])
+			r := refFor(actor, users[c.ResolvedBy])
 			d.ResolvedBy = &r
 		}
 		out = append(out, d)
@@ -65,7 +66,7 @@ func (s *Service) Comments(ctx context.Context, actor *Actor, id string, include
 	if err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, list)
+	views, err := s.commentViews(ctx, actor, list)
 	if err != nil {
 		return nil, err
 	}
@@ -135,12 +136,13 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	if err := s.Store.CreateComment(ctx, c); err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	views, err := s.commentViews(ctx, actor, []*store.Comment{c})
 	if err != nil {
 		return nil, err
 	}
 	s.Audit(ctx, actor, "comment.create", "artifact", a.ID, a.Title, map[string]any{"comment": c.ID})
 	s.publish(a.ID, "comment", views[0])
+	s.notifyComment(ctx, actor, a, c)
 	return views[0], nil
 }
 
@@ -180,7 +182,7 @@ func (s *Service) UpdateComment(ctx context.Context, actor *Actor, cid string, b
 	if err := s.Store.UpdateComment(ctx, c); err != nil {
 		return nil, err
 	}
-	views, err := s.commentViews(ctx, a.ID, []*store.Comment{c})
+	views, err := s.commentViews(ctx, actor, []*store.Comment{c})
 	if err != nil {
 		return nil, err
 	}
@@ -200,9 +202,85 @@ func (s *Service) DeleteComment(ctx context.Context, actor *Actor, cid string) e
 	if c.AuthorID != actor.UserID() && role != "owner" {
 		return Forbidden("only the author or the owner can delete a comment")
 	}
+	refs := []string{c.ID}
+	if c.ParentID == "" {
+		if all, err := s.Store.Comments(ctx, a.ID); err == nil {
+			for _, x := range all {
+				if x.ParentID == c.ID {
+					refs = append(refs, x.ID)
+				}
+			}
+		}
+	}
 	if err := s.Store.DeleteComment(ctx, c.ID); err != nil {
 		return err
 	}
+	if err := s.Store.DeleteNotifications(ctx, a.ID, refs); err != nil {
+		s.Log.Warn("delete notifications", "err", err)
+	}
 	s.publish(a.ID, "comment", map[string]any{"id": c.ID, "deleted": true})
 	return nil
+}
+
+// ArtifactThreads is one artifact's comment threads, for a cross-artifact read.
+type ArtifactThreads struct {
+	ID      string        `json:"id"`
+	Title   string        `json:"title"`
+	URL     string        `json:"url"`
+	Role    string        `json:"role"`
+	Threads []*CommentDTO `json:"threads"`
+}
+
+// AllComments reads threads on every artifact the actor owns or can edit, most recent activity first.
+// since (ms, optional) keeps only artifacts whose comments changed after it.
+func (s *Service) AllComments(ctx context.Context, actor *Actor, includeResolved bool, since int64, limit int) ([]*ArtifactThreads, bool, error) {
+	if actor.User == nil {
+		return nil, false, Unauthorized()
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	editable := map[string]*ArtifactDTO{}
+	var ids []string
+	for _, f := range []string{"mine", "shared"} {
+		items, _, err := s.List(ctx, actor, ListInput{Filter: f, Limit: 200})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, a := range items {
+			if (a.Role == "owner" || a.Role == "editor") && editable[a.ID] == nil {
+				editable[a.ID] = a
+				ids = append(ids, a.ID)
+			}
+		}
+	}
+	activity, err := s.Store.CommentActivity(ctx, ids)
+	if err != nil {
+		return nil, false, err
+	}
+	ids = ids[:0]
+	for id, at := range activity {
+		if at > since {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return activity[ids[i]] > activity[ids[j]] })
+	out := []*ArtifactThreads{}
+	more := false
+	for _, id := range ids {
+		threads, err := s.Comments(ctx, actor, id, includeResolved)
+		if err != nil {
+			return nil, false, err
+		}
+		if len(threads) == 0 {
+			continue
+		}
+		if len(out) == limit {
+			more = true
+			break
+		}
+		a := editable[id]
+		out = append(out, &ArtifactThreads{ID: a.ID, Title: a.Title, URL: a.URL, Role: a.Role, Threads: threads})
+	}
+	return out, more, nil
 }

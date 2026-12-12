@@ -26,6 +26,7 @@ spec:
       labels:
         {{- include "vitrine.selectorLabels" . | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -59,6 +60,18 @@ spec:
             {{- with .Values.auth.adminEmail }}
             - name: VITRINE_ADMIN_EMAIL
               value: {{ . | quote }}
+            {{- end }}
+            {{- if .Values.demo.enabled }}
+            - name: VITRINE_DEMO
+              value: "true"
+            - name: VITRINE_DEMO_EMAIL
+              value: {{ .Values.demo.email | quote }}
+            - name: VITRINE_DEMO_PASSWORD
+              value: {{ .Values.demo.password | quote }}
+            {{- with .Values.demo.notice }}
+            - name: VITRINE_DEMO_NOTICE
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             {{- if .Values.oidc.issuer }}
             - name: VITRINE_OIDC_ISSUER
@@ -109,6 +122,16 @@ spec:
             - name: VITRINE_AI_MODEL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.ai.modelQuick }}
+            - name: VITRINE_AI_MODEL_QUICK
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.ai.modelComplex }}
+            - name: VITRINE_AI_MODEL_COMPLEX
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VITRINE_AI_IMAGES
+              value: {{ .Values.ai.images | quote }}
             {{- end }}
             - name: VITRINE_SECRET
               valueFrom:
@@ -125,6 +148,21 @@ spec:
             - name: VITRINE_AI_API_KEY
               valueFrom:
                 secretKeyRef: { name: {{ $secretName }}, key: ai-api-key, optional: true }
+            - name: VITRINE_SMTP_URL
+              valueFrom:
+                secretKeyRef: { name: {{ $secretName }}, key: smtp-url, optional: true }
+            {{- with .Values.smtp.from }}
+            - name: VITRINE_SMTP_FROM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.smtp.digest }}
+            - name: VITRINE_DIGEST
+              value: {{ . | quote }}
+            {{- end }}
+            - name: VITRINE_WEBHOOKS
+              value: {{ .Values.webhooks.enabled | quote }}
+            - name: VITRINE_WEBHOOK_ALLOW_PRIVATE
+              value: {{ .Values.webhooks.allowPrivate | quote }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

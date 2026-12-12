@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -190,6 +190,113 @@ CREATE TABLE settings (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL
 );
+`
+
+// schemaV2 adds files uploaded by artifact pages, stored outside versions.
+const schemaV2 = `
+CREATE TABLE assets (
+  id TEXT PRIMARY KEY,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  owner_id TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  content_type TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  blob_sha TEXT NOT NULL,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
+CREATE INDEX assets_blob ON assets(blob_sha);
+`
+
+// schemaV3 keys assets by artifact, so a fork keeps the same ids and the page's links still resolve.
+const schemaV3 = `
+CREATE TABLE assets_v3 (
+  id TEXT NOT NULL,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  owner_id TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  content_type TEXT NOT NULL,
+  size BIGINT NOT NULL,
+  blob_sha TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (artifact_id, id)
+);
+INSERT INTO assets_v3 (id, artifact_id, owner_id, name, content_type, size, blob_sha, created_at)
+  SELECT id, artifact_id, owner_id, name, content_type, size, blob_sha, created_at FROM assets;
+DROP TABLE assets;
+ALTER TABLE assets_v3 RENAME TO assets;
+CREATE INDEX assets_artifact ON assets(artifact_id, created_at);
+CREATE INDEX assets_blob ON assets(blob_sha);
+`
+
+// schemaV4 adds follows, the notification inbox and email preferences.
+const schemaV4 = `
+CREATE TABLE follows (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  active INTEGER NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (user_id, artifact_id)
+);
+CREATE INDEX follows_artifact ON follows(artifact_id);
+
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  actor_id TEXT NOT NULL DEFAULT '',
+  ref TEXT NOT NULL DEFAULT '',
+  excerpt TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  read_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE INDEX notifications_user ON notifications(user_id, created_at);
+CREATE INDEX notifications_ref ON notifications(artifact_id, ref);
+
+CREATE TABLE notify_prefs (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  email INTEGER NOT NULL
+);
+`
+
+// schemaV5 adds a notification webhook per user.
+const schemaV5 = `
+ALTER TABLE notify_prefs ADD COLUMN webhook_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_format TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_secret TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE notify_prefs ADD COLUMN webhook_at BIGINT NOT NULL DEFAULT 0
+`
+
+// schemaV6 adds the page database: JSON documents by path, and per-artifact access rules.
+const schemaV6 = `
+CREATE TABLE db_docs (
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  parent TEXT NOT NULL,
+  data TEXT NOT NULL,
+  version BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (artifact_id, path)
+);
+CREATE INDEX db_docs_parent ON db_docs(artifact_id, parent, path);
+CREATE TABLE db_rules (
+  artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+  rules TEXT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  updated_by TEXT NOT NULL DEFAULT ''
+)
+`
+
+// schemaV7 adds the weekly digest preference (off for those who turned email off) and first views.
+const schemaV7 = `
+ALTER TABLE notify_prefs ADD COLUMN digest INTEGER NOT NULL DEFAULT 1;
+UPDATE notify_prefs SET digest = email;
+ALTER TABLE artifact_views ADD COLUMN first_viewed_at BIGINT NOT NULL DEFAULT 0;
+UPDATE artifact_views SET first_viewed_at = viewed_at;
+CREATE INDEX artifact_views_artifact ON artifact_views(artifact_id, viewed_at)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

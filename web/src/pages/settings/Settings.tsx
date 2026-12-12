@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
-import { Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
-import { api, errorMessage, type Token } from "../../api";
+import { Bell, Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
+import { api, errorMessage, type NotifyPrefs, type Token, type WebhookFormat } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { confirm } from "../../components/Confirm";
-import { Segmented } from "../../components/Controls";
+import { Segmented, Switch } from "../../components/Controls";
 import { Modal } from "../../components/Modal";
 import { useAuth, useUser } from "../../lib/auth";
 import { copyText } from "../../lib/clipboard";
@@ -12,10 +12,12 @@ import { formatDate, relativeTime } from "../../lib/format";
 import { useInstance } from "../../lib/instance";
 import { useTheme, type ThemeMode } from "../../lib/theme";
 import { useToast } from "../../lib/toast";
+import { DigestSection } from "./Digest";
 
 const TABS = [
   { id: "profile", label: "Profile", icon: User },
   { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "tokens", label: "Access tokens", icon: KeyRound },
   { id: "connect", label: "Connect AI", icon: Plug },
 ];
@@ -40,6 +42,7 @@ export default function Settings() {
       <div className="settings-body">
         {tab === "profile" && <Profile />}
         {tab === "appearance" && <Appearance />}
+        {tab === "notifications" && <Notifications />}
         {tab === "tokens" && <Tokens />}
         {tab === "connect" && <Connect />}
       </div>
@@ -174,14 +177,183 @@ function Appearance() {
   );
 }
 
+function Notifications() {
+  const toast = useToast();
+  const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
+  useEffect(() => {
+    api
+      .notifyPrefs()
+      .then(setPrefs)
+      .catch((e) => toast.error(errorMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const setEmail = async (email: boolean) => {
+    try {
+      setPrefs(await api.saveNotifyPrefs({ email }));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+  return (
+    <>
+      <Section
+        title="What you hear about"
+        desc="New comments on artifacts you own or follow, replies in your threads, new versions of artifacts you follow, and artifacts shared with you."
+      >
+        <p className="muted">Follow or unfollow any artifact from its ⋯ menu. You follow artifacts you own until you unfollow them.</p>
+      </Section>
+      <Section
+        title="Email"
+        desc={prefs && !prefs.email_available ? "This instance has no mail server, so notifications stay in the app." : "Get an email for each new notification."}
+      >
+        <Switch checked={!!prefs?.email && prefs.email_available} disabled={!prefs?.email_available} onChange={setEmail} label="Email me" />
+      </Section>
+      <DigestSection prefs={prefs} onSaved={setPrefs} />
+      <Section
+        title="Webhook"
+        desc={
+          prefs && !prefs.webhook_available
+            ? "Webhooks are not available on this account."
+            : "Post each new notification to Slack, Mattermost, Google Chat, Discord, ntfy or your own endpoint."
+        }
+      >
+        {prefs?.webhook_available && <WebhookForm prefs={prefs} onSaved={setPrefs} />}
+      </Section>
+    </>
+  );
+}
+
+const FORMATS: { value: WebhookFormat; label: string }[] = [
+  { value: "chat", label: "Slack, Mattermost, Google Chat" },
+  { value: "discord", label: "Discord" },
+  { value: "text", label: "ntfy (plain text)" },
+  { value: "json", label: "JSON (signed)" },
+];
+
+// guessFormat picks the format a webhook URL most likely expects.
+function guessFormat(url: string): WebhookFormat {
+  if (/hooks\.slack\.com|chat\.googleapis\.com|mattermost|rocket/i.test(url)) return "chat";
+  if (/discord(app)?\.com\/api\/webhooks/i.test(url)) return "discord";
+  if (/ntfy/i.test(url)) return "text";
+  return "json";
+}
+
+function WebhookForm({ prefs, onSaved }: { prefs: NotifyPrefs; onSaved: (p: NotifyPrefs) => void }) {
+  const toast = useToast();
+  const saved = prefs.webhook;
+  const [url, setUrl] = useState(saved?.url ?? "");
+  const [format, setFormat] = useState<WebhookFormat>(saved?.format ?? "json");
+  const [picked, setPicked] = useState(!!saved);
+  const [busy, setBusy] = useState(false);
+  const dirty = url.trim() !== (saved?.url ?? "") || (!!url.trim() && format !== (saved?.format ?? "json"));
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = () =>
+    run(async () => {
+      onSaved(await api.saveNotifyPrefs({ webhook_url: url.trim(), webhook_format: format }));
+      toast.success(url.trim() ? "Webhook saved" : "Webhook removed");
+    });
+  const test = () =>
+    run(async () => {
+      const status = await api.testWebhook();
+      onSaved(await api.notifyPrefs());
+      if (status.startsWith("2")) toast.success(`Test sent · ${status}`);
+      else toast.error(`Test failed · ${status}`);
+    });
+  const remove = () =>
+    run(async () => {
+      onSaved(await api.saveNotifyPrefs({ webhook_url: "" }));
+      setUrl("");
+      setPicked(false);
+      toast.success("Webhook removed");
+    });
+  const ok = saved?.status.startsWith("2");
+
+  return (
+    <div className="stack" style={{ maxWidth: 460 }}>
+      <div className="field">
+        <label htmlFor="whurl">URL</label>
+        <input
+          id="whurl"
+          className="input"
+          placeholder="https://hooks.slack.com/services/…"
+          value={url}
+          onChange={(e) => {
+            setUrl(e.target.value);
+            if (!picked) setFormat(guessFormat(e.target.value));
+          }}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="whfmt">Format</label>
+        <select
+          id="whfmt"
+          className="select"
+          value={format}
+          onChange={(e) => {
+            setFormat(e.target.value as WebhookFormat);
+            setPicked(true);
+          }}
+        >
+          {FORMATS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {saved?.secret && saved.format === "json" && (
+        <div className="field">
+          <label>Signing secret</label>
+          <div className="row">
+            <code className="mono truncate" style={{ flex: 1 }}>
+              {saved.secret}
+            </code>
+            <button className="btn btn-ghost btn-icon btn-sm" onClick={() => copyText(saved.secret).then(() => toast.success("Secret copied"))} aria-label="Copy secret">
+              <Copy />
+            </button>
+          </div>
+          <span className="hint">Each body is signed: X-Vitrine-Signature: sha256=HMAC-SHA256(secret, body).</span>
+        </div>
+      )}
+      {saved?.status && (
+        <span className={ok ? "muted" : "webhook-error"}>
+          Last delivery: {saved.status}
+          {saved.at && ` · ${relativeTime(saved.at)}`}
+        </span>
+      )}
+      <div className="row">
+        <button className="btn btn-primary" onClick={save} disabled={busy || !dirty}>
+          Save
+        </button>
+        {saved && !dirty && (
+          <button className="btn btn-secondary" onClick={test} disabled={busy}>
+            Send test
+          </button>
+        )}
+        {saved && (
+          <button className="btn btn-danger-ghost" onClick={remove} disabled={busy}>
+            Remove
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Tokens() {
   const toast = useToast();
   const [tokens, setTokens] = useState<Token[] | null>(null);
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [days, setDays] = useState("90");
-  const [secret, setSecret] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const load = () =>
     api
@@ -191,19 +363,6 @@ function Tokens() {
   useEffect(() => {
     load();
   }, []);
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const r = await api.createToken(name.trim() || "Token", days === "0" ? undefined : Number(days));
-      setSecret(r.secret);
-      setCreating(false);
-      setName("");
-      load();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
 
   const revoke = async (t: Token) => {
     const ok = await confirm({
@@ -230,7 +389,7 @@ function Tokens() {
         title="Personal access tokens"
         desc={
           <>
-            For MCP clients configured with a header, scripts and the CLI. Tokens act as you, with your permissions.
+            For MCP clients configured with a header, servers without a browser, scripts and the CLI. Tokens act as you, with your permissions.
           </>
         }
       >
@@ -246,15 +405,57 @@ function Tokens() {
       <Section title="Connected apps" desc="AI clients you approved through the sign-in flow (OAuth).">
         <TokenTable tokens={apps} loading={!tokens} onRevoke={revoke} empty="No connected apps yet." apps />
       </Section>
+      <NewToken open={creating} onClose={() => setCreating(false)} onCreated={load} />
+    </>
+  );
+}
 
+function useMcpUrl() {
+  const { instance } = useInstance();
+  return instance.mcp_url || `${location.origin}/mcp`;
+}
+
+// Creates a personal access token, then shows it once with ready-to-paste MCP setups.
+function NewToken({ open, onClose, onCreated, defaultName = "", defaultDays = "90" }: { open: boolean; onClose: () => void; onCreated?: () => void; defaultName?: string; defaultDays?: string }) {
+  const toast = useToast();
+  const mcp = useMcpUrl();
+  const [name, setName] = useState(defaultName);
+  const [days, setDays] = useState(defaultDays);
+  const [secret, setSecret] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setName(defaultName);
+      setDays(defaultDays);
+    }
+  }, [open, defaultName, defaultDays]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await api.createToken(name.trim() || "Token", days === "0" ? undefined : Number(days));
+      setSecret(r.secret);
+      onClose();
+      onCreated?.();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const auth = `Authorization: Bearer ${secret}`;
+  const json = JSON.stringify({ mcpServers: { vitrine: { type: "http", url: mcp, headers: { Authorization: `Bearer ${secret}` } } } }, null, 2);
+  const check = `curl -s ${mcp} -H "${auth}" \\\n  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}'`;
+
+  return (
+    <>
       <Modal
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={open}
+        onClose={onClose}
         title="New access token"
         description="Give it a name you will recognize later."
         footer={
           <>
-            <button className="btn btn-secondary" onClick={() => setCreating(false)}>
+            <button className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
             <button className="btn btn-primary" form="newtoken">
@@ -266,7 +467,7 @@ function Tokens() {
         <form id="newtoken" className="modal-body stack" onSubmit={create}>
           <div className="field">
             <label htmlFor="tname">Name</label>
-            <input id="tname" className="input" placeholder="Claude Code on my laptop" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input id="tname" className="input" placeholder="Claude Code on build-01" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </div>
           <div className="field">
             <label htmlFor="tdays">Expires</label>
@@ -292,21 +493,11 @@ function Tokens() {
           </button>
         }
       >
-        <div className="modal-body">
-          <div className="codeblock secret">
-            <pre>{secret}</pre>
-            <button
-              className="btn btn-ghost btn-icon btn-sm"
-              aria-label="Copy token"
-              onClick={async () => {
-                await copyText(secret ?? "");
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-          </div>
+        <div className="modal-body stack">
+          <Snippet code={secret ?? ""} />
+          <Snippet label="Claude Code" code={`claude mcp add --transport http vitrine ${mcp} \\\n  --header "${auth}"`} />
+          <Snippet label="JSON config (Cursor, .mcp.json)" code={json} />
+          <Snippet label="Check it from the server" code={check} />
         </div>
       </Modal>
     </>
@@ -379,7 +570,8 @@ type Client = "claude-code" | "claude" | "cursor" | "other";
 function Connect() {
   const { instance } = useInstance();
   const [client, setClient] = useState<Client>("claude-code");
-  const mcp = instance.mcp_url || `${location.origin}/mcp`;
+  const [creating, setCreating] = useState(false);
+  const mcp = useMcpUrl();
   const cursorJson = JSON.stringify({ mcpServers: { vitrine: { url: mcp } } }, null, 2);
   const vscodeJson = JSON.stringify({ servers: { vitrine: { type: "http", url: mcp } } }, null, 2);
 
@@ -416,7 +608,6 @@ function Connect() {
           {client === "claude-code" && (
             <div className="stack">
               <Snippet label="Add the server, then run /mcp in Claude Code to sign in" code={`claude mcp add --transport http vitrine ${mcp}`} />
-              <Snippet label="Or with a personal access token" code={`claude mcp add --transport http vitrine ${mcp} \\\n  --header "Authorization: Bearer <your-token>"`} />
             </div>
           )}
           {client === "claude" && (
@@ -440,11 +631,20 @@ function Connect() {
           {client === "other" && (
             <p className="muted">
               Point your client to the server URL above using the Streamable HTTP transport. If it supports OAuth, it discovers sign-in automatically; otherwise send{" "}
-              <code>Authorization: Bearer &lt;token&gt;</code> with a token from the Access tokens tab.
+              <code>Authorization: Bearer &lt;token&gt;</code> with a personal access token (see below).
             </p>
           )}
         </div>
       </Section>
+
+      <Section title="Server without a browser" desc="OAuth sign-in needs a browser. On a headless server, in CI or in a container, use a long-lived personal access token sent as a header.">
+        <div>
+          <button className="btn btn-secondary" onClick={() => setCreating(true)}>
+            <KeyRound /> Create a token
+          </button>
+        </div>
+      </Section>
+      <NewToken open={creating} onClose={() => setCreating(false)} defaultName="Headless server" defaultDays="365" />
 
       <Section title="Agent skill" desc="Teaches Claude Code and compatible agents how to design great artifacts and use Vitrine well.">
         <div className="stack">

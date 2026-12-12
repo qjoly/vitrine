@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -14,7 +15,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/qjoly/vitrine/internal/ai"
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/render"
 	"github.com/qjoly/vitrine/internal/store"
@@ -142,6 +142,10 @@ func (s *Server) content(w http.ResponseWriter, r *http.Request) {
 		s.runtimeAPI(w, r, tok, claims, a, u, rest)
 		return
 	}
+	if id, ok := strings.CutPrefix(r.PathValue("path"), "_blob/"); ok {
+		s.serveAsset(w, r, a, id)
+		return
+	}
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -162,12 +166,15 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 		"app":      s.cfg.PublicOrigin(),
 		"artifact": map[string]any{"id": a.ID, "title": a.Title, "version": v.Number, "role": role},
 		"user":     nil,
-		"ai":       s.ai != nil && u != nil,
+		"ai":       s.aiLimits(u),
 		"ls":       s.svc.LocalStorageSnapshot(r.Context(), c),
 	}
 	if u != nil {
-		b["user"] = map[string]string{"id": u.ID, "name": u.Name, "email": u.Email}
+		b["user"] = runtimeUser(u)
 	}
+	// What the viewer may do, for the page to offer only those controls (the server still enforces).
+	edit := role == "owner" || role == "editor"
+	b["can"] = map[string]bool{"data.write": u != nil, "files.write": edit, "assets.write": edit, "people.add": role == "owner"}
 	return b
 }
 
@@ -181,6 +188,29 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		_, _ = w.Write(s.render.Inject(doc, s.boot(r, tok, c, a, u, v)))
 	}
 	loadAll := func() (map[string][]byte, error) { return s.store.ReadAll(r.Context(), v.ID) }
+	readFile := func(p string) (*store.File, []byte, error) { return s.store.ReadFile(r.Context(), v.ID, p) }
+	bundleKey, cache := v.ID, "private, max-age=3600"
+	// Editors previewing live edits get the unsaved text over the version's files.
+	if c.L {
+		cache = "no-store"
+		if draft, rev := s.svc.LiveDraft(r.Context(), a, u, v.ID); len(draft) > 0 {
+			bundleKey = fmt.Sprintf("%s~%d", v.ID, rev)
+			readFile = func(p string) (*store.File, []byte, error) {
+				if d, ok := draft[p]; ok {
+					return &store.File{Path: p, ContentType: render.ContentType(p), Size: int64(len(d))}, d, nil
+				}
+				return s.store.ReadFile(r.Context(), v.ID, p)
+			}
+			loadAll = func() (map[string][]byte, error) {
+				all, err := s.store.ReadAll(r.Context(), v.ID)
+				if err != nil {
+					return nil, err
+				}
+				maps.Copy(all, draft)
+				return all, nil
+			}
+		}
+	}
 
 	if p == "" {
 		switch v.Kind {
@@ -202,19 +232,19 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		p = v.Entry
 	}
 	if p == render.EntryScript && v.Kind == render.KindReact {
-		js, err := s.render.Bundle(v.ID, loadAll, v.Entry, true)
+		js, err := s.render.Bundle(bundleKey, loadAll, v.Entry, true)
 		if err != nil {
 			js = []byte(fmt.Sprintf("document.body.innerHTML = %s;", jsString(string(render.ErrorPage(a.Title, err.Error())))))
 		}
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
-		h.Set("Cache-Control", "private, max-age=3600")
+		h.Set("Cache-Control", cache)
 		_, _ = w.Write(js)
 		return
 	}
-	f, data, err := s.store.ReadFile(r.Context(), v.ID, p)
+	f, data, err := readFile(p)
 	if errors.Is(err, store.ErrNotFound) {
 		for _, alt := range []string{p + "index.html", p + ".html", p + "/index.html"} {
-			if f, data, err = s.store.ReadFile(r.Context(), v.ID, strings.TrimPrefix(alt, "/")); err == nil {
+			if f, data, err = readFile(strings.TrimPrefix(alt, "/")); err == nil {
 				p = alt
 				break
 			}
@@ -239,18 +269,20 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		}
 		page(doc)
 	case (ext == ".jsx" || ext == ".tsx" || ext == ".ts") && r.URL.Query().Get("raw") == "":
-		js, err := s.render.Bundle(v.ID, loadAll, p, false)
+		js, err := s.render.Bundle(bundleKey, loadAll, p, false)
 		if err != nil {
 			js = []byte("console.error(" + jsString(err.Error()) + ");")
 		}
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
-		h.Set("Cache-Control", "private, max-age=3600")
+		h.Set("Cache-Control", cache)
 		_, _ = w.Write(js)
 	default:
 		h.Set("Content-Type", f.ContentType)
-		h.Set("Cache-Control", "private, max-age=3600")
-		h.Set("ETag", `"`+f.SHA+`"`)
-		if r.Header.Get("If-None-Match") == `"`+f.SHA+`"` {
+		h.Set("Cache-Control", cache)
+		if !c.L {
+			h.Set("ETag", `"`+f.SHA+`"`)
+		}
+		if !c.L && r.Header.Get("If-None-Match") == `"`+f.SHA+`"` {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -305,11 +337,27 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 			writeJSON(w, 200, nil)
 			return
 		}
-		writeJSON(w, 200, map[string]string{"id": u.ID, "name": u.Name, "email": u.Email})
+		writeJSON(w, 200, runtimeUser(u))
+	case segs[0] == "people" && len(segs) == 1 && r.Method == http.MethodGet:
+		s.runtimePeople(w, r, u)
 	case segs[0] == "events" && r.Method == http.MethodGet:
 		s.runtimeEvents(w, r, c)
-	case segs[0] == "ai" && r.Method == http.MethodPost:
+	case segs[0] == "ai" && len(segs) == 1 && r.Method == http.MethodPost:
 		s.runtimeAI(w, r, c, u)
+	case segs[0] == "assets":
+		s.runtimeAssets(w, r, tok, a, u, segs)
+	case segs[0] == "room" && len(segs) == 1 && r.Method == http.MethodGet:
+		s.roomStream(w, r, c, u)
+	case segs[0] == "room" && len(segs) == 2 && r.Method == http.MethodPost:
+		s.roomCall(w, r, c, segs[1])
+	case segs[0] == "db" && len(segs) == 2:
+		x, err := s.svc.DBAccessForView(ctx, c)
+		if err == nil {
+			err = s.dbCall(w, r, x, segs[1])
+		}
+		if err != nil {
+			fail(err)
+		}
 	case segs[0] == "kv" && len(segs) == 2 && r.Method == http.MethodGet:
 		items, err := s.svc.RuntimeKVList(ctx, c, segs[1], r.URL.Query().Get("prefix"))
 		if err != nil {
@@ -352,57 +400,9 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 	}
 }
 
-func (s *Server) runtimeAI(w http.ResponseWriter, r *http.Request, c *app.ViewClaims, u *store.User) {
-	if s.ai == nil {
-		writeErr(w, &app.Error{Status: 501, Code: "not_configured", Message: "AI is not configured on this instance"})
-		return
-	}
-	if u == nil {
-		writeErr(w, app.Unauthorized())
-		return
-	}
-	if !s.aiLimit.Allow(u.ID) {
-		writeErr(w, &app.Error{Status: 429, Code: "rate_limited", Message: "too many AI requests, slow down"})
-		return
-	}
-	var in struct {
-		Prompt    string       `json:"prompt"`
-		Messages  []ai.Message `json:"messages"`
-		System    string       `json:"system"`
-		MaxTokens int          `json:"max_tokens"`
-	}
-	if err := readJSON(r, &in, 1<<20); err != nil {
-		writeErr(w, err)
-		return
-	}
-	msgs := in.Messages
-	if in.Prompt != "" {
-		msgs = append(msgs, ai.Message{Role: "user", Content: in.Prompt})
-	}
-	if len(msgs) == 0 {
-		writeErr(w, app.BadRequest("prompt or messages is required"))
-		return
-	}
-	if in.MaxTokens <= 0 || in.MaxTokens > 16000 {
-		in.MaxTokens = 4096
-	}
-	text, err := s.ai.Complete(r.Context(), ai.Request{System: in.System, Messages: msgs, MaxTokens: in.MaxTokens})
-	if err != nil {
-		s.log.Warn("ai", "err", err, "artifact", c.A)
-		msg := "the AI request failed"
-		if errors.Is(err, ai.ErrRefused) {
-			msg = err.Error()
-		}
-		writeErr(w, &app.Error{Status: 502, Code: "ai_error", Message: msg})
-		return
-	}
-	s.svc.Audit(r.Context(), &app.Actor{User: u}, "ai.complete", "artifact", c.A, "", nil)
-	writeJSON(w, 200, map[string]string{"text": text})
-}
-
 // embed is a frameable wrapper for public artifacts.
 func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
-	actor, _ := s.resolveActor(r)
+	actor, _ := s.resolveActor(r, "pat")
 	if actor == nil {
 		actor = &app.Actor{}
 	}
@@ -421,7 +421,7 @@ func (s *Server) embed(w http.ResponseWriter, r *http.Request) {
 <p>This artifact is private. <a href="%s/a/%s" target="_blank" rel="noopener">Open it in Vitrine</a>.</p>`, s.cfg.PublicURL, html.EscapeString(id))
 		return
 	}
-	src, _, err := s.svc.ViewURL(r.Context(), actor, a.ID, "", a.Visibility == "public")
+	src, _, err := s.svc.ViewURL(r.Context(), actor, a.ID, "", a.Visibility == "public", false)
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusInternalServerError)
 		return

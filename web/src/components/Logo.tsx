@@ -1,12 +1,25 @@
+import { useId } from "react";
 import { useInstance } from "../lib/instance";
 
 export function LogoMark({ size = 26 }: { size?: number }) {
+  // Gradient ids must be unique per mark and valid inside url(#…).
+  const id = "lm" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="logo-mark">
-      <rect width="32" height="32" rx="8" fill="var(--ink)" />
-      <path d="M9 25V14.5a7 7 0 0 1 14 0V25Z" fill="var(--accent)" />
-      <path d="M12.5 19.5l4-4M12.5 23l6.5-6.5" stroke="#fff" strokeOpacity=".75" strokeWidth="1.6" strokeLinecap="round" />
-      <rect x="6.5" y="25" width="19" height="2" rx="1" fill="var(--canvas)" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo-mark">
+      <defs>
+        <linearGradient id={`${id}t`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2b2825" />
+          <stop offset="1" stopColor="#151412" />
+        </linearGradient>
+        <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" style={{ stopColor: "color-mix(in oklab, var(--accent) 55%, #ffd27a)" }} />
+          <stop offset="1" style={{ stopColor: "var(--accent)" }} />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill={`url(#${id}t)`} />
+      <rect x=".75" y=".75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#fff" strokeOpacity=".08" strokeWidth="1.5" />
+      <path d="M43.5 15.5 32 48.5" stroke="#fbfaf8" strokeOpacity=".92" strokeWidth="10.5" strokeLinecap="round" />
+      <path d="M20.5 15.5 32 48.5" stroke={`url(#${id}a)`} strokeOpacity=".94" strokeWidth="10.5" strokeLinecap="round" />
     </svg>
   );
 }

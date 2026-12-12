@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>This week on {{.Instance}}</title>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bg { background: #0f0e0d !important; }
+  .card { background: #1a1816 !important; border-color: #2b2825 !important; }
+  .ink, .ink a { color: #f5f3ef !important; }
+  .muted, .muted a { color: #a8a29a !important; }
+  .tile, .pill, .stat { background: #24211e !important; color: #e7e3dc !important; }
+  .rule { border-color: #2b2825 !important; }
+}
+@media (max-width: 480px) {
+  .card { padding: 22px !important; }
+}
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f4f3ef;-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{{.Preheader}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f4f3ef">
+<tr><td align="center" style="padding:36px 16px">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif">
+    <tr><td style="padding:0 4px 18px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td style="vertical-align:middle"><img src="{{.Logo}}" width="28" height="28" alt="" style="display:block;border:0;border-radius:7px"></td>
+        <td class="ink" style="vertical-align:middle;padding-left:10px;font-size:15px;font-weight:600;letter-spacing:-0.01em;color:#1c1b19">{{.Instance}}</td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="card" style="background:#ffffff;border:1px solid #e7e5e0;border-radius:14px;padding:32px">
+      <div style="font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{{.Accent}}">Weekly digest &middot; {{.Period}}</div>
+      <h1 class="ink" style="margin:8px 0 0;font-size:24px;line-height:31px;font-weight:650;letter-spacing:-0.02em;color:#1c1b19">This week on {{.Instance}}</h1>
+      {{- if .Stats}}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px"><tr>
+        {{- range $i, $s := .Stats}}
+        <td width="{{$.Width}}" style="vertical-align:top;{{if $i}}padding-left:8px{{end}}">
+          <div class="stat" style="padding:14px 16px;background:#f7f6f3;border-radius:10px">
+            <div class="ink" style="font-size:24px;line-height:28px;font-weight:650;letter-spacing:-0.02em;color:#1c1b19">{{$s.N}}</div>
+            <div class="muted" style="margin-top:2px;font-size:12.5px;line-height:17px;color:#8a857c">{{$s.Label}}</div>
+          </div>
+        </td>
+        {{- end}}
+      </tr></table>
+      {{- end}}
+
+      {{- with .New}}
+      <div class="muted rule" style="margin-top:30px;padding-bottom:8px;border-bottom:1px solid #efede8;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#8a857c">New this week</div>
+      {{- range .}}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="rule" style="border-bottom:1px solid #efede8"><tr>
+        <td width="40" style="vertical-align:top;padding:16px 14px 16px 0">
+          <div class="tile" style="width:40px;height:40px;border-radius:10px;background:#f4f3ef;color:{{$.Accent}};font-size:19px;font-weight:650;line-height:40px;text-align:center">{{.Tile}}</div>
+        </td>
+        <td style="vertical-align:top;padding:16px 0">
+          <a href="{{.URL}}" class="ink" style="font-size:15px;line-height:21px;font-weight:600;color:#1c1b19;text-decoration:none">{{.Title}}</a>
+          <div class="muted" style="margin-top:2px;font-size:13px;line-height:19px;color:#8a857c">{{.Byline}}</div>
+          {{- with .Description}}
+          <div class="muted" style="margin-top:6px;font-size:13.5px;line-height:20px;color:#5f5a53">{{.}}</div>
+          {{- end}}
+        </td>
+      </tr></table>
+      {{- end}}
+      {{- if $.MoreNew}}
+      <p class="muted" style="margin:14px 0 0;font-size:13px;line-height:19px;color:#8a857c">And {{count $.MoreNew "more new page"}} on <a href="{{$.URL}}" style="color:#8a857c">{{$.Instance}}</a>.</p>
+      {{- end}}
+      {{- end}}
+
+      {{- with .Yours}}
+      <div class="muted rule" style="margin-top:30px;padding-bottom:8px;border-bottom:1px solid #efede8;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#8a857c">Your pages</div>
+      {{- range .}}
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="rule" style="border-bottom:1px solid #efede8"><tr>
+        <td width="40" style="vertical-align:top;padding:16px 14px 16px 0">
+          <div class="tile" style="width:40px;height:40px;border-radius:10px;background:#f4f3ef;color:{{$.Accent}};font-size:19px;font-weight:650;line-height:40px;text-align:center">{{.Tile}}</div>
+        </td>
+        <td style="vertical-align:top;padding:16px 0">
+          <a href="{{.URL}}" class="ink" style="font-size:15px;line-height:21px;font-weight:600;color:#1c1b19;text-decoration:none">{{.Title}}</a>
+          <div style="margin-top:6px">
+            {{- range .Activity}}
+            <span class="pill" style="display:inline-block;margin:0 6px 4px 0;padding:3px 10px;border-radius:999px;background:#f4f3ef;font-size:12.5px;line-height:18px;font-weight:500;color:#3a3733">{{.}}</span>
+            {{- end}}
+          </div>
+        </td>
+      </tr></table>
+      {{- end}}
+      {{- end}}
+
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px"><tr>
+        <td style="border-radius:9px;background:{{.Accent}}">
+          <a href="{{.URL}}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:9px">Open {{.Instance}} &rarr;</a>
+        </td>
+      </tr></table>
+    </td></tr>
+    <tr><td class="muted" align="center" style="padding:22px 24px 0;font-size:12px;line-height:18px;color:#8a857c">
+      You get this digest every {{.Day}}.<br><a href="{{.SettingsURL}}" style="color:#8a857c">Turn off the weekly digest</a>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

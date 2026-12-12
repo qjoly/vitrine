@@ -33,7 +33,7 @@
 ```
 
 - Each `vt-slide` fills the viewport, snaps on scroll, numbers itself, and prints as one 16:9 page
-  ("Print → Save as PDF" gives a clean deck).
+  (the viewer's "Download as PDF…" gives a clean deck; "Download as PNG" stacks every slide).
 - Variants: `vt-slide--center` (title, section break), `--dark` (contrast moment), `--accent` (one per deck max).
 - One idea per slide; the slide title states the takeaway. ≤ 5 bullets, ≤ 8 words each.
 - Big numbers with `vt-stat__value` (scales on slides); charts in `vt-chart vt-chart--lg`.
