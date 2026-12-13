@@ -5,6 +5,8 @@ import type { PageRequest, Reply } from "./pageBridge";
 
 export type StageHandle = {
   post: (type: string, payload?: Record<string, unknown>) => void;
+  // Edit messages reach the edit URL's frame only, once it is the one on screen.
+  postEdit: (type: string, payload?: Record<string, unknown>) => void;
   element: () => HTMLDivElement | null;
   // Asks the page on screen to print itself or download itself as a PNG (the runtime does it inside the sandbox).
   exportPage: (format: "pdf" | "png", opts: { title: string; name: string }) => Promise<{ clipped: boolean }>;
@@ -100,7 +102,19 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
     [shown],
   );
 
-  useImperativeHandle(ref, () => ({ post: (type, payload) => postTo(active(), type, payload), element: () => box.current, exportPage }), [active, exportPage]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      post: (type, payload) => postTo(active(), type, payload),
+      postEdit: (type, payload) => {
+        const u = cb.current.url;
+        if (cb.current.edit && u && u === shown) postTo(refs.current.get(u), type, payload);
+      },
+      element: () => box.current,
+      exportPage,
+    }),
+    [active, exportPage, shown],
+  );
 
   useEffect(() => {
     postTo(active(), "theme", { theme });

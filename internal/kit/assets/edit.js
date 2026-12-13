@@ -159,8 +159,10 @@
       "font:13px/1.55 'JetBrains Mono Variable',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;box-shadow:var(--shadow),0 0 0 4px color-mix(in oklab,var(--a) 18%,transparent);outline:none}" +
       ".md .foot{display:flex;gap:10px;align-items:center;font-size:11.5px;color:var(--muted)}" +
       ".md .err{color:#d23f3a;font-weight:600}" +
+      ".flash{border:2px solid var(--a);background:color-mix(in oklab,var(--a) 10%,transparent);box-shadow:0 0 0 5px color-mix(in oklab,var(--a) 22%,transparent);animation:flash 1.8s ease-out forwards}" +
+      "@keyframes flash{0%,55%{opacity:1}100%{opacity:0}}" +
       "</style>" +
-      '<div class="box gen"></div><div class="box hover"></div><div class="box sel"></div><div class="tag"></div>' +
+      '<div class="box flash"></div><div class="box gen"></div><div class="box hover"></div><div class="box sel"></div><div class="tag"></div>' +
       '<button class="handle" type="button" tabindex="-1" aria-label="Drag to reorder" title="Drag to reorder">' + icon("grip") + "</button>" +
       '<div class="bar" role="toolbar" aria-label="Block">' +
       '<button class="grip" type="button" data-act="grip" aria-label="Drag to reorder" title="Drag to reorder">' + icon("grip") + "</button>" +
@@ -177,7 +179,7 @@
       '<div class="tip"></div><div class="drop"></div><div class="ghost"></div>' +
       '<div class="md"><textarea spellcheck="false" aria-label="Markdown source"></textarea><div class="foot"><span class="err"></span><span class="keys"></span></div></div>';
     var $ = function (s) { return shadow.querySelector(s); };
-    var ui = { gen: $(".gen"), hover: $(".hover"), sel: $(".sel"), tag: $(".tag"), handle: $(".handle"), bar: $(".bar"), hint: $(".hint"),
+    var ui = { flash: $(".flash"), gen: $(".gen"), hover: $(".hover"), sel: $(".sel"), tag: $(".tag"), handle: $(".handle"), bar: $(".bar"), hint: $(".hint"),
       tip: $(".tip"), drop: $(".drop"), ghost: $(".ghost"), md: $(".md"), area: $(".md textarea"), err: $(".md .err"), keys: $(".md .keys") };
     function inUI(n) { return !!n && n.nodeType > 0 && host.contains(n); }
     function setTheme(t) { host.setAttribute("data-theme", t === "dark" ? "dark" : "light"); }
@@ -230,6 +232,9 @@
       requestAnimationFrame(function () { drawQueued = false; paint(); });
     }
     function paint() {
+      // The flash is never hidden while it runs: hiding it would restart its fade.
+      if (flash && flash.isConnected) place(ui.flash, rectOf(flash), 5);
+      else ui.flash.style.display = "none";
       hide(ui.gen, ui.hover, ui.sel, ui.tag, ui.handle, ui.bar, ui.hint, ui.tip);
       if (selected && !selected.isConnected) selected = null;
       if (hoverEl && !hoverEl.isConnected) hoverEl = null;
@@ -330,6 +335,25 @@
       showHint(text);
       clearTimeout(hintTimer);
       hintTimer = setTimeout(draw, 2200);
+    }
+
+    // The viewer's review list asks to show a change's block: a display hint, nothing depends on it.
+    var flash = null, flashTimer = 0;
+    function highlight(d) {
+      var at = d && typeof d.file === "string" ? d.file + ":" + d.start + "-" + d.end : "";
+      var el = null;
+      document.querySelectorAll("[data-vitrine-src]").forEach(function (e) {
+        if (!el && e.getAttribute("data-vitrine-src") === at && mark(e)) el = e;
+      });
+      if (!el) return;
+      var box = getComputedStyle(el).display === "contents" ? el.firstElementChild || el : el;
+      box.scrollIntoView({ block: "center", behavior: "smooth" });
+      flash = el;
+      ui.flash.style.display = "none";
+      void ui.flash.offsetWidth;
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(function () { flash = null; draw(); }, 1800);
+      draw();
     }
 
     // ---- Ops ----------------------------------------------------------------------------------
@@ -795,6 +819,6 @@
 
     post("edit:ready", {});
     sync();
-    return { undo: undo, theme: setTheme };
+    return { undo: undo, theme: setTheme, highlight: highlight };
   };
 })();

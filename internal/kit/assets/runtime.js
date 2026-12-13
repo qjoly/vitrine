@@ -1404,6 +1404,7 @@
       case "export": onExport(d); break;
       case "edit:start": onEditStart(d); break;
       case "edit:undo": if (editor) editor.undo(); break;
+      case "edit:highlight": if (editor) editor.highlight(d); break;
     }
   });
 
