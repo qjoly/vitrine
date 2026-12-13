@@ -3,7 +3,6 @@ package render
 import (
 	"bytes"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -18,8 +17,8 @@ import (
 
 var mdOptions = []goldmark.Option{
 	goldmark.WithExtensions(extension.GFM, extension.Footnote, extension.DefinitionList),
-	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
-	goldmark.WithRendererOptions(ghtml.WithUnsafe()),
+	goldmark.WithParserOptions(parser.WithAutoHeadingID(), parser.WithInlineParsers(util.Prioritized(cellTaskParser{}, 1))),
+	goldmark.WithRendererOptions(ghtml.WithUnsafe(), renderer.WithNodeRenderers(util.Prioritized(taskRenderer{}, 100))),
 }
 
 var (
@@ -31,7 +30,6 @@ var (
 var (
 	calloutRe  = regexp.MustCompile(`(?s)<blockquote([^>]*)>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|DANGER)\]\s*`)
 	mermaidRe  = regexp.MustCompile(`(?s)<pre([^>]*)><code class="language-mermaid">(.*?)</code></pre>`)
-	taskBoxRe  = regexp.MustCompile(`<input ([^>]*?)disabled=""([^>]*?)>`)
 	frontRe    = regexp.MustCompile(`(?s)\A---\r?\n(.*?)\r?\n---\r?\n`)
 	titleField = regexp.MustCompile(`(?m)^title:\s*(.+)$`)
 	h1Re       = regexp.MustCompile(`(?m)^#\s+(.+)$`)
@@ -63,34 +61,23 @@ func markdownPage(fallbackTitle string, src []byte, editFile string) ([]byte, er
 		title = strings.TrimSpace(string(t[1]))
 	}
 	var buf bytes.Buffer
+	var tasks int
 	if editFile == "" {
-		if err := md.Convert(src, &buf); err != nil {
+		doc := md.Parser().Parse(text.NewReader(src))
+		tasks = markTasks(doc, src, len(full)-len(src))
+		if err := md.Renderer().Render(&buf, src, doc); err != nil {
 			return nil, err
 		}
 	} else {
 		doc, off := annotateMarkdown(full, editFile)
+		tasks = markTasks(doc, full[off:], off)
 		if err := mdEdit.Renderer().Render(&buf, full[off:], doc); err != nil {
 			return nil, err
 		}
 	}
 	hasMermaid := mermaidRe.MatchString(buf.String())
 	out := postMarkdown(buf.String())
-	// Task checkboxes become interactive: rank in document order (goldmark renders
-	// them in source order) so the injected script can flip the matching source line.
-	taskIdx := 0
-	out = taskBoxRe.ReplaceAllStringFunc(out, func(s string) string {
-		if !strings.Contains(s, `type="checkbox"`) {
-			return s
-		}
-		checked := ""
-		if strings.Contains(s, `checked=""`) {
-			checked = ` checked`
-		}
-		box := `<input` + checked + ` type="checkbox" class="vt-task" data-idx="` + strconv.Itoa(taskIdx) + `">`
-		taskIdx++
-		return box
-	})
-	hasTasks := taskIdx > 0
+	hasTasks := tasks > 0
 	hasCode := strings.Contains(out, `<code class="language-`)
 
 	var scripts strings.Builder
@@ -147,10 +134,11 @@ func taskStyle(hasTasks bool) string {
 	return "input.vt-task{cursor:pointer}\n"
 }
 
-// taskScript persists task list toggles in the markdown source: flipping the
-// idx-th "- [ ]"/"- [x]" line publishes a new artifact version through the
-// runtime API (the server enforces the editor role; base_version keeps the
-// same optimistic concurrency as the code editor). Viewers get disabled boxes.
+// taskScript persists task toggles in the markdown source: each box carries the
+// byte offset of its "[" in the file, and flipping it publishes a new artifact
+// version through the runtime API (the server enforces the editor role and
+// checks base_version, which defaults to the displayed version). Viewers get
+// disabled boxes.
 const taskScript = `<script type="module">
 const boot = window.__VITRINE__ || {};
 const art = boot.artifact || {};
@@ -182,37 +170,17 @@ if (!editable) {
     }
     throw new Error("no markdown source found");
   };
-  // setTask rewrites the idx-th task marker, skipping front matter and fenced
-  // code the way the renderer does (indented code is not skipped: keep task
-  // lists out of it).
-  const setTask = (text, idx, checked) => {
-    let head = "", body = text;
-    const fm = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(text);
-    if (fm) { head = fm[0]; body = text.slice(fm[0].length); }
-    const mark = /^([ \t]*(?:[-*+]|\d{1,9}[.)]) \[)([ xX])(\])(?=[ \r]|$)/;
-    let fence = "", n = -1;
-    const lines = body.split("\n");
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const f = /^ {0,3}(` + "`" + `{3,}|~{3,})/.exec(line);
-      if (f) {
-        if (!fence) fence = f[1][0];
-        else if (f[1][0] === fence && /^ {0,3}(` + "`" + `{3,}|~{3,})\s*$/.test(line)) fence = "";
-        continue;
-      }
-      if (fence) continue;
-      const hit = mark.exec(line);
-      if (!hit) continue;
-      if (++n === idx) {
-        lines[i] = line.slice(0, hit[1].length) + (checked ? "x" : " ") + "]" + line.slice(hit[0].length);
-        return head + lines.join("\n");
-      }
-    }
-    return null;
+  // Offsets are UTF-8 bytes; keep a BOM so they still line up.
+  const utf8 = new TextEncoder(), text8 = new TextDecoder("utf-8", { ignoreBOM: true });
+  const setTask = (text, off, checked) => {
+    const b = utf8.encode(text);
+    if (b[off] !== 0x5b || b[off + 2] !== 0x5d || ![0x20, 0x09, 0x78, 0x58].includes(b[off + 1])) return null;
+    b[off + 1] = checked ? 0x78 : 0x20;
+    return text8.decode(b);
   };
   let chain = null; // { base, content } of our last publish, to keep editing on top of it
   boxes.forEach((b) => b.addEventListener("change", async () => {
-    const idx = Number(b.dataset.idx);
+    const idx = Number(b.dataset.idx), off = Number(b.dataset.off);
     b.disabled = true;
     try {
       await findDoc();
@@ -221,10 +189,10 @@ if (!editable) {
       else {
         const r = await fetch(src, { cache: "no-store" });
         if (!r.ok) throw new Error("cannot read " + doc);
-        content = await r.text();
+        content = text8.decode(await r.arrayBuffer());
       }
-      const next = setTask(content, idx, b.checked);
-      if (next === null) throw new Error("task " + idx + " not found in " + doc);
+      const next = setTask(content, off, b.checked);
+      if (next === null) throw new Error("task " + (idx + 1) + " moved in " + doc + ": reload the page");
       const res = await fetch(api + "/publish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -37,7 +37,8 @@ func TestRuntimePublishTaskToggle(t *testing.T) {
 	}
 	page, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	for _, want := range []string{`class="vt-task" data-idx="0">`, `class="vt-task" data-idx="1">`, `"entry":"index.md"`} {
+	// data-off is the byte offset of each box's "[" in index.md.
+	for _, want := range []string{`class="vt-task" data-idx="0" data-off="9">`, `class="vt-task" data-idx="1" data-off="26">`, `"entry":"index.md"`} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("rendered page misses %q", want)
 		}

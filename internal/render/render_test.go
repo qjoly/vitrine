@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,15 +95,16 @@ func TestMarkdownPage(t *testing.T) {
 }
 
 func TestMarkdownTaskCheckboxes(t *testing.T) {
-	out, err := MarkdownPage("fallback", []byte("---\ntitle: Plan\n---\n\n# Plan\n\n- [ ] alpha\n- [x] beta\n  - [ ] gamma\n"))
+	src := "---\ntitle: Plan\n---\n\n# Plan\n\n- [ ] alpha\n- [x] beta\n  - [ ] gamma\n"
+	out, err := MarkdownPage("fallback", []byte(src))
 	if err != nil {
 		t.Fatal(err)
 	}
 	html := string(out)
 	for _, want := range []string{
-		`<input type="checkbox" class="vt-task" data-idx="0">`,
-		`<input checked type="checkbox" class="vt-task" data-idx="1">`,
-		`<input type="checkbox" class="vt-task" data-idx="2">`,
+		box(0, strings.Index(src, "[ ] alpha"), false),
+		box(1, strings.Index(src, "[x] beta"), true),
+		box(2, strings.Index(src, "[ ] gamma"), false),
 		`input.vt-task{cursor:pointer}`,
 		`querySelectorAll("input.vt-task")`,
 		`"/publish"`,
@@ -111,8 +113,57 @@ func TestMarkdownTaskCheckboxes(t *testing.T) {
 			t.Errorf("task page misses %q", want)
 		}
 	}
-	if strings.Contains(html, `disabled=""`) {
+	if strings.Contains(html, `type="checkbox" disabled`) {
 		t.Errorf("task checkboxes must render active, got %s", html)
+	}
+}
+
+// box is a rendered task checkbox whose "[" sits at byte off of the file.
+func box(idx, off int, checked bool) string {
+	c := ""
+	if checked {
+		c = " checked"
+	}
+	return fmt.Sprintf(`<input%s type="checkbox" class="vt-task" data-idx="%d" data-off="%d">`, c, idx, off)
+}
+
+func TestMarkdownTaskCheckboxesInTables(t *testing.T) {
+	src := "---\ntitle: Courses\n---\n\n| [ ] Reçu | Produit |\n|---|---|\n| - [ ] | Mewtwo |\n| [x] | Pikachu, see [ ] later |\n| text [ ] | no box |\n\n> - [ ] quoted\n\n<input disabled=\"\" type=\"checkbox\">\n\n```md\n- [ ] in code\n```\n"
+	want := []string{
+		box(0, strings.Index(src, "[ ] | Mewtwo"), false),
+		box(1, strings.Index(src, "[x] | Pikachu"), true),
+		box(2, strings.Index(src, "[ ] quoted"), false),
+	}
+	for name, render := range map[string]func() ([]byte, error){
+		"view": func() ([]byte, error) { return MarkdownPage("", []byte(src)) },
+		"edit": func() ([]byte, error) { return MarkdownEditPage("", "index.md", []byte(src)) },
+	} {
+		out, err := render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(out)
+		for _, w := range want {
+			if !strings.Contains(html, w) {
+				t.Errorf("%s: page misses %q", name, w)
+			}
+		}
+		if n := strings.Count(html, `class="vt-task"`); n != len(want) {
+			t.Errorf("%s: %d task boxes, want %d (header, mid-cell, raw HTML and code are not tasks)", name, n, len(want))
+		}
+		if !strings.Contains(html, "<th>[ ] Reçu</th>") || !strings.Contains(html, `<input disabled="" type="checkbox">`) {
+			t.Errorf("%s: header cell and raw HTML must stay as written, got %s", name, html)
+		}
+	}
+}
+
+func TestMarkdownSnippetTasksStayDisabled(t *testing.T) {
+	out, err := MarkdownSnippet([]byte("- [x] done\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `<input checked type="checkbox" disabled>`) || strings.Contains(out, "vt-task") {
+		t.Errorf("snippet checkboxes are previews, got %s", out)
 	}
 }
 
