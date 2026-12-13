@@ -46,14 +46,12 @@ Decision due March 12.[^1]
 
 ## Task lists are interactive
 
-`- [ ]` / `- [x]` checkboxes are clickable for owners and editors: flipping one rewrites the
-matching line in the source `.md` and publishes it as a new version, exactly like an edit from
-the code panel (the server enforces the role; viewers see disabled checkboxes). The state lives
-in the file, not in a database — so re-reading the artifact (here, via `read_artifact`) shows the
+`- [ ]` / `- [x]` checkboxes are clickable for owners and editors, and so is a table cell that
+starts with `[ ]`, `[x]` or `- [ ]` (a "Done" column). Flipping one rewrites that box in the
+source `.md` and publishes it as a new version, exactly like an edit from the code panel (the
+server enforces the role; viewers see disabled checkboxes). The state lives in the file, not in
+a database — so re-reading the artifact (here, via `read_artifact`) shows the
 persisted `- [x]`. A scheduled agent can tick "delivery received" and act on it on the next run.
-
-Keep task lists at the top level of the document (deeply nested or indented-code lookalikes are
-not tracked), and do not duplicate checkbox-looking lines inside code blocks.
 
 ## Writing it well
 
