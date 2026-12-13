@@ -51,6 +51,7 @@ import { useToast } from "../../lib/toast";
 import { invalidateViewUrl, viewUrl } from "../../lib/viewTokens";
 import { CommentsPanel } from "./CommentsPanel";
 import { DataPanel } from "./DataPanel";
+import { EditReview } from "./EditReview";
 import { HistoryPanel } from "./HistoryPanel";
 import { InfoPanel } from "./InfoPanel";
 import { usePageBridge } from "./pageBridge";
@@ -62,8 +63,8 @@ const CodePanel = lazy(() => import("./CodePanel"));
 
 export type PanelId = "comments" | "history" | "code" | "data" | "info";
 
-// Visual edit mode: the page opened at a pinned version, and the changes made so far.
-type EditState = { url: string; version: { id: string; number: number }; ops: VisualOp[]; ready: boolean; saving: boolean };
+// Visual edit mode: the page opened at a pinned version, the changes made so far, and whether they are under review.
+type EditState = { url: string; version: { id: string; number: number }; ops: VisualOp[]; ready: boolean; saving: boolean; review: boolean };
 
 export default function Viewer() {
   const { id = "", n } = useParams();
@@ -243,7 +244,7 @@ export default function Viewer() {
     (e) => {
       if ((e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable]")) return;
       e.preventDefault();
-      stage.current?.post("edit:undo");
+      stage.current?.postEdit("edit:undo");
     },
     !!edit,
   );
@@ -290,7 +291,7 @@ export default function Viewer() {
       if (!r.version) throw new Error("This page can't be edited visually");
       if (picking) stopPick();
       setPanel(null);
-      setEdit({ url: r.url, version: r.version, ops: [], ready: false, saving: false });
+      setEdit({ url: r.url, version: r.version, ops: [], ready: false, saving: false, review: false });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         toast.show("A newer version was just published: loading it.");
@@ -311,20 +312,54 @@ export default function Viewer() {
     load();
   };
 
-  const finishEdit = async () => {
-    if (!a || !edit || edit.saving || !edit.ready) return;
+  // The pinned version's source, fetched once per file: the review list and the save checks read the same bytes.
+  const sources = useRef({ key: "", files: new Map<string, Promise<Uint8Array>>() });
+  const editId = edit ? a?.id : undefined;
+  const editN = edit?.version.number;
+  const loadSources = useCallback(
+    async (files: string[]) => {
+      if (!editId || !editN) throw new Error("not editing");
+      const c = sources.current;
+      if (c.key !== `${editId}@${editN}`) {
+        c.key = `${editId}@${editN}`;
+        c.files = new Map();
+      }
+      const out = new Map<string, Uint8Array>();
+      await Promise.all(
+        files.map(async (f) => {
+          let p = c.files.get(f);
+          if (!p) {
+            p = api.fileBytes(editId, editN, f).then((b) => new Uint8Array(b));
+            c.files.set(f, p);
+            p.catch(() => c.files.delete(f));
+          }
+          out.set(f, await p);
+        }),
+      );
+      return out;
+    },
+    [editId, editN],
+  );
+
+  // Done opens the review list, and only the list saves.
+  const reviewEdit = () => {
+    if (!edit || edit.saving || !edit.ready) return;
     if (!edit.ops.length) return setEdit(null);
+    setEdit({ ...edit, review: true });
+  };
+
+  const saveEdit = async (ops: VisualOp[]) => {
+    if (!a || !edit || edit.saving || !ops.length) return;
     const cur = edit;
     setEdit({ ...cur, saving: true });
     try {
       // Each change carries the source it was made on, so the server refuses it if that moved on.
-      const files = [...new Set(cur.ops.map((o) => o.file))];
-      const bytes = new Map(await Promise.all(files.map(async (f) => [f, new Uint8Array(await api.fileBytes(a.id, cur.version.number, f))] as const)));
+      const bytes = await loadSources([...new Set(ops.map((o) => o.file))]);
       const dec = new TextDecoder("utf-8", { ignoreBOM: true });
       const slice = (f: string, s: number, e: number) => dec.decode(bytes.get(f)!.subarray(s, e));
-      const ops = cur.ops.map((o) => ({ ...o, expect: slice(o.file, o.start, o.end), ref: o.ref && { ...o.ref, expect: slice(o.file, o.ref.start, o.ref.end) } }));
+      const sent = ops.map((o) => ({ ...o, expect: slice(o.file, o.start, o.end), ref: o.ref && { ...o.ref, expect: slice(o.file, o.ref.start, o.ref.end) } }));
       ownSave.current = true;
-      const r = await api.visualEdit(a.id, { base_version: cur.version.id, ops, message: "Visual edits" });
+      const r = await api.visualEdit(a.id, { base_version: cur.version.id, ops: sent, message: "Visual edits" });
       setEdit(null);
       toast.success(`Saved as v${r.version.number}`);
       onPublished(r.artifact);
@@ -457,9 +492,11 @@ export default function Viewer() {
           ready={edit.ready}
           saving={edit.saving}
           stale={stale}
-          onUndo={() => stage.current?.post("edit:undo")}
+          review={edit.review}
+          onUndo={() => stage.current?.postEdit("edit:undo")}
           onCancel={cancelEdit}
-          onDone={finishEdit}
+          onDone={reviewEdit}
+          onCount={() => setEdit((x) => (x && !x.saving ? { ...x, review: !x.review } : x))}
           onReload={reloadEdit}
         />
       ) : (
@@ -784,7 +821,17 @@ export default function Viewer() {
           )}
         </Stage>
 
-        {panelOpen && a && (
+        {edit?.review ? (
+          <EditReview
+            ops={edit.ops}
+            load={loadSources}
+            saving={edit.saving}
+            stale={stale}
+            onSave={saveEdit}
+            onBack={() => setEdit((x) => (x && !x.saving ? { ...x, review: false } : x))}
+            onHighlight={(op) => stage.current?.postEdit("edit:highlight", { file: op.file, start: op.start, end: op.end })}
+          />
+        ) : panelOpen && a && (
           <aside className="vpanel" aria-label={panel ?? ""}>
             <div className="vpanel-head">
               <h2>{{ comments: "Comments", history: "History", code: "Code", data: "Stored data", info: "Details" }[panel!]}</h2>
@@ -839,9 +886,11 @@ function EditBar(p: {
   ready: boolean;
   saving: boolean;
   stale: boolean;
+  review: boolean;
   onUndo: () => void;
   onCancel: () => void;
   onDone: () => void;
+  onCount: () => void;
   onReload: () => void;
 }) {
   return (
@@ -853,7 +902,15 @@ function EditBar(p: {
         <b>Editing</b>
         <span className="faint">·</span>
         <span className="editbar-count" aria-live="polite">
-          {!p.ready ? "Loading the editor…" : p.count ? `${p.count} ${p.count === 1 ? "change" : "changes"}` : "No changes yet"}
+          {!p.ready ? (
+            "Loading the editor…"
+          ) : p.count ? (
+            <button type="button" className="editbar-count-btn" aria-haspopup="dialog" aria-expanded={p.review} title="Review the changes" onClick={p.onCount} disabled={p.saving}>
+              {p.count} {p.count === 1 ? "change" : "changes"}
+            </button>
+          ) : (
+            "No changes yet"
+          )}
         </span>
         {p.stale ? (
           <span className="editbar-stale" role="alert">

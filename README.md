@@ -57,7 +57,7 @@ https://github.com/user-attachments/assets/5c75b323-ccc4-4655-8d39-79e6a01ad53e
 - **Live co-editing**: editors change the code together in the browser, with each other's cursors and a live
   preview; edits are saved as versions.
 - **Visual editing**: editors change HTML and Markdown pages in place (edit text, drag blocks, duplicate or
-  delete them) and save the result as a version, without touching code.
+  delete them), review the list of changes and save them as a version, without touching code.
 - **Export**: download any page as a PDF (slides one per page) or a full-page PNG, to send it outside Vitrine.
 - **HTML, React, Markdown, SVG**: `index.html`, `App.jsx` (compiled server-side, npm imports via esm.sh),
   `.md` documents with callouts and Mermaid.

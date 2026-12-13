@@ -1428,11 +1428,146 @@
   color: var(--warning);
   flex-shrink: 0;
 }
-.editbar .btn-primary .spinner {
+.editbar .btn-primary .spinner,
+.review-foot .btn-primary .spinner {
   width: 13px;
   height: 13px;
   border-color: color-mix(in oklab, var(--accent-ink) 35%, transparent);
   border-top-color: var(--accent-ink);
+}
+.editbar-count-btn {
+  padding: 2px 9px;
+  border-radius: var(--r-full);
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  font-weight: 550;
+  transition: background var(--dur-fast) var(--ease);
+}
+.editbar-count-btn:hover:not(:disabled),
+.editbar-count-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+
+/* Review of visual edits, before they are saved (a .vpanel) */
+.review-head {
+  flex-shrink: 0;
+  padding: 13px 16px 11px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.review-head h2 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.review-help {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.review-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow: auto;
+  list-style: none;
+}
+.review-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease);
+}
+.review-item:hover {
+  background: var(--hover);
+}
+.review-item:active {
+  background: var(--press);
+}
+.review-kind {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  flex-shrink: 0;
+}
+.review-kind svg {
+  width: 13px;
+  height: 13px;
+}
+.review-kind.text {
+  background: var(--info-subtle);
+  color: var(--info);
+}
+.review-kind.move {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.review-kind.delete {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.review-kind.duplicate {
+  background: var(--success-subtle);
+  color: var(--success);
+}
+.review-line {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.review-line q {
+  color: var(--ink);
+  font-weight: 500;
+  quotes: "“" "”";
+}
+.review-line q.review-gone {
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--muted) 70%, transparent);
+}
+.review-arrow,
+.review-empty {
+  color: var(--faint);
+}
+.review-empty {
+  font-style: italic;
+}
+.review-note {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.review-foot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-soft);
+}
+.review-foot .kbd {
+  margin-right: -3px;
+}
+.review-foot .btn-primary .kbd {
+  background: transparent;
+  color: inherit;
+  border-color: color-mix(in oklab, var(--accent-ink) 40%, transparent);
+  box-shadow: none;
+  opacity: 0.85;
 }
 @media (max-width: 900px) {
   .editbar-help {
