@@ -37,13 +37,15 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
   const box = useRef<HTMLDivElement>(null);
   const ready = useRef(new WeakSet<MessageEventSource>());
   const exports = useRef(new Map<string, ExportJob>());
-  const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest, edit, url });
-  cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest, edit, url };
+  const cb = useRef({ onReady, onPick, onPickCancel, theme, host, onRequest, edit, url, shown: null as string | null });
   const [readyTick, setReadyTick] = useState(0);
   const editStarted = useRef<string | null>(null);
+  // Full screen the page asked for (to show one of its embeds), so that only it is undone by the page.
+  const pageFullscreen = useRef<Promise<void> | null>(null);
 
   // The frame on screen: the current URL's once loaded, else the previous one meanwhile.
   const [shown, setShown] = useState<string | null>(null);
+  cb.current = { onReady, onPick, onPickCancel, theme, host, onRequest, edit, url, shown };
 
   useEffect(() => {
     if (!url) return;
@@ -124,6 +126,17 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
     if (host) postTo(active(), "host", { host });
   }, [host, active]);
 
+  // The page hears when the stage leaves full screen (Esc), to put its embed back.
+  useEffect(() => {
+    const onChange = () => {
+      const on = document.fullscreenElement === box.current;
+      if (!on && document.fullscreenElement === null) pageFullscreen.current = null;
+      postTo(active(), "fullscreen", { on });
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [active]);
+
   // The editor starts in the edit URL's frame once it is on screen and ready.
   const editing = !!edit;
   useEffect(() => {
@@ -164,6 +177,21 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme,
           else {
             const ops = visualOps(d.ops);
             if (ops) ed.onOps(ops);
+          }
+          break;
+        }
+        case "fullscreen": {
+          // A page shows one of its embeds full screen: it can't take the screen itself from the sandbox.
+          const el = box.current;
+          if (!el || !cb.current.shown || refs.current.get(cb.current.shown) !== src) break;
+          if (d.on === true && !document.fullscreenElement && !pageFullscreen.current) {
+            pageFullscreen.current = el.requestFullscreen?.().catch(() => {}) ?? null;
+          } else if (d.on === false && pageFullscreen.current) {
+            // It may still be on its way in.
+            pageFullscreen.current.then(() => {
+              if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
+            });
+            pageFullscreen.current = null;
           }
           break;
         }

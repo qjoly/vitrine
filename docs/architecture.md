@@ -255,10 +255,11 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
 `comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
 `dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`,
-`export:done {id, clipped?}`, `export:error {id, message}`, `edit:ready`, `edit:ops {ops}`, `edit:error`
+`export:done {id, clipped?}`, `export:error {id, message}`, `edit:ready`, `edit:ops {ops}`, `edit:error`,
+`fullscreen {on}` (an embed goes full screen: the viewer takes the stage full screen, the runtime lays the frame over it)
 parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
 `dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`,
-`export {id, format: pdf|png, title, name}`, `edit:start {accent}`, `edit:undo`, `edit:highlight {file, start, end}`
+`export {id, format: pdf|png, title, name}`, `edit:start {accent}`, `edit:undo`, `edit:highlight {file, start, end}`, `fullscreen {on}`
 
 Export runs inside the page (the viewer cannot read the sandboxed frame), on a menu click, in the frame on
 screen only. `pdf` prints with the artifact title as document and tab title (Chrome names the PDF after the tab),

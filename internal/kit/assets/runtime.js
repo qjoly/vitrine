@@ -388,7 +388,111 @@
       embedBases[key] = request("POST", "/embed", { artifact: own ? "" : t.artifact, version: version });
       embedBases[key].catch(function () { delete embedBases[key]; });
     }
-    return embedBases[key].then(function (j) { return j.url + path; });
+    return embedBases[key].then(function (j) {
+      if (embedURLs.indexOf(j.url) < 0) embedURLs.push(j.url);
+      watchEmbeds();
+      return j.url + path;
+    });
+  }
+
+  // Full screen for embeds: a button above the top-right corner of each frame loaded from an
+  // embedURL. The viewer takes the stage full screen (a page can't) and the frame covers it from
+  // the top layer, so the page's transforms and overflow don't matter. data-vitrine-fullscreen="off"
+  // on the <iframe> opts out.
+  var embedURLs = [], fsHost = null, fsRoot = null, fsExit = null, fsBtns = new Map(), fsCur = null;
+  var FS_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">';
+  var FS_OPEN = FS_ICON + '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>';
+  var FS_CLOSE = FS_ICON + '<path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"/></svg>';
+  function isEmbed(f) {
+    if (f.getAttribute("data-vitrine-fullscreen") === "off") return false;
+    var src = f.src || "";
+    return embedURLs.some(function (u) { return src.indexOf(u) === 0; });
+  }
+  function fsButton(label, html, onClick) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.innerHTML = html;
+    b.addEventListener("click", onClick);
+    fsRoot.appendChild(b);
+    return b;
+  }
+  function watchEmbeds() {
+    if (boot.framed || fsHost) return;
+    fsHost = document.createElement("div");
+    fsHost.setAttribute("data-vitrine-overlay", "");
+    fsHost.style.cssText = "position:fixed;inset:0;width:auto;height:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;z-index:2147483646";
+    fsRoot = fsHost.attachShadow({ mode: "open" });
+    fsRoot.innerHTML = "<style>button{position:fixed;display:none;align-items:center;justify-content:center;width:28px;height:24px;padding:0;" +
+      "border-radius:6px;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.92);color:#2b2a27;cursor:pointer;pointer-events:auto;" +
+      "box-shadow:0 1px 3px rgba(0,0,0,.18)}button:hover{background:#fff}button:focus-visible{outline:2px solid #6b5bd6;outline-offset:1px}" +
+      ":host([data-theme=dark]) button{background:rgba(32,32,40,.92);color:#ecebf2;border-color:rgba(255,255,255,.14)}" +
+      ":host([data-theme=dark]) button:hover{background:#2c2c38}.close{top:12px;right:12px}</style>";
+    fsExit = fsButton("Exit full screen", FS_CLOSE, function () { fsClose(true); });
+    fsExit.className = "close";
+    var css = document.createElement("style");
+    css.textContent = "iframe[data-vitrine-full]::backdrop{background:#000}";
+    (document.head || root).appendChild(css);
+    (document.body || root).appendChild(fsHost);
+    window.addEventListener("keydown", function (e) { if (e.key === "Escape" && fsCur) fsClose(true); });
+    window.addEventListener("resize", function () { if (fsCur) fsLayout(); });
+    (function loop() { fsUpdate(); requestAnimationFrame(loop); })();
+  }
+  function fsUpdate() {
+    fsHost.setAttribute("data-theme", vitrine.theme);
+    var seen = new Set(), W = innerWidth, H = innerHeight;
+    Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (f) {
+      if (!isEmbed(f)) return;
+      seen.add(f);
+      var b = fsBtns.get(f);
+      if (!b) { b = fsButton("Full screen", FS_OPEN, function () { fsOpen(f); }); fsBtns.set(f, b); }
+      var r = f.getBoundingClientRect();
+      var show = !fsCur && r.width >= 120 && r.height >= 60 && r.right > 0 && r.left < W && r.bottom > 0 && r.top < H;
+      b.style.display = show ? "flex" : "none";
+      if (show) {
+        b.style.top = Math.max(4, r.top - 28) + "px";
+        b.style.left = Math.min(r.right, W - 4) - 28 + "px";
+      }
+    });
+    fsBtns.forEach(function (b, f) { if (!seen.has(f)) { b.remove(); fsBtns.delete(f); } });
+    fsExit.style.display = fsCur ? "flex" : "none";
+  }
+  // Keeps the frame at the size the page gave it, scaled to the screen. A frame much taller than
+  // the screen fits its width (at most 1.5×) and scrolls inside.
+  function fsLayout() {
+    var c = fsCur, W = innerWidth, H = innerHeight;
+    var s = Math.min(W / c.w, H / c.h), h = c.h;
+    if (s < 1 && s * c.w < W / 2) { s = Math.min(W / c.w, 1.5); h = H / s; }
+    c.f.style.cssText = "position:fixed;inset:auto;left:" + (W - c.w * s) / 2 + "px;top:" + Math.max(0, (H - h * s) / 2) + "px;width:" + c.w + "px;height:" + h +
+      "px;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;transform:scale(" + s + ");transform-origin:0 0";
+  }
+  function topLayer(el, on) {
+    try {
+      if (on) { el.setAttribute("popover", "manual"); el.showPopover(); }
+      else if (el.hasAttribute("popover")) { el.hidePopover(); el.removeAttribute("popover"); }
+    } catch (e) { /* no popover support: stays in place */ }
+  }
+  function fsOpen(f) {
+    if (fsCur) fsClose(false);
+    fsCur = { f: f, w: f.offsetWidth, h: f.offsetHeight, style: f.getAttribute("style") };
+    if (!fsCur.w || !fsCur.h) { fsCur = null; return; }
+    f.setAttribute("data-vitrine-full", "");
+    fsLayout();
+    topLayer(f, true);
+    topLayer(fsHost, true); // above the frame, for the exit button
+    post("fullscreen", { on: true });
+    fsUpdate();
+  }
+  function fsClose(tell) {
+    var c = fsCur;
+    if (!c) return;
+    fsCur = null;
+    topLayer(fsHost, false);
+    topLayer(c.f, false);
+    c.f.removeAttribute("data-vitrine-full");
+    if (c.style === null) c.f.removeAttribute("style"); else c.f.setAttribute("style", c.style);
+    if (tell) post("fullscreen", { on: false });
   }
 
   // Room: live messages and presence between the people who have the page open. Nothing persists.
@@ -1430,6 +1534,7 @@
     }
     switch (d.type) {
       case "theme": applyTheme(d.theme); break;
+      case "fullscreen": if (!d.on) fsClose(false); break;
       case "pick:start": startPick(); break;
       case "pick:stop": stopPick(); break;
       case "highlight": highlight(d.anchor); break;

@@ -141,7 +141,9 @@ Own files stay on the version on screen unless `version` says otherwise. Rejects
 `not_found`) when the viewer can't open the target: show a link instead. The framed page runs
 sandboxed with its own runtime, data and theme (it follows this page's). Give the `<iframe>` a
 `title` and a fixed size; use it for previews side by side (phone, tablet, desktop), galleries,
-or a live demo inside a doc.
+or a live demo inside a doc. Each embed gets a full-screen button above its top-right corner (it shows
+the frame at its own size, scaled to the screen): leave ~30px free above it, or opt out with
+`<iframe data-vitrine-fullscreen="off">`. Don't add your own full-screen buttons.
 
 ## AI
 
