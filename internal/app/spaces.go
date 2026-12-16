@@ -367,8 +367,7 @@ func (s *Service) RemoveSpaceMember(ctx context.Context, actor *Actor, id, typ, 
 }
 
 // MoveToSpace puts an artifact in a space ("" takes it out). Moving in needs the artifact's
-// owner and an editor of the space; moving out, the owner or a manager of the current space.
-// Admins may do both.
+// owner and an editor of the space; moving out, the owner, a manager of the current space or an admin.
 func (s *Service) MoveToSpace(ctx context.Context, actor *Actor, artifactID, spaceID string) (*ArtifactDTO, error) {
 	if actor.User == nil {
 		return nil, Unauthorized()
@@ -404,7 +403,8 @@ func (s *Service) MoveToSpace(ctx context.Context, actor *Actor, artifactID, spa
 		if err != nil {
 			return nil, err
 		}
-		if !owner {
+		// Admins included: moving in grants the space's members access, so only the owner may.
+		if role != "owner" {
 			return nil, Forbidden("only the artifact's owner can move it into a space")
 		}
 		if spaceRank(spRole) < spaceRank("editor") && !admin {

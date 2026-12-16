@@ -154,6 +154,26 @@ func TestSpaces(t *testing.T) {
 	if got := list(t, admin, "/api/spaces"); len(got) != 1 {
 		t.Fatalf("admin spaces: %v", got)
 	}
+
+	// An admin cannot open someone's private artifact to a space of theirs.
+	_, adminSpace, _ := admin.do("POST", "/api/spaces", map[string]any{"name": "Admin's"})
+	if code, _ := move(admin, create(carol, "Private"), str(adminSpace, "id")); code != 403 {
+		t.Fatalf("admin moving another's artifact in: want 403, got %d", code)
+	}
+
+	// A space whose only manager was deleted still lets members leave.
+	eve, eveID := signup("eve@example.com")
+	_, eveSpace, _ := eve.do("POST", "/api/spaces", map[string]any{"name": "Orphan"})
+	orphan := str(eveSpace, "id")
+	if code := member(eve, orphan, "user", "car@example.com", "viewer"); code != 200 {
+		t.Fatalf("add carol to orphan: %d", code)
+	}
+	if code, _, _ := admin.do("DELETE", "/api/admin/users/"+eveID, nil); code != 204 && code != 200 {
+		t.Fatalf("delete eve: %d", code)
+	}
+	if code, _, _ := carol.do("DELETE", "/api/spaces/"+orphan+"/members/user/car@example.com", nil); code != 204 {
+		t.Fatalf("leave a space with no manager: want 204, got %d", code)
+	}
 	davesArt := create(dave, "Kept")
 	move(dave, davesArt, space)
 	if code, _, _ := carol.do("DELETE", "/api/spaces/"+space, nil); code != 204 {

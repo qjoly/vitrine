@@ -209,12 +209,15 @@ func (s *Store) SpaceMembers(ctx context.Context, spaceID string) ([]*SpaceMembe
 	return out, rows.Err()
 }
 
-// otherManagers counts the managers of a space other than the given principal.
-func otherManagers(ctx context.Context, q db.Q, spaceID, typ, principal string) (int, error) {
-	var n int
-	err := q.Row(ctx, `SELECT COUNT(*) FROM space_members WHERE space_id = ? AND role = 'manager' AND NOT (principal_type = ? AND principal = ?)`,
-		spaceID, typ, principal).Scan(&n)
-	return n, err
+// lastManager reports whether the principal is the space's only manager.
+func lastManager(ctx context.Context, q db.Q, spaceID, typ, principal string) (bool, error) {
+	var self, others int
+	err := q.Row(ctx, `SELECT
+		COUNT(CASE WHEN principal_type = ? AND principal = ? THEN 1 END),
+		COUNT(CASE WHEN NOT (principal_type = ? AND principal = ?) THEN 1 END)
+		FROM space_members WHERE space_id = ? AND role = 'manager'`,
+		typ, principal, typ, principal, spaceID).Scan(&self, &others)
+	return self > 0 && others == 0, err
 }
 
 // PutSpaceMember upserts a member; demoting the last manager returns ErrLastManager.
@@ -222,11 +225,11 @@ func (s *Store) PutSpaceMember(ctx context.Context, m *SpaceMember) error {
 	m.CreatedAt = Now()
 	return s.DB.InTx(ctx, func(q db.Q) error {
 		if m.Role != "manager" {
-			n, err := otherManagers(ctx, q, m.SpaceID, m.PrincipalType, m.Principal)
+			last, err := lastManager(ctx, q, m.SpaceID, m.PrincipalType, m.Principal)
 			if err != nil {
 				return err
 			}
-			if n == 0 {
+			if last {
 				return ErrLastManager
 			}
 		}
@@ -240,11 +243,11 @@ func (s *Store) PutSpaceMember(ctx context.Context, m *SpaceMember) error {
 // DeleteSpaceMember removes a member; removing the last manager returns ErrLastManager.
 func (s *Store) DeleteSpaceMember(ctx context.Context, spaceID, typ, principal string) error {
 	return s.DB.InTx(ctx, func(q db.Q) error {
-		n, err := otherManagers(ctx, q, spaceID, typ, principal)
+		last, err := lastManager(ctx, q, spaceID, typ, principal)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if last {
 			return ErrLastManager
 		}
 		res, err := q.Exec(ctx, `DELETE FROM space_members WHERE space_id = ? AND principal_type = ? AND principal = ?`, spaceID, typ, principal)
