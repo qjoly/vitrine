@@ -234,15 +234,41 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
   }, [scheduleLoad, !!tab]);
 
   // Drag pans; a click without a drag uses a page (or, off any page, gives the canvas back).
+  // Two fingers pinch: zoom around their middle, which also pans.
   const drag = useRef<{ x: number; y: number; v: View; moved: boolean; page: string | null } | null>(null);
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; x: number; y: number; v: View } | null>(null);
+  const pinchAt = () => {
+    const [a, b] = [...touches.current.values()];
+    const r = vp.current!.getBoundingClientRect();
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+  };
   const onPointerDown = (e: React.PointerEvent) => {
     const v = st.current.tab && views.current.get(st.current.tab);
     if (!v || e.button !== 0 || (e.target as Element).closest(".cv-ui, button, a, video")) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size === 2) {
+        drag.current = null;
+        pinch.current = { ...pinchAt(), v: { ...v } };
+        return;
+      }
+      if (touches.current.size > 2) return;
+    }
     const page = (e.target as Element).closest<HTMLElement>(".cv-shield")?.dataset.page ?? null;
     drag.current = { x: e.clientX, y: e.clientY, v: { ...v }, moved: false, page };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p0 = pinch.current;
+    if (p0) {
+      if (!touches.current.has(e.pointerId)) return;
+      const p1 = pinchAt();
+      const z = Math.max(0.02, Math.min(4, (p0.v.z * p1.d) / p0.d));
+      setView({ z, tx: p1.x - ((p0.x - p0.v.tx) * z) / p0.v.z, ty: p1.y - ((p0.y - p0.v.ty) * z) / p0.v.z });
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -251,10 +277,22 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
     d.moved = true;
     setView({ ...d.v, tx: d.v.tx + dx, ty: d.v.ty + dy });
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent, cancel = false) => {
+    touches.current.delete(e.pointerId);
+    if (pinch.current) {
+      if (touches.current.size >= 2) pinch.current = { ...pinchAt(), v: { ...views.current.get(st.current.tab!)! } };
+      else {
+        pinch.current = null;
+        // The finger left keeps panning, without counting as a click.
+        const [rest] = touches.current.values();
+        const v = st.current.tab && views.current.get(st.current.tab);
+        drag.current = rest && v ? { ...rest, v: { ...v }, moved: true, page: null } : null;
+      }
+      return;
+    }
     const d = drag.current;
     drag.current = null;
-    if (!d || d.moved) return;
+    if (!d || d.moved || cancel) return;
     setActive(d.page);
     if (d.page) load([d.page]);
   };
@@ -613,7 +651,7 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
           ))}
         </nav>
       )}
-      <div className="cv-vp" ref={vp} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => (drag.current = null)}>
+      <div className="cv-vp" ref={vp} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={(e) => onPointerUp(e, true)}>
         {tabs.filter((t) => docs[t]).map(view)}
       </div>
       {!tab && <div className="stage-loading">{err ? <p className="faint">Couldn’t open this canvas: {err}</p> : <span className="spinner" />}</div>}
