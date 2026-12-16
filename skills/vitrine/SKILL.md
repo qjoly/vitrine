@@ -37,7 +37,7 @@ If these tools are missing, see **Fallback without MCP** below.
 2. **Check for existing work** when the request sounds like an update: `list_artifacts {query}`.
    Templates: `list_templates`, then `create_from_template` and edit.
 3. **Build** one self-contained `index.html` that links `/_kit/kit.css` (or `App.jsx` for a React app,
-   or `index.md` for a plain document, or `index.canvas` + one HTML file per screen to compare screens
+   or `index.md` for a plain document, or a `.canvas` file + one HTML file per screen to compare screens
    side by side: see the `pages` guide).
 4. **Publish**: `publish_artifact {title, content, description, icon, tags, message}`.
    Keep the returned `id` and `version.id`.

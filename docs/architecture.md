@@ -37,9 +37,10 @@ deploy/                 docker-compose, Helm chart
 - `token` = `base64url(json payload) "." base64url(hmac)`; payload `{a: artifactId, v: versionId,
   u: userId|"" , e: unixExpiry, m: embed?}`. Relative URLs inside a multi-file artifact keep the token.
 - HTML files get the boot config + runtime injected right after `<head>`.
-- Canvas artifacts (`index.canvas`, JSON Canvas): the viewer reads the canvas through the API and creates one stage
-  frame per page on it (`/c/{token}/<file>`, same token). Messages from those frames are told apart by source; anchors
-  from a page get its `file`. Opened alone, `/c/{token}/` lists the canvas.
+- Canvas artifacts (root `.canvas` files, JSON Canvas, one tab each): the viewer reads them through the API and runs
+  every page on them in its own stage (`/c/{token}/<file>`, same token), so pinning, highlights, visual edits, theme and
+  page requests reach each page; anchors from a page get its `file`. PNG export asks the page in use, PDF prints the
+  tab from the viewer, a sheet per page. Opened alone, `/c/{token}/` lists the canvases.
 
 ## Data model (SQL, portable SQLite/Postgres)
 
@@ -130,7 +131,7 @@ Artifacts
 - `POST /api/artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?}` → `{artifact, version}`
 - `GET /api/artifacts/{id}/versions` → `VersionSummary[]` (newest first)
 - `GET /api/artifacts/{id}/versions/{n}` → `VersionSummary & {files: FileEntry[]}` (`n` = number or id)
-- `GET /api/artifacts/{id}/versions/{n}/files/{path...}` → raw bytes
+- `GET /api/artifacts/{id}/versions/{n}/files/{path...}[?draft=1]` → raw bytes (`draft`: the editor's unsaved live edit, if any)
 - `POST /api/artifacts/{id}/versions/{n}/restore` → `{artifact, version}`
 - `POST /api/artifacts/{id}/fork {title?}` → 201 `Artifact`
 - `POST /api/artifacts/{id}/assets/copy {from, ids?: string[] | paths?: string[]}` (1-10, editor on `id`) →

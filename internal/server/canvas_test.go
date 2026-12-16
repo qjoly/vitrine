@@ -12,13 +12,14 @@ func TestCanvas(t *testing.T) {
 	alice := newClient(t, base)
 	alice.do("POST", "/api/auth/signup", map[string]any{"email": "alice@example.com", "name": "Alice", "password": "correct horse battery"})
 
+	phone := "<title>Phone</title><p>phone screen</p>"
 	canvas := `{"nodes":[
 		{"id":"g","type":"group","label":"Checkout","x":0,"y":0,"width":2000,"height":1000},
 		{"id":"p","type":"file","file":"screens/phone.html","x":80,"y":300,"width":390,"height":600}
 	]}`
 	_, a, _ := alice.do("POST", "/api/artifacts", map[string]any{"title": "Screens", "files": []map[string]string{
 		{"path": "index.canvas", "content": canvas},
-		{"path": "screens/phone.html", "content": "<title>Phone</title><p>phone screen</p>"},
+		{"path": "screens/phone.html", "content": phone},
 	}})
 	id := str(a, "id")
 	if str(a, "kind") != "canvas" || str(a, "version", "entry") != "index.canvas" {
@@ -42,6 +43,18 @@ func TestCanvas(t *testing.T) {
 	// Each page is served like any page of the artifact, sandboxed, with the runtime.
 	if code, csp, body := get(str(vt, "url") + "screens/phone.html"); code != 200 || !strings.HasPrefix(csp, "sandbox ") || !strings.Contains(body, "__VITRINE__") {
 		t.Fatalf("page: %d %q %s", code, csp, body)
+	}
+
+	// Pages of a canvas can be edited visually, like a page.
+	code, et, _ := alice.do("POST", "/api/artifacts/"+id+"/view-token", map[string]any{"edit": true})
+	if code != 200 || str(et, "url") == "" {
+		t.Fatalf("visual edit of a canvas: %d %v", code, et)
+	}
+	p := marked(t, fetchPage(t, str(et, "url")+"screens/phone.html"), phone, "p", "phone screen")
+	code, out, _ := alice.do("POST", "/api/artifacts/"+id+"/visual-edit", map[string]any{"base_version": str(a, "version", "id"),
+		"ops": []map[string]any{editOp("text", p, map[string]any{"text": []string{"phone page"}})}})
+	if code != 200 || str(out, "artifact", "kind") != "canvas" {
+		t.Fatalf("save a visual edit of a canvas page: %d %v", code, out)
 	}
 
 	// A comment pinned in a page keeps the page it is on.

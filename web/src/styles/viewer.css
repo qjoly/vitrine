@@ -1577,12 +1577,29 @@
 
 /* Canvas (JSON Canvas): a pannable board of pages, notes and pictures. */
 .stage.cv {
+  display: flex;
+  flex-direction: column;
   overflow: clip;
   background: var(--canvas);
 }
+.cv-tabs {
+  flex: none;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--surface);
+}
+.cv-tabs button {
+  white-space: nowrap;
+}
+/* the viewer's hints sit below the tabs */
+.cv-with-tabs > .stage-hint {
+  top: 53px;
+}
 .cv-vp {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
   /* clip, not hidden: focusing or revealing an element must not scroll the canvas off its coordinates */
   overflow: clip;
   cursor: grab;
@@ -1742,13 +1759,14 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
 }
-.cv-frame iframe {
+.cv-frame > .stage {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  /* its own stacking context, so the shield above it stays above its frames */
+  z-index: 0;
   border: 0;
-  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
 }
 .cv-ph {
   position: absolute;
@@ -1779,6 +1797,15 @@
   background: #000;
   box-shadow: none;
   border-radius: 0;
+}
+.cv-frame:fullscreen > .stage {
+  inset: auto;
+  left: var(--fs-l);
+  top: var(--fs-t);
+  width: var(--w);
+  height: var(--fs-h);
+  transform: scale(var(--fs-s));
+  transform-origin: 0 0;
 }
 .cv-frame:fullscreen .cv-shield {
   display: none;
@@ -1815,11 +1842,10 @@
   z-index: 40;
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   pointer-events: none;
 }
-.cv-sections,
 .cv-zoom {
   display: flex;
   align-items: center;
@@ -1831,21 +1857,72 @@
   box-shadow: var(--shadow-md);
   pointer-events: auto;
 }
-.cv-sections {
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.cv-sections:empty {
-  display: none;
-}
-.cv-sections .btn {
-  white-space: nowrap;
-}
 .cv-pct {
   min-width: 44px;
   text-align: center;
   font-size: var(--fs-sm, 12px);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Printing a canvas: its current tab, a sheet per page, in reading order, each scaled to fit. */
+@media print {
+  body.cv-printing .vbar,
+  body.cv-printing .vpanel,
+  body.cv-printing .cv-ui,
+  body.cv-printing .cv-tabs,
+  body.cv-printing .stage-hint,
+  body.cv-printing .stage-banner,
+  body.cv-printing .cv-edges,
+  body.cv-printing .cv-full,
+  body.cv-printing .cv-world > .cv-node:not(.cv-board) {
+    display: none !important;
+  }
+  body.cv-printing,
+  body.cv-printing #root,
+  body.cv-printing .viewer,
+  body.cv-printing .vbody,
+  body.cv-printing .stage.cv,
+  body.cv-printing .cv-vp {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+  }
+  body.cv-printing .cv-world.cv-current {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column;
+    transform: none !important;
+  }
+  body.cv-printing .cv-board {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    width: var(--print-w) !important;
+    height: var(--print-h) !important;
+    margin-top: 32px;
+    break-after: page;
+    break-inside: avoid;
+  }
+  body.cv-printing .cv-strip {
+    width: auto;
+    transform: none;
+  }
+  body.cv-printing .cv-frame {
+    inset: 0 auto auto 0;
+    width: var(--w);
+    height: var(--h);
+    transform: scale(var(--print-s));
+    transform-origin: 0 0;
+    box-shadow: 0 0 0 1px #ddd;
+  }
+  body.cv-printing .cv-shield {
+    display: none;
+  }
 }

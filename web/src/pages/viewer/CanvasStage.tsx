@@ -1,22 +1,27 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, Maximize2, Minus, Plus, Scan } from "lucide-react";
-import { api, errorMessage, type Anchor } from "../../api";
-import { SANDBOX } from "../../lib/viewTokens";
-import type { PageRequest, Reply } from "./pageBridge";
-import type { StageHandle } from "./Stage";
+import { api, errorMessage, type Anchor, type VisualOp } from "../../api";
+import type { PageRequest } from "./pageBridge";
+import { FrameStage, type StageEdit, type StageHandle, type StageProps } from "./Stage";
 
-// A JSON Canvas (https://jsoncanvas.org/spec/1.0/) drawn by the viewer: every page on it is its own
-// sandboxed frame, created here like the stage's, so comments, theme and the page's requests reach
-// each one directly.
+// Canvas artifacts: JSON Canvas files (https://jsoncanvas.org/spec/1.0/) at the artifact root, one tab
+// each. The viewer lays out their nodes and runs every page on them in its own stage, so comments,
+// visual edits, theme, exports and the page's requests work in each page as on a single page.
 
 type NodeType = "text" | "file" | "link" | "group";
 type Side = "top" | "right" | "bottom" | "left";
 type CNode = { id: string; type: NodeType; x: number; y: number; w: number; h: number; color?: string; text?: string; file?: string; url?: string; label?: string; background?: string; backgroundStyle?: string };
 type CEdge = { id: string; from: string; to: string; fromSide?: Side; toSide?: Side; fromEnd: boolean; toEnd: boolean; color?: string; label?: string };
 type Doc = { nodes: CNode[]; edges: CEdge[] };
+type View = { z: number; tx: number; ty: number };
+// A page on a canvas: its tab and node.
+type Page = { tab: string; node: CNode; key: string };
 
 const PRESETS: Record<string, string> = { "1": "#e5484d", "2": "#f76b15", "3": "#f5b82e", "4": "#30a46c", "5": "#00a2c7", "6": "#8e4ec6" };
 const SIDES = new Set(["top", "right", "bottom", "left"]);
+// Printing a canvas puts each page on a sheet, scaled to fit (CSS px of a landscape A4 inside its margins).
+const PRINT_W = 1000;
+const PRINT_H = 640;
 
 function color(v: unknown) {
   if (typeof v !== "string") return undefined;
@@ -82,7 +87,22 @@ function parseCanvas(raw: unknown): Doc {
   return { nodes, edges };
 }
 
-// What a file node shows: pages are live frames, pictures and videos are shown as they are.
+// The canvases at the root, as tabs: index.canvas first, then by name with numbers compared as
+// numbers (the server orders them the same way: render.CanvasFiles).
+function canvasFiles(paths: string[]) {
+  const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  return paths
+    .filter((p) => !p.includes("/") && p.toLowerCase().endsWith(".canvas"))
+    .sort((a, b) => (a === "index.canvas" ? -1 : b === "index.canvas" ? 1 : coll.compare(a, b)));
+}
+// A tab's name: the file name without the extension or a leading order number (render.CanvasLabel).
+function canvasLabel(p: string) {
+  const name = p.replace(/\.canvas$/i, "");
+  if (name === "index") return "Overview";
+  return name.replace(/^\d+[\s._-]*/, "") || name;
+}
+
+// What a file node shows: pages run in a stage, pictures and videos are shown as they are.
 function fileKind(f: string) {
   const ext = f.slice(f.lastIndexOf(".") + 1).toLowerCase();
   if (["html", "htm", "md"].includes(ext)) return "page";
@@ -92,193 +112,212 @@ function fileKind(f: string) {
 }
 
 const baseName = (f: string) => f.slice(f.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
-const contains = (g: CNode, n: CNode) => g !== n && n.x >= g.x && n.y >= g.y && n.x + n.w <= g.x + g.w && n.y + n.h <= g.y + g.h;
 
-type Props = {
-  url: string | null;
-  theme: "light" | "dark";
-  artifactId: string;
-  version: number;
-  // The canvas file; looked up from the version when not given.
-  entry?: string;
-  onPick?: (a: Anchor) => void;
-  onPickCancel?: () => void;
-  host?: Record<string, unknown>;
-  onRequest?: (d: PageRequest, reply: Reply) => void;
-  children?: ReactNode;
-};
+type Props = Omit<StageProps, "canvas"> & { artifactId: string; version: number };
 
 export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p, ref) {
-  const [doc, setDoc] = useState<Doc | null>(null);
+  const [tabs, setTabs] = useState<string[]>([]);
+  const [docs, setDocs] = useState<Record<string, Doc>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [tab, setTab] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [active, setActive] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [full, setFull] = useState<{ id: string; W: number; H: number } | null>(null);
+  const [full, setFull] = useState<{ key: string; W: number; H: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const vp = useRef<HTMLDivElement>(null);
-  const world = useRef<HTMLDivElement>(null);
+  const worlds = useRef(new Map<string, HTMLDivElement>());
   const zoomLabel = useRef<HTMLSpanElement>(null);
-  const view = useRef({ z: 1, tx: 0, ty: 0 });
-  const frames = useRef(new Map<string, HTMLIFrameElement>());
+  const views = useRef(new Map<string, View>());
+  const stages = useRef(new Map<string, StageHandle>());
   const wraps = useRef(new Map<string, HTMLDivElement>());
-  const ready = useRef(new WeakSet<MessageEventSource>());
-  // Messages for a board that is not ready yet (a comment highlighted before it loaded).
-  const queued = useRef(new Map<string, { type: string; payload: Record<string, unknown> }[]>());
-  const placed = useRef<string | null>(null);
+  const ready = useRef(new Set<string>());
+  // Messages for a page that is not ready yet (a comment shown before its page loaded).
+  const queued = useRef(new Map<string, { edit: boolean; type: string; payload: Record<string, unknown> }[]>());
+  const waiters = useRef(new Map<string, (() => void)[]>());
+  // One ref callback per page. A stage hands a new handle when its own state changes: the page stays
+  // ready across those, it only reloads with a new URL (and says so again).
+  const stageRefs = useRef(new Map<string, (h: StageHandle | null) => void>());
+  const stageRef = (key: string) => {
+    let f = stageRefs.current.get(key);
+    if (!f) {
+      f = (h) => {
+        if (h) stages.current.set(key, h);
+        else stages.current.delete(key);
+      };
+      stageRefs.current.set(key, f);
+    }
+    return f;
+  };
+  // Visual edits: each page's changes, and the pages in the order they changed, for undo.
+  const ops = useRef(new Map<string, VisualOp[]>());
+  const edited = useRef<string[]>([]);
   const cb = useRef(p);
   cb.current = p;
-  const docRef = useRef(doc);
-  docRef.current = doc;
-  const loadedRef = useRef(loaded);
-  loadedRef.current = loaded;
-  const pickingRef = useRef(picking);
-  pickingRef.current = picking;
-  const viewKey = `vitrine:canvas-view:${p.artifactId}`;
+  const st = useRef({ tabs, docs, tab, loaded, picking, active });
+  st.current = { tabs, docs, tab, loaded, picking, active };
+  const viewKey = (t: string) => `vitrine:canvas-view:${p.artifactId}:${t}`;
+  const draft = !!p.url?.includes("?");
 
+  // The canvases, read through the API; with the code panel open, its unsaved edits.
+  const rev = p.url?.split("?")[1] ?? "";
   useEffect(() => {
     let gone = false;
-    setErr(null);
     (async () => {
-      const entry = p.entry || (await api.version(p.artifactId, p.version)).entry;
-      if (!entry) throw new Error("this version has no canvas file");
-      const raw = new TextDecoder().decode(await api.fileBytes(p.artifactId, p.version, entry));
-      return parseCanvas(JSON.parse(raw));
+      const v = await api.version(p.artifactId, p.version);
+      const files = canvasFiles(v.files.map((f) => f.path));
+      const out: Record<string, Doc> = {};
+      await Promise.all(
+        files.map(async (f) => {
+          try {
+            out[f] = parseCanvas(JSON.parse(new TextDecoder().decode(await api.fileBytes(p.artifactId, p.version, f, draft))));
+          } catch (e) {
+            out[f] = { nodes: [{ id: "error", type: "text", x: 0, y: 0, w: 900, h: 200, text: `**${f}** can't be shown: ${errorMessage(e)}` }], edges: [] };
+          }
+        }),
+      );
+      return { files, out };
     })()
-      .then((d) => !gone && setDoc(d))
+      .then(({ files, out }) => {
+        if (gone) return;
+        if (!files.length) throw new Error("this version has no .canvas file");
+        setErr(null);
+        setTabs(files);
+        setDocs(out);
+        setTab((t) => (t && files.includes(t) ? t : files[0]));
+      })
       .catch((e) => !gone && setErr(errorMessage(e)));
     return () => {
       gone = true;
     };
-  }, [p.artifactId, p.version, p.entry]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.artifactId, p.version, rev]);
+
+  const pages = useMemo(() => {
+    const out: Page[] = [];
+    for (const t of tabs) for (const n of docs[t]?.nodes ?? []) if (n.type === "file" && fileKind(n.file!) === "page") out.push({ tab: t, node: n, key: `${t}#${n.id}` });
+    return out;
+  }, [tabs, docs]);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
 
   const src = useCallback(
     (file: string) => {
-      if (!p.url) return undefined;
+      if (!p.url) return null;
       const [base, q] = p.url.split("?");
       return base + file.split("/").map(encodeURIComponent).join("/") + (q ? `?${q}` : "");
     },
     [p.url],
   );
 
-  // Pages load once on screen and big enough to see, then stay. A timer, not a frame callback:
-  // loading must not wait for the window to paint.
+  // Pages start once on screen and big enough to see, then stay. A timer, not a frame callback:
+  // starting them must not wait for the window to paint.
   const timer = useRef(0);
   const scheduleLoad = useCallback(() => {
     if (timer.current) return;
     timer.current = window.setTimeout(() => {
       timer.current = 0;
       const el = vp.current;
-      const d = docRef.current;
-      if (!el || !d) return;
-      const { z, tx, ty } = view.current;
+      const t = st.current.tab;
+      const v = t && views.current.get(t);
+      if (!el || !v) return;
       const W = el.clientWidth;
       const H = el.clientHeight;
       const m = 200;
       const add: string[] = [];
-      for (const n of d.nodes) {
-        if (n.type !== "file" || fileKind(n.file!) !== "page" || loadedRef.current.has(n.id) || n.w * z < 24) continue;
-        const x0 = tx + n.x * z;
-        const y0 = ty + n.y * z;
-        if (x0 + n.w * z > -m && x0 < W + m && y0 + n.h * z > -m && y0 < H + m) add.push(n.id);
+      for (const pg of pagesRef.current) {
+        const n = pg.node;
+        if (pg.tab !== t || st.current.loaded.has(pg.key) || n.w * v.z < 24) continue;
+        const x0 = v.tx + n.x * v.z;
+        const y0 = v.ty + n.y * v.z;
+        if (x0 + n.w * v.z > -m && x0 < W + m && y0 + n.h * v.z > -m && y0 < H + m) add.push(pg.key);
       }
       if (add.length) setLoaded((s) => new Set([...s, ...add]));
     }, 50);
   }, []);
+  const load = useCallback((keys: string[]) => setLoaded((s) => (keys.every((k) => s.has(k)) ? s : new Set([...s, ...keys]))), []);
 
-  const apply = useCallback(() => {
-    const { z, tx, ty } = view.current;
-    const w = world.current;
-    if (!w) return;
-    w.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
-    // Labels keep a readable size, until far out where they shrink with the canvas.
-    w.style.setProperty("--inv", String(Math.min(1 / z, 8)));
-    if (zoomLabel.current) zoomLabel.current.textContent = `${Math.round(z * 100)}%`;
-    scheduleLoad();
-    try {
-      localStorage.setItem(viewKey, JSON.stringify(view.current));
-    } catch {
-      /* full or unavailable */
-    }
-  }, [scheduleLoad, viewKey]);
-
-  const zoomAt = useCallback(
-    (nz: number, mx: number, my: number) => {
-      const v = view.current;
-      nz = Math.max(0.02, Math.min(4, nz));
-      v.tx = mx - ((mx - v.tx) * nz) / v.z;
-      v.ty = my - ((my - v.ty) * nz) / v.z;
-      v.z = nz;
-      apply();
-    },
-    [apply],
-  );
-
-  const fit = useCallback(
-    (nodes: CNode[]) => {
-      const el = vp.current;
-      if (!el || !nodes.length) return;
-      let x0 = Infinity;
-      let y0 = Infinity;
-      let x1 = -Infinity;
-      let y1 = -Infinity;
-      for (const n of nodes) {
-        x0 = Math.min(x0, n.x);
-        y0 = Math.min(y0, n.y - (n.type === "text" ? 0 : 40));
-        x1 = Math.max(x1, n.x + n.w);
-        y1 = Math.max(y1, n.y + n.h);
+  const apply = useCallback(
+    (t = st.current.tab) => {
+      const v = t && views.current.get(t);
+      const w = t && worlds.current.get(t);
+      if (!t || !v || !w) return;
+      w.style.transform = `translate(${v.tx}px, ${v.ty}px) scale(${v.z})`;
+      // Labels keep a readable size, until far out where they shrink with the canvas.
+      w.style.setProperty("--inv", String(Math.min(1 / v.z, 8)));
+      if (t === st.current.tab && zoomLabel.current) zoomLabel.current.textContent = `${Math.round(v.z * 100)}%`;
+      scheduleLoad();
+      try {
+        localStorage.setItem(viewKey(t), JSON.stringify(v));
+      } catch {
+        /* full or unavailable */
       }
-      const W = el.clientWidth - 64;
-      const H = el.clientHeight - 64 - 44;
-      const z = Math.max(0.02, Math.min(1, W / (x1 - x0), H / (y1 - y0)));
-      view.current = { z, tx: 32 + (W - (x1 - x0) * z) / 2 - x0 * z, ty: 32 + (H - (y1 - y0) * z) / 2 - y0 * z };
-      apply();
     },
-    [apply],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scheduleLoad, p.artifactId],
   );
 
-  // Sections: the groups no other group holds, in the file's order.
-  const sections = useMemo(() => {
-    const gs = doc?.nodes.filter((n) => n.type === "group") ?? [];
-    return gs.filter((g) => !gs.some((o) => contains(o, g)));
-  }, [doc]);
-  const inSection = useCallback((g: CNode) => doc?.nodes.filter((n) => n === g || contains(g, n)) ?? [], [doc]);
+  const setView = (v: View, t = st.current.tab) => {
+    if (!t) return;
+    views.current.set(t, v);
+    apply(t);
+  };
 
-  // First look: where the viewer left it, else the first section, else everything.
-  useLayoutEffect(() => {
-    if (!doc || placed.current === p.artifactId) return;
-    placed.current = p.artifactId;
-    let saved: { z: number; tx: number; ty: number } | null = null;
-    try {
-      saved = JSON.parse(localStorage.getItem(viewKey) || "null");
-    } catch {
-      /* ignore */
+  const zoomAt = (nz: number, mx: number, my: number) => {
+    const v = st.current.tab && views.current.get(st.current.tab);
+    if (!v) return;
+    nz = Math.max(0.02, Math.min(4, nz));
+    setView({ z: nz, tx: mx - ((mx - v.tx) * nz) / v.z, ty: my - ((my - v.ty) * nz) / v.z });
+  };
+
+  const fit = (nodes: CNode[], t = st.current.tab) => {
+    const el = vp.current;
+    if (!el || !nodes.length) return setView({ z: 1, tx: 32, ty: 32 }, t);
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const n of nodes) {
+      x0 = Math.min(x0, n.x);
+      y0 = Math.min(y0, n.y - (n.type === "file" ? 40 : 0));
+      x1 = Math.max(x1, n.x + n.w);
+      y1 = Math.max(y1, n.y + n.h);
     }
-    if (saved && [saved.z, saved.tx, saved.ty].every(Number.isFinite) && saved.z > 0) {
-      view.current = saved;
-      apply();
-    } else fit(sections.length ? inSection(sections[0]) : doc.nodes);
-  }, [doc, p.artifactId, viewKey, apply, fit, sections, inSection]);
+    const W = el.clientWidth - 64;
+    const H = el.clientHeight - 64 - 44;
+    const z = Math.max(0.02, Math.min(1, W / (x1 - x0), H / (y1 - y0)));
+    setView({ z, tx: 32 + (W - (x1 - x0) * z) / 2 - x0 * z, ty: 32 + (H - (y1 - y0) * z) / 2 - y0 * z }, t);
+  };
 
-  useEffect(() => {
-    scheduleLoad();
-  }, [doc, scheduleLoad]);
+  // A tab opens where the viewer left it, else showing everything on it.
+  useLayoutEffect(() => {
+    if (!tab || !docs[tab]) return;
+    if (!views.current.has(tab)) {
+      let saved: View | null = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(viewKey(tab)) || "null");
+      } catch {
+        /* ignore */
+      }
+      if (saved && [saved.z, saved.tx, saved.ty].every(Number.isFinite) && saved.z > 0) setView(saved, tab);
+      else fit(docs[tab].nodes, tab);
+    } else apply(tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, docs]);
 
   useEffect(() => {
     const el = vp.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      const v = st.current.tab && views.current.get(st.current.tab);
+      if (!v) return;
       e.preventDefault();
       const k = e.deltaMode === 1 ? 16 : 1;
       if (e.ctrlKey || e.metaKey) {
         const r = el.getBoundingClientRect();
-        zoomAt(view.current.z * Math.exp(-e.deltaY * k * 0.0025), e.clientX - r.left, e.clientY - r.top);
-      } else {
-        view.current.tx -= e.deltaX * k;
-        view.current.ty -= e.deltaY * k;
-        apply();
-      }
+        zoomAt(v.z * Math.exp(-e.deltaY * k * 0.0025), e.clientX - r.left, e.clientY - r.top);
+      } else setView({ ...v, tx: v.tx - e.deltaX * k, ty: v.ty - e.deltaY * k });
     };
     const ro = new ResizeObserver(scheduleLoad);
     ro.observe(el);
@@ -287,14 +326,16 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
       el.removeEventListener("wheel", onWheel);
       ro.disconnect();
     };
-  }, [zoomAt, apply, scheduleLoad]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleLoad, !!tab]);
 
   // Drag pans; a click without a drag uses a page (or, off any page, gives the canvas back).
-  const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean; board: string | null } | null>(null);
+  const drag = useRef<{ x: number; y: number; v: View; moved: boolean; page: string | null } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || (e.target as Element).closest(".cv-ui, button, a, video")) return;
-    const board = (e.target as Element).closest<HTMLElement>(".cv-shield")?.dataset.board ?? null;
-    drag.current = { x: e.clientX, y: e.clientY, tx: view.current.tx, ty: view.current.ty, moved: false, board };
+    const v = st.current.tab && views.current.get(st.current.tab);
+    if (!v || e.button !== 0 || (e.target as Element).closest(".cv-ui, button, a, video")) return;
+    const page = (e.target as Element).closest<HTMLElement>(".cv-shield")?.dataset.page ?? null;
+    drag.current = { x: e.clientX, y: e.clientY, v: { ...v }, moved: false, page };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -304,19 +345,14 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
     const dy = e.clientY - d.y;
     if (!d.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
     d.moved = true;
-    view.current.tx = d.tx + dx;
-    view.current.ty = d.ty + dy;
-    apply();
+    setView({ ...d.v, tx: d.v.tx + dx, ty: d.v.ty + dy });
   };
   const onPointerUp = () => {
     const d = drag.current;
     drag.current = null;
     if (!d || d.moved) return;
-    setActive(d.board);
-    if (d.board) {
-      setLoaded((s) => (s.has(d.board!) ? s : new Set([...s, d.board!])));
-      setTimeout(() => frames.current.get(d.board!)?.focus(), 0);
-    }
+    setActive(d.page);
+    if (d.page) load([d.page]);
   };
 
   useEffect(() => {
@@ -327,92 +363,100 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const postTo = (f: HTMLIFrameElement | undefined, type: string, payload: Record<string, unknown> = {}) => {
-    // Sandboxed frames have an opaque origin, so "*" is the only valid target.
-    f?.contentWindow?.postMessage({ vitrine: 1, type, ...payload }, "*");
+  // Runs once the page's stage is ready, starting it if needed.
+  const whenReady = (key: string) =>
+    new Promise<void>((res) => {
+      if (ready.current.has(key)) return res();
+      waiters.current.set(key, [...(waiters.current.get(key) ?? []), res]);
+      load([key]);
+    });
+  const onPageReady = (key: string, title: string) => {
+    ready.current.add(key);
+    const t = title.trim().slice(0, 200);
+    if (t) setTitles((x) => (x[key] === t ? x : { ...x, [key]: t }));
+    // A page that starts while pinning joins in.
+    if (st.current.picking) stages.current.get(key)?.post("pick:start");
+    for (const m of queued.current.get(key) ?? []) (m.edit ? stages.current.get(key)?.postEdit : stages.current.get(key)?.post)?.(m.type, m.payload);
+    queued.current.delete(key);
+    for (const w of waiters.current.get(key) ?? []) w();
+    waiters.current.delete(key);
   };
-  const broadcast = (type: string, payload: Record<string, unknown> = {}) => {
-    for (const f of frames.current.values()) if (f.contentWindow && ready.current.has(f.contentWindow)) postTo(f, type, payload);
+  const sendTo = (key: string, edit: boolean, type: string, payload: Record<string, unknown>) => {
+    const s = stages.current.get(key);
+    if (s && ready.current.has(key)) return edit ? s.postEdit(type, payload) : s.post(type, payload);
+    queued.current.set(key, [...(queued.current.get(key) ?? []), { edit, type, payload }]);
+    load([key]);
   };
-  const sendTo = (id: string, type: string, payload: Record<string, unknown>) => {
-    const f = frames.current.get(id);
-    if (f?.contentWindow && ready.current.has(f.contentWindow)) return postTo(f, type, payload);
-    queued.current.set(id, [...(queued.current.get(id) ?? []), { type, payload }]);
-    setLoaded((s) => (s.has(id) ? s : new Set([...s, id])));
+  const broadcast = (edit: boolean, type: string, payload?: Record<string, unknown>) => {
+    for (const s of stages.current.values()) (edit ? s.postEdit : s.post)(type, payload);
   };
 
-  // Brings a page into view, wide enough to read.
-  const reveal = (n: CNode) => {
+  // Shows a page, on its tab, wide enough to read.
+  const reveal = (pg: Page) => {
     const el = vp.current;
     if (!el) return;
+    if (pg.tab !== st.current.tab) setTab(pg.tab);
+    const n = pg.node;
     const W = el.clientWidth;
     const H = el.clientHeight - 44;
-    const z = Math.max(view.current.z, Math.min(1, (0.8 * W) / n.w));
-    const tx = W / 2 - (n.x + n.w / 2) * z;
-    const ty = n.h * z < H - 80 ? H / 2 - (n.y + n.h / 2) * z : 48 - n.y * z;
-    view.current = { z, tx, ty };
-    apply();
+    const cur = views.current.get(pg.tab);
+    const z = Math.max(cur?.z ?? 0, Math.min(1, (0.8 * W) / n.w));
+    setView({ z, tx: W / 2 - (n.x + n.w / 2) * z, ty: n.h * z < H - 80 ? H / 2 - (n.y + n.h / 2) * z : 48 - n.y * z }, pg.tab);
+  };
+  // The page showing a file: on this tab if it has one.
+  const pageFor = (file: unknown) =>
+    typeof file === "string" ? (pagesRef.current.find((x) => x.tab === st.current.tab && x.node.file === file) ?? pagesRef.current.find((x) => x.node.file === file)) : undefined;
+  // The page an export or a click is about: the one in use, else the one nearest the middle of the screen.
+  const centralPage = () => {
+    const el = vp.current;
+    const t = st.current.tab;
+    const v = t && views.current.get(t);
+    if (st.current.active) return pagesRef.current.find((x) => x.key === st.current.active);
+    if (!el || !v) return undefined;
+    const cx = el.clientWidth / 2;
+    const cy = el.clientHeight / 2;
+    let best: Page | undefined;
+    let dist = Infinity;
+    for (const pg of pagesRef.current) {
+      if (pg.tab !== t) continue;
+      const n = pg.node;
+      const x = Math.max(v.tx + n.x * v.z, Math.min(cx, v.tx + (n.x + n.w) * v.z));
+      const y = Math.max(v.ty + n.y * v.z, Math.min(cy, v.ty + (n.y + n.h) * v.z));
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < dist) [best, dist] = [pg, d];
+    }
+    return best;
   };
 
-  useEffect(() => {
-    broadcast("theme", { theme: p.theme });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.theme]);
-  useEffect(() => {
-    if (p.host) broadcast("host", { host: p.host });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.host]);
-
-  useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      const d = e.data;
-      if (!d || d.vitrine !== 1 || !e.source) return;
-      let id: string | undefined;
-      for (const [k, f] of frames.current) if (f.contentWindow === e.source) id = k;
-      if (!id) return;
-      const f = frames.current.get(id);
-      const file = docRef.current?.nodes.find((n) => n.id === id)?.file ?? "";
-      switch (d.type) {
-        case "ready": {
-          ready.current.add(e.source);
-          postTo(f, "theme", { theme: cb.current.theme });
-          if (cb.current.host) postTo(f, "host", { host: cb.current.host });
-          if (pickingRef.current) postTo(f, "pick:start");
-          const title = typeof d.title === "string" ? d.title.trim().slice(0, 200) : "";
-          if (title) setTitles((t) => (t[id!] === title ? t : { ...t, [id!]: title }));
-          for (const m of queued.current.get(id) ?? []) postTo(f, m.type, m.payload);
-          queued.current.delete(id);
-          break;
-        }
-        case "pick:result":
-          if (!d.anchor || typeof d.anchor !== "object") break;
-          broadcast("pick:stop");
-          setPicking(false);
-          cb.current.onPick?.({ ...(d.anchor as Anchor), file });
-          break;
-        case "pick:cancel":
-          broadcast("pick:stop");
-          setPicking(false);
-          cb.current.onPickCancel?.();
-          break;
-        default:
-          if (typeof d.type === "string" && /^(comments|ui|dictation|tts):/.test(d.type)) {
-            const rid = d.rid;
-            // Anchors a page sends are on that page: it can't name another.
-            const req = d.anchor && typeof d.anchor === "object" ? { ...d, anchor: { ...d.anchor, file } } : d;
-            cb.current.onRequest?.(req as PageRequest, (value, error) => postTo(f, "reply", error ? { rid, error } : { rid, value }));
-          }
-      }
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, []);
+  // Prints the tab, a sheet per page, once every page on it has started.
+  const printTab = async (title: string) => {
+    const t = st.current.tab;
+    const keys = pagesRef.current.filter((x) => x.tab === t).map((x) => x.key);
+    if (!keys.length) throw new Error("there is no page on this canvas");
+    await Promise.race([Promise.all(keys.map(whenReady)), new Promise((_, no) => setTimeout(() => no(new Error("its pages are still loading")), 30_000))]);
+    const css = document.createElement("style");
+    css.textContent = "@page { size: A4 landscape; margin: 12mm; }";
+    document.head.appendChild(css);
+    document.body.classList.add("cv-printing");
+    const tabTitle = document.title;
+    document.title = title;
+    try {
+      // Let the print layout settle before the dialog takes its picture.
+      await new Promise((r) => setTimeout(r, 300));
+      window.print();
+    } finally {
+      document.title = tabTitle;
+      document.body.classList.remove("cv-printing");
+      css.remove();
+    }
+    return { clipped: false };
+  };
 
   useEffect(() => {
     const onChange = () => {
       const el = document.fullscreenElement;
-      const id = [...wraps.current].find(([, w]) => w === el)?.[0];
-      setFull(id ? { id, W: window.innerWidth, H: window.innerHeight } : null);
+      const key = [...wraps.current].find(([, w]) => w === el)?.[0];
+      setFull(key ? { key, W: window.innerWidth, H: window.innerHeight } : null);
     };
     document.addEventListener("fullscreenchange", onChange);
     window.addEventListener("resize", onChange);
@@ -422,10 +466,10 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
     };
   }, []);
 
-  const goFull = (id: string) => {
-    setLoaded((s) => (s.has(id) ? s : new Set([...s, id])));
+  const goFull = (key: string) => {
+    load([key]);
     wraps.current
-      .get(id)
+      .get(key)
       ?.requestFullscreen?.()
       .catch(() => {});
   };
@@ -439,149 +483,249 @@ export const CanvasStage = forwardRef<StageHandle, Props>(function CanvasStage(p
           setActive(null);
         }
         if (type === "pick:stop") setPicking(false);
-        if (type === "highlight") {
-          const a = payload.anchor as Anchor | undefined;
-          const n = a?.file ? docRef.current?.nodes.find((x) => x.type === "file" && x.file === a.file) : undefined;
-          if (n) {
-            reveal(n);
-            return sendTo(n.id, type, payload);
-          }
-        }
-        broadcast(type, payload);
+        const pg = type === "highlight" ? pageFor((payload.anchor as Anchor | undefined)?.file) : undefined;
+        if (!pg) return broadcast(false, type, payload);
+        reveal(pg);
+        sendTo(pg.key, false, type, payload);
       },
-      postEdit: () => {},
+      postEdit: (type, payload = {}) => {
+        if (type === "edit:undo") {
+          // The page changed last undoes its last change; its shorter list then drops it from the order.
+          const key = edited.current[edited.current.length - 1];
+          if (key) stages.current.get(key)?.postEdit(type, payload);
+          return;
+        }
+        const pg = type === "edit:highlight" ? pageFor(payload.file) : undefined;
+        if (!pg) return broadcast(true, type, payload);
+        reveal(pg);
+        sendTo(pg.key, true, type, payload);
+      },
       element: () => box.current,
-      exportPage: () => Promise.reject(new Error("canvases can't be exported yet")),
+      exportPage: async (format, opts) => {
+        if (format === "pdf") return printTab(opts.title);
+        const pg = centralPage();
+        if (!pg) throw new Error("there is no page on this canvas");
+        await whenReady(pg.key);
+        return stages.current.get(pg.key)!.exportPage(format, opts);
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [apply],
+    [],
   );
 
-  // A frame full screen keeps the page's own size, scaled to the screen. Pages much taller than the
-  // screen fit its width (at most 1.5×) and scroll inside.
-  const fullStyle = (n: CNode): React.CSSProperties | undefined => {
-    if (full?.id !== n.id) return undefined;
+  // Visual edits: every page edits itself; the viewer gets all their changes as one list.
+  const editing = !!p.edit;
+  useEffect(() => {
+    ops.current = new Map();
+    edited.current = [];
+  }, [editing]);
+  const editReady = useRef(false);
+  const pageEdits = useMemo(() => {
+    editReady.current = false;
+    const out = new Map<string, StageEdit>();
+    const e = p.edit;
+    if (!e) return out;
+    for (const pg of pages)
+      out.set(pg.key, {
+        accent: e.accent,
+        onReady: () => {
+          if (!editReady.current) e.onReady();
+          editReady.current = true;
+        },
+        onOps: (list) => {
+          const before = ops.current.get(pg.key)?.length ?? 0;
+          ops.current.set(pg.key, list);
+          if (list.length > before) edited.current.push(pg.key);
+          else if (list.length < before) {
+            const i = edited.current.lastIndexOf(pg.key);
+            if (i >= 0) edited.current.splice(i, 1);
+          }
+          e.onOps(pagesRef.current.flatMap((x) => ops.current.get(x.key) ?? []));
+        },
+        onError: e.onError,
+      });
+    return out;
+  }, [p.edit, pages]);
+
+  const onRequest = (pg: Page) => (d: PageRequest, reply: Parameters<NonNullable<StageProps["onRequest"]>>[1]) => {
+    // Anchors a page sends are on that page: it can't name another.
+    const req = d.anchor && typeof d.anchor === "object" ? { ...d, anchor: { ...d.anchor, file: pg.node.file } } : d;
+    cb.current.onRequest?.(req, reply);
+  };
+
+  const fullStyle = (n: CNode, key: string): React.CSSProperties | undefined => {
+    if (full?.key !== key) return undefined;
+    // Full screen keeps the page's own size, scaled to the screen. Pages much taller than the screen
+    // fit its width (at most 1.5×) and scroll inside.
     let s = Math.min(full.W / n.w, full.H / n.h);
     let h = n.h;
     if (s < 1 && s * n.w < full.W / 2) {
       s = Math.min(full.W / n.w, 1.5);
       h = full.H / s;
     }
-    return { width: n.w, height: h, transform: `scale(${s})`, transformOrigin: "0 0", left: (full.W - n.w * s) / 2, top: Math.max(0, (full.H - h * s) / 2), inset: "auto" };
+    return { "--fs-l": `${(full.W - n.w * s) / 2}px`, "--fs-t": `${Math.max(0, (full.H - h * s) / 2)}px`, "--fs-h": `${h}px`, "--fs-s": s } as React.CSSProperties;
   };
 
-  const byId = useMemo(() => new Map(doc?.nodes.map((n) => [n.id, n])), [doc]);
-
-  return (
-    <div className={`stage cv ${picking ? "cv-picking" : ""}`} ref={box}>
-      <div className="cv-vp" ref={vp} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => (drag.current = null)}>
-        <div className="cv-world" ref={world}>
-          {doc && <Edges doc={doc} byId={byId} />}
-          {doc?.nodes.map((n) => {
-            const style = { left: n.x, top: n.y, width: n.w, height: n.h, ...(n.color ? { "--c": n.color } : {}) } as React.CSSProperties;
-            if (n.type === "group")
-              return (
-                <div
-                  key={n.id}
-                  className={`cv-node cv-group ${n.color ? "cv-colored" : ""}`}
-                  style={{ ...style, ...(n.background && p.url ? { backgroundImage: `url("${src(n.background)}")`, backgroundSize: n.backgroundStyle === "repeat" ? "auto" : n.backgroundStyle === "ratio" ? "contain" : "cover", backgroundRepeat: n.backgroundStyle === "repeat" ? "repeat" : "no-repeat", backgroundPosition: "center" } : {}) }}
-                >
-                  {n.label && <div className="cv-label">{n.label}</div>}
-                </div>
-              );
-            if (n.type === "text")
-              return (
-                <div key={n.id} className={`cv-node cv-text ${n.color ? "cv-colored" : ""}`} style={style}>
-                  <Markdown src={n.text ?? ""} />
-                </div>
-              );
-            if (n.type === "link")
-              return (
-                <div key={n.id} className="cv-node cv-card" style={style}>
-                  {/^https?:\/\//i.test(n.url ?? "") ? (
-                    <a href={n.url} target="_blank" rel="noopener noreferrer">
-                      {n.url}
-                    </a>
-                  ) : (
-                    n.url
-                  )}
-                </div>
-              );
-            const kind = fileKind(n.file!);
-            const title = titles[n.id] || baseName(n.file!);
-            if (kind === "image") return <img key={n.id} className="cv-node cv-img" style={style} src={src(n.file!)} alt={baseName(n.file!)} draggable={false} />;
-            if (kind === "video") return <video key={n.id} className="cv-node cv-img" style={style} src={src(n.file!)} controls />;
-            if (kind === "other")
-              return (
-                <div key={n.id} className="cv-node cv-card" style={style}>
-                  <FileText />
-                  <a href={src(n.file!)} target="_blank" rel="noopener noreferrer">
-                    {n.file}
-                  </a>
-                </div>
-              );
+  const shields = !picking && !editing;
+  const view = (t: string) => {
+    const doc = docs[t];
+    const byId = new Map(doc.nodes.map((n) => [n.id, n]));
+    // On paper, pages go in reading order.
+    const order = new Map(
+      doc.nodes
+        .filter((n) => n.type === "file")
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+        .map((n, i) => [n.id, i]),
+    );
+    return (
+      <div
+        key={t}
+        className={`cv-world ${t === tab ? "cv-current" : ""}`}
+        hidden={t !== tab}
+        ref={(el) => {
+          if (el) worlds.current.set(t, el);
+          else worlds.current.delete(t);
+        }}
+      >
+        <Edges doc={doc} byId={byId} />
+        {doc.nodes.map((n) => {
+          const style = { left: n.x, top: n.y, width: n.w, height: n.h, ...(n.color ? { "--c": n.color } : {}) } as React.CSSProperties;
+          if (n.type === "group")
             return (
-              <div key={n.id} className={`cv-node cv-board ${active === n.id ? "cv-active" : ""}`} style={style}>
-                <div className="cv-strip">
-                  <span className="truncate" title={n.file}>
-                    {title}
-                  </span>
-                  <button type="button" className="cv-full" onClick={() => goFull(n.id)} aria-label={`Show ${title} full screen`} title="Full screen">
-                    <Maximize2 />
-                  </button>
-                </div>
-                <div
-                  className="cv-frame"
-                  ref={(el) => {
-                    if (el) wraps.current.set(n.id, el);
-                    else wraps.current.delete(n.id);
-                  }}
-                >
-                  {loaded.has(n.id) && p.url ? (
-                    <iframe
-                      ref={(el) => {
-                        if (el) frames.current.set(n.id, el);
-                        else frames.current.delete(n.id);
-                      }}
-                      src={src(n.file!)}
-                      title={title}
-                      sandbox={SANDBOX}
-                      allow="clipboard-write; fullscreen"
-                      style={fullStyle(n)}
-                    />
-                  ) : (
-                    <div className="cv-ph">{title}</div>
-                  )}
-                  <div className="cv-shield" data-board={n.id} title="Click to use this page" />
-                </div>
+              <div
+                key={n.id}
+                className={`cv-node cv-group ${n.color ? "cv-colored" : ""}`}
+                style={{
+                  ...style,
+                  ...(n.background && src(n.background)
+                    ? {
+                        backgroundImage: `url("${src(n.background)}")`,
+                        backgroundSize: n.backgroundStyle === "repeat" ? "auto" : n.backgroundStyle === "ratio" ? "contain" : "cover",
+                        backgroundRepeat: n.backgroundStyle === "repeat" ? "repeat" : "no-repeat",
+                        backgroundPosition: "center",
+                      }
+                    : {}),
+                }}
+              >
+                {n.label && <div className="cv-label">{n.label}</div>}
               </div>
             );
-          })}
-        </div>
+          if (n.type === "text")
+            return (
+              <div key={n.id} className={`cv-node cv-text ${n.color ? "cv-colored" : ""}`} style={style}>
+                <Markdown src={n.text ?? ""} />
+              </div>
+            );
+          if (n.type === "link")
+            return (
+              <div key={n.id} className="cv-node cv-card" style={style}>
+                {/^https?:\/\//i.test(n.url ?? "") ? (
+                  <a href={n.url} target="_blank" rel="noopener noreferrer">
+                    {n.url}
+                  </a>
+                ) : (
+                  n.url
+                )}
+              </div>
+            );
+          const kind = fileKind(n.file!);
+          if (kind === "image") return <img key={n.id} className="cv-node cv-img" style={style} src={src(n.file!) ?? undefined} alt={baseName(n.file!)} draggable={false} />;
+          if (kind === "video") return <video key={n.id} className="cv-node cv-img" style={style} src={src(n.file!) ?? undefined} controls />;
+          if (kind === "other")
+            return (
+              <div key={n.id} className="cv-node cv-card" style={style}>
+                <FileText />
+                <a href={src(n.file!) ?? undefined} target="_blank" rel="noopener noreferrer">
+                  {n.file}
+                </a>
+              </div>
+            );
+          const key = `${t}#${n.id}`;
+          const pg = pages.find((x) => x.key === key)!;
+          const title = titles[key] || baseName(n.file!);
+          const s = Math.min(1, PRINT_W / n.w, PRINT_H / n.h);
+          return (
+            <div
+              key={n.id}
+              className={`cv-node cv-board ${active === key ? "cv-active" : ""}`}
+              style={{ ...style, "--w": `${n.w}px`, "--h": `${n.h}px`, "--print-s": s, "--print-w": `${n.w * s}px`, "--print-h": `${n.h * s}px`, order: order.get(n.id) } as React.CSSProperties}
+            >
+              <div className="cv-strip">
+                <span className="truncate" title={n.file}>
+                  {title}
+                </span>
+                <button type="button" className="cv-full" onClick={() => goFull(key)} aria-label={`Show ${title} full screen`} title="Full screen">
+                  <Maximize2 />
+                </button>
+              </div>
+              <div
+                className="cv-frame"
+                style={fullStyle(n, key)}
+                ref={(el) => {
+                  if (el) wraps.current.set(key, el);
+                  else wraps.current.delete(key);
+                }}
+              >
+                {loaded.has(key) ? (
+                  <FrameStage
+                    ref={stageRef(key)}
+                    url={src(n.file!)}
+                    theme={p.theme}
+                    host={p.host}
+                    edit={pageEdits.get(key) ?? null}
+                    onReady={(title) => onPageReady(key, title)}
+                    onPick={(a) => {
+                      broadcast(false, "pick:stop");
+                      setPicking(false);
+                      cb.current.onPick?.({ ...a, file: n.file });
+                    }}
+                    onPickCancel={() => {
+                      broadcast(false, "pick:stop");
+                      setPicking(false);
+                      cb.current.onPickCancel?.();
+                    }}
+                    onRequest={onRequest(pg)}
+                  />
+                ) : (
+                  <div className="cv-ph">{title}</div>
+                )}
+                {shields && <div className="cv-shield" data-page={key} title="Click to use this page" />}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      {!doc && (
-        <div className="stage-loading">{err ? <p className="faint">Couldn’t open this canvas: {err}</p> : <span className="spinner" />}</div>
+    );
+  };
+
+  return (
+    <div className={`stage cv ${picking ? "cv-picking" : ""} ${tabs.length > 1 ? "cv-with-tabs" : ""}`} ref={box}>
+      {tabs.length > 1 && (
+        <nav className="tabs cv-tabs" role="tablist" aria-label="Canvases">
+          {tabs.map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
+              {canvasLabel(t)}
+            </button>
+          ))}
+        </nav>
       )}
-      {doc && (
+      <div className="cv-vp" ref={vp} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => (drag.current = null)}>
+        {tabs.filter((t) => docs[t]).map(view)}
+      </div>
+      {!tab && <div className="stage-loading">{err ? <p className="faint">Couldn’t open this canvas: {err}</p> : <span className="spinner" />}</div>}
+      {tab && (
         <div className="cv-ui">
-          <nav className="cv-sections" aria-label="Sections">
-            {sections.map((g) => (
-              <button key={g.id} type="button" className="btn btn-ghost btn-sm" onClick={() => fit(inSection(g))}>
-                {g.label || "Section"}
-              </button>
-            ))}
-          </nav>
           <div className="cv-zoom">
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom out" onClick={() => zoomAt(view.current.z / 1.25, vp.current!.clientWidth / 2, vp.current!.clientHeight / 2)}>
+            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom out" onClick={() => zoomAt((views.current.get(tab)?.z ?? 1) / 1.25, vp.current!.clientWidth / 2, vp.current!.clientHeight / 2)}>
               <Minus />
             </button>
             <span ref={zoomLabel} className="cv-pct">
               100%
             </span>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom in" onClick={() => zoomAt(view.current.z * 1.25, vp.current!.clientWidth / 2, vp.current!.clientHeight / 2)}>
+            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Zoom in" onClick={() => zoomAt((views.current.get(tab)?.z ?? 1) * 1.25, vp.current!.clientWidth / 2, vp.current!.clientHeight / 2)}>
               <Plus />
             </button>
-            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Fit everything" title="Fit everything" onClick={() => fit(doc.nodes)}>
+            <button type="button" className="btn btn-ghost btn-icon btn-sm" aria-label="Fit everything" title="Fit everything" onClick={() => fit(docs[tab]?.nodes ?? [])}>
               <Scan />
             </button>
           </div>
@@ -602,6 +746,7 @@ function Edges({ doc, byId }: { doc: Doc; byId: Map<string, CNode> }) {
     const dy = b.y + b.h / 2 - (a.y + a.h / 2);
     return Math.abs(dx) * (a.h + b.h) > Math.abs(dy) * (a.w + b.w) ? (dx > 0 ? "right" : "left") : dy > 0 ? "bottom" : "top";
   };
+  if (!doc.edges.length) return null;
   return (
     <svg className="cv-edges" aria-hidden="true">
       <defs>

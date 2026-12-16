@@ -3,7 +3,7 @@
 ## Entry document (detected per version)
 
 1. `index.html` → served as is (most common, most control).
-2. `index.canvas` (or a single root `.canvas`) → a canvas: several pages side by side (see below).
+2. `.canvas` files at the root → a canvas: several pages side by side, one tab per file (see below).
 3. `App.jsx`, `App.tsx`, `index.jsx`, `main.tsx` → React: the default export is rendered (see `react`).
 4. A `.md` file (`index.md` first) → rendered as a styled document (see `markdown`).
 5. A single `.svg` → shown centered on a neutral canvas.
@@ -14,10 +14,11 @@ Default to a **single self-contained `index.html`**. Split into files only when 
 ## Canvas: several pages side by side
 
 For screens to compare (phone / tablet / desktop, options A/B/C, the flow of an app), publish each
-screen as its own HTML file and lay them out in `index.canvas`, a [JSON Canvas](https://jsoncanvas.org/spec/1.0/)
-file. The viewer draws the board (pan, zoom, sections) and runs every page live in its own frame at
-the size you give it, so `@media` queries, `vh` and `position: fixed` work per page. Comments pin
-to elements inside each page, and each page has a full-screen button.
+screen as its own HTML file and lay them out in a [JSON Canvas](https://jsoncanvas.org/spec/1.0/)
+file. The viewer draws the board (pan, zoom) and runs every page live at the size you give it, so
+`@media` queries, `vh` and `position: fixed` work per page. Comments, visual editing, full screen
+and the page's own runtime work in each page as on a single page; PNG export saves the page in use,
+PDF prints the canvas with a sheet per page.
 
 ```json
 {"nodes": [
@@ -33,7 +34,9 @@ to elements inside each page, and each page has a full-screen button.
   relative to the artifact root. A page's label is its `<title>`.
 - `text` nodes: Markdown. Without `color` it is plain text (use `#` headings, 72px, for titles);
   with `color` (`"1"`–`"6"` or a hex) it is a sticky note. Body text is 18px: size nodes to fit.
-- `group` nodes: top-level groups are the sections the viewer jumps between; the first one opens.
+- `group` nodes: labelled frames around related nodes.
+- Several `.canvas` files at the root are tabs: `index.canvas` first, then by name. A leading number
+  orders them and is not shown (`1 Home.canvas`, `2 Search.canvas` → tabs "Home", "Search").
 - Leave ~40px above each page for its label, and space between pages.
 - Each page is a full self-contained document (its own `<head>`, `/_kit/kit.css`, scripts).
 

@@ -22,7 +22,8 @@ func TestDetectEntry(t *testing.T) {
 		{[]string{"report.html", "style.css"}, "report.html", KindHTML},
 		{[]string{"index.canvas", "a.canvas", "boards/a.html"}, "index.canvas", KindCanvas},
 		{[]string{"Design.canvas", "boards/a.html", "notes.md"}, "Design.canvas", KindCanvas},
-		{[]string{"a.canvas", "b.canvas", "notes.md"}, "notes.md", KindMarkdown},
+		{[]string{"b.canvas", "a.canvas", "notes.md"}, "a.canvas", KindCanvas},
+		{[]string{"boards/a.canvas", "notes.md"}, "notes.md", KindMarkdown},
 		{[]string{"index.html", "index.canvas"}, "index.html", KindHTML},
 	}
 	for _, c := range cases {
@@ -189,7 +190,7 @@ func TestCanvasPage(t *testing.T) {
 		{"id":"p","type":"file","file":"img/a b.png","x":2000,"y":0,"width":100,"height":100},
 		{"id":"l","type":"link","url":"javascript:alert(1)","x":3000,"y":0,"width":100,"height":100}
 	]}`)
-	out := string(CanvasPage("Board", src))
+	out := string(CanvasPage("Board", []CanvasDoc{{Label: "Overview", Src: src}}))
 	for _, want := range []string{"<h2>Phone &amp; tablet</h2>", "<strong>bold</strong>", `<a href="./boards/Main.html">Main</a>`, `<img src="./img/a b.png"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("canvas page misses %q:\n%s", want, out)
@@ -202,7 +203,25 @@ func TestCanvasPage(t *testing.T) {
 	if i, j := strings.Index(out, "Title"), strings.Index(out, "Main.html"); i > j {
 		t.Errorf("reading order: title at %d, board at %d", i, j)
 	}
-	if !strings.Contains(string(CanvasPage("x", []byte("{"))), "not valid JSON Canvas") {
+	if !strings.Contains(string(CanvasPage("x", []CanvasDoc{{Label: "x", Src: []byte("{")}})), "not valid JSON Canvas") {
 		t.Errorf("invalid JSON shows an error page")
+	}
+}
+
+func TestCanvasFiles(t *testing.T) {
+	got := CanvasFiles([]string{"10 Admin.canvas", "2 Search.canvas", "index.canvas", "b/c.canvas", "notes.md", "1 Home.CANVAS"})
+	want := []string{"index.canvas", "1 Home.CANVAS", "2 Search.canvas", "10 Admin.canvas"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("CanvasFiles = %q, want %q", got, want)
+	}
+	for in, want := range map[string]string{"index.canvas": "Overview", "2 Search.canvas": "Search", "03-flow.canvas": "flow", "2024.canvas": "2024", "Admin.canvas": "Admin"} {
+		if got := CanvasLabel(in); got != want {
+			t.Errorf("CanvasLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// Several canvases: one section each, named after its tab.
+	out := string(CanvasPage("x", []CanvasDoc{{Label: "Home", Src: []byte(`{"nodes":[]}`)}, {Label: "Search", Src: []byte(`{"nodes":[]}`)}}))
+	if !strings.Contains(out, "<h2>Home</h2>") || !strings.Contains(out, "<h2>Search</h2>") {
+		t.Errorf("tabs are sections: %s", out)
 	}
 }

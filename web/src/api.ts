@@ -312,8 +312,9 @@ export const api = {
   version: (id: string, n: number | string) => request<VersionDetail>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}`),
   fileText: (id: string, n: number | string, path: string) =>
     request<string>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { raw: true }),
-  fileBytes: (id: string, n: number | string, path: string) =>
-    request<ArrayBuffer>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { bytes: true }),
+  // draft: an editor's unsaved live edit of the file, if any.
+  fileBytes: (id: string, n: number | string, path: string, draft = false) =>
+    request<ArrayBuffer>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}${draft ? "?draft=1" : ""}`, { bytes: true }),
   visualEdit: (id: string, b: { base_version: string; ops: VisualOp[]; message?: string }) =>
     request<PublishResult>(`/api/artifacts/${enc(id)}/visual-edit`, { body: b }),
   restoreVersion: (id: string, n: number | string) =>

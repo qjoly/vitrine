@@ -33,22 +33,19 @@ func DetectEntry(paths []string) (entry, kind string) {
 	if set["index.html"] {
 		return "index.html", KindHTML
 	}
-	byExt := map[string][]string{}
-	for _, p := range paths {
-		if !strings.Contains(p, "/") {
-			ext := strings.ToLower(path.Ext(p))
-			byExt[ext] = append(byExt[ext], p)
-		}
-	}
-	if set["index.canvas"] {
-		return "index.canvas", KindCanvas
-	}
-	if c := byExt[".canvas"]; len(c) == 1 {
+	if c := CanvasFiles(paths); len(c) > 0 {
 		return c[0], KindCanvas
 	}
 	for _, e := range reactEntries {
 		if set[e] {
 			return e, KindReact
+		}
+	}
+	byExt := map[string][]string{}
+	for _, p := range paths {
+		if !strings.Contains(p, "/") {
+			ext := strings.ToLower(path.Ext(p))
+			byExt[ext] = append(byExt[ext], p)
 		}
 	}
 	for _, ext := range []string{".jsx", ".tsx"} {
