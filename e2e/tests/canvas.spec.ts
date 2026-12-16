@@ -110,5 +110,9 @@ test("a canvas runs its pages side by side, and every viewer feature reaches the
   await page.getByRole("dialog", { name: /^Review/ }).getByRole("button", { name: "Save as new version" }).click();
   await expect.poll(async () => (await api.get(a.id)).version.number).toBe(2);
   expect(await api.file(a.id, 2, "screens/desktop.html")).toContain("<h2>Pay here</h2>");
+
+  // In lists, a canvas shows its cover: the first page of its first tab.
+  await page.goto("/");
+  await expect(page.locator(".acard", { hasText: "Checkout screens" }).first().locator(".thumb iframe")).toHaveAttribute("src", /\/screens\/phone\.html$/);
   expect(errors).toEqual([]);
 });
