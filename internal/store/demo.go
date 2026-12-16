@@ -13,6 +13,7 @@ var backdated = [][2]string{
 	{"artifact_shares", "created_at"}, {"comments", "created_at"}, {"comments", "updated_at"}, {"comments", "resolved_at"},
 	{"kv", "updated_at"}, {"db_docs", "updated_at"}, {"db_rules", "updated_at"}, {"favorites", "created_at"},
 	{"artifact_views", "viewed_at"}, {"follows", "created_at"}, {"notifications", "created_at"}, {"audit_log", "at"},
+	{"spaces", "created_at"}, {"spaces", "updated_at"}, {"space_members", "created_at"},
 }
 
 // Backdate moves every timestamp written since `since` to `at`, so a seeded history

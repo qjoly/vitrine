@@ -13,7 +13,7 @@ import (
 
 const maxReadPaths = 32
 
-// moreTools: files of a version, following and favorites.
+// moreTools: files of a version, following, favorites and spaces.
 func (s *Server) moreTools() []*tool {
 	svc := s.svc
 	return []*tool{
@@ -129,6 +129,34 @@ func (s *Server) moreTools() []*tool {
 					return nil, err
 				}
 				return jsonResult(map[string]any{"favorite": on}, ""), nil
+			}),
+		},
+		{
+			Name: "list_spaces", Title: "List spaces",
+			Description: "List the team spaces the user belongs to (admins see all), with their role in each. Members of a space get access to every artifact in it: viewer, editor, or manager (editor on artifacts, and manages members). " +
+				"Use a space id with publish_artifact `space` or list_artifacts `space`.",
+			Schema:      obj(props{}),
+			Annotations: readOnly,
+			Handler: bind(func(ctx context.Context, a *app.Actor, _ struct{}) (*result, error) {
+				spaces, err := svc.Spaces(ctx, a)
+				if err != nil {
+					return nil, err
+				}
+				out := make([]map[string]any, 0, len(spaces))
+				for _, sp := range spaces {
+					m := map[string]any{"id": sp.ID, "name": sp.Name, "role": sp.Role}
+					if sp.Description != "" {
+						m["description"] = sp.Description
+					}
+					if sp.Icon != "" {
+						m["icon"] = sp.Icon
+					}
+					out = append(out, m)
+				}
+				if len(out) == 0 {
+					return &result{Text: "The user is in no space."}, nil
+				}
+				return jsonResult(out, ""), nil
 			}),
 		},
 	}

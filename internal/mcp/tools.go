@@ -113,6 +113,9 @@ func compact(a *app.ArtifactDTO) map[string]any {
 	if a.IsTemplate {
 		m["is_template"] = true
 	}
+	if a.Space != nil {
+		m["space"] = map[string]any{"id": a.Space.ID, "name": a.Space.Name}
+	}
 	return m
 }
 
@@ -212,17 +215,18 @@ func (s *Server) defineTools() []*tool {
 				"query":  str("Text to search in titles, descriptions and tags."),
 				"filter": enum("Which artifacts (default all).", "all", "mine", "shared", "org", "favorites", "recent", "templates"),
 				"tag":    str("Only artifacts with this tag."),
+				"space":  str("Only artifacts in this space (id from list_spaces), or none for personal ones."),
 				"limit":  num("Max results (default 30, max 100)."),
 			}),
 			Annotations: readOnly,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
-				Query, Filter, Tag string
-				Limit              int
+				Query, Filter, Tag, Space string
+				Limit                     int
 			}) (*result, error) {
 				if in.Limit <= 0 || in.Limit > 100 {
 					in.Limit = 30
 				}
-				items, next, err := svc.List(ctx, a, app.ListInput{Filter: in.Filter, Query: in.Query, Tag: in.Tag, Limit: in.Limit})
+				items, next, err := svc.List(ctx, a, app.ListInput{Filter: in.Filter, Query: in.Query, Tag: in.Tag, Space: in.Space, Limit: in.Limit})
 				if err != nil {
 					return nil, err
 				}
@@ -279,7 +283,7 @@ func (s *Server) defineTools() []*tool {
 		},
 		{
 			Name: "publish_artifact", Title: "Publish artifact",
-			Description: "Create an artifact (omit id) or publish a new version of one (id + base_version). `content` is a shortcut for a single file at `path` (default index.html); use `files` for several files or binaries (encoding base64). mode patch (default) keeps files you do not list; replace drops them. New artifacts are private unless visibility is given; only change visibility when the user asks. Read guide topics pages and design before your first publish. Returns the URL to give the user and the version id to use as the next base_version.",
+			Description: "Create an artifact (omit id) or publish a new version of one (id + base_version). `content` is a shortcut for a single file at `path` (default index.html); use `files` for several files or binaries (encoding base64). mode patch (default) keeps files you do not list; replace drops them. New artifacts are private unless visibility is given; only change visibility when the user asks. Read guide topics pages and design before your first publish. `space` (id from list_spaces) puts it in a team space whose members get access; \"none\" takes it out; only when the user asks. Returns the URL to give the user and the version id to use as the next base_version.",
 			Schema: obj(props{
 				"id":           str("Artifact id to update; omit to create a new artifact."),
 				"base_version": str("Id of the live version you are replacing (from your last result). Required when id is given."),
@@ -288,6 +292,7 @@ func (s *Server) defineTools() []*tool {
 				"icon":         str("A single emoji."),
 				"tags":         strList("1-3 short lowercase tags."),
 				"visibility":   enum("Who can open it. Default private.", "private", "org", "public"),
+				"space":        str("Space id to put the artifact in (see list_spaces), or none to take it out of its space."),
 				"content":      str("Content of a single file (see path)."),
 				"path":         str("Path for content; default index.html (App.jsx for React, index.md for Markdown)."),
 				"files": map[string]any{"type": "array", "description": "Files to write.", "items": obj(props{
@@ -307,6 +312,7 @@ func (s *Server) defineTools() []*tool {
 				Icon        *string         `json:"icon"`
 				Tags        *[]string       `json:"tags"`
 				Visibility  *string         `json:"visibility"`
+				Space       *string         `json:"space"`
 				Content     string          `json:"content"`
 				Path        string          `json:"path"`
 				Files       []fileArg       `json:"files"`
@@ -338,6 +344,9 @@ func (s *Server) defineTools() []*tool {
 					if in.Visibility != nil {
 						ci.Visibility = *in.Visibility
 					}
+					if in.Space != nil && *in.Space != "none" {
+						ci.Space = *in.Space
+					}
 					d, err := svc.Create(ctx, a, ci)
 					if err != nil {
 						return nil, err
@@ -347,12 +356,23 @@ func (s *Server) defineTools() []*tool {
 				if in.Mode != "" && in.Mode != "patch" && in.Mode != "replace" {
 					return nil, app.BadRequest("mode must be patch or replace")
 				}
-				d, _, err := svc.Publish(ctx, a, in.ID, app.PublishInput{
-					BaseVersion: rawString(in.BaseVersion), Files: files, Remove: in.Remove, Replace: in.Mode == "replace", Message: in.Message,
-					Meta: app.PatchInput{Title: in.Title, Description: in.Description, Icon: in.Icon, Tags: in.Tags, Visibility: in.Visibility},
-				})
-				if err != nil {
-					return nil, err
+				meta := app.PatchInput{Title: in.Title, Description: in.Description, Icon: in.Icon, Tags: in.Tags, Visibility: in.Visibility}
+				var d *app.ArtifactDTO
+				if len(files) > 0 || len(in.Remove) > 0 || in.Space == nil || !meta.Empty() {
+					if d, _, err = svc.Publish(ctx, a, in.ID, app.PublishInput{
+						BaseVersion: rawString(in.BaseVersion), Files: files, Remove: in.Remove, Replace: in.Mode == "replace", Message: in.Message, Meta: meta,
+					}); err != nil {
+						return nil, err
+					}
+				}
+				if in.Space != nil {
+					to := *in.Space
+					if to == "none" {
+						to = ""
+					}
+					if d, err = svc.MoveToSpace(ctx, a, in.ID, to); err != nil {
+						return nil, err
+					}
 				}
 				return jsonResult(compact(d), publishedHint(d, false)), nil
 			}),

@@ -28,12 +28,13 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 |---|---|---|
 | `guide` | `{topic?}` | No topic → index. Topics: pages, design, kit, runtime, react, markdown, dataviz, diagrams, editorial, slides, workflow |
 | `whoami` | `{}` | Current user, instance URLs |
-| `list_artifacts` | `{query?, filter?: all\|mine\|shared\|org\|favorites\|recent\|templates, tag?, limit?}` | Find existing work before creating duplicates |
+| `list_artifacts` | `{query?, filter?: all\|mine\|shared\|org\|favorites\|recent\|templates, tag?, space?, limit?}` | Find existing work before creating duplicates. `space`: a space id, or `none` for personal ones |
+| `list_spaces` | `{}` | Team spaces the user belongs to, with their role. Space members get access to every artifact in it |
 | `get_artifact` | `{id}` | Metadata, current version, files, url |
 | `read_artifact` | `{id, path?, version?, offset?, limit?}` | File content (default entry file, current version). `offset`/`limit` in lines for big files |
 | `list_files` | `{id, version?}` | Files of a version with `size`, `content_type`, `sha256`, and the `entry` |
 | `read_file` | `{id, path \| paths, version?, offset?, limit?, max_bytes?, byte_offset?}` | Text as text, pictures as images, other files as base64; `paths` reads up to 32 files whole |
-| `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line |
+| `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?, space?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line. `space` = space id (`none` takes it out), only when asked: needs owner + editor of the space |
 | `edit_artifact` | `{id, base_version, path?, edits: [{old_text, new_text}], message?}` | Exact string replacement, applied in order, each `old_text` must match once |
 | `restore_version` | `{id, version}` | Creates a new version from an old one |
 | `delete_artifact` | `{id}` | Moves to trash. Only when the user explicitly asks |

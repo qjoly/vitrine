@@ -165,6 +165,9 @@ func (s *Store) DeleteUser(ctx context.Context, id, newOwner string) error {
 		if _, err := q.Exec(ctx, `UPDATE versions SET author_id = ? WHERE author_id = ?`, newOwner, id); err != nil {
 			return err
 		}
+		if _, err := q.Exec(ctx, `DELETE FROM space_members WHERE principal_type = 'user' AND principal = ?`, id); err != nil {
+			return err
+		}
 		_, err := q.Exec(ctx, `DELETE FROM users WHERE id = ?`, id)
 		return err
 	})
@@ -206,7 +209,8 @@ func (s *Store) Groups(ctx context.Context) ([]string, error) {
 		}
 	}
 	rows.Close()
-	rows, err = s.q().Query(ctx, `SELECT DISTINCT principal FROM artifact_shares WHERE principal_type = 'group'`)
+	rows, err = s.q().Query(ctx, `SELECT DISTINCT principal FROM artifact_shares WHERE principal_type = 'group'
+		UNION SELECT DISTINCT principal FROM space_members WHERE principal_type = 'group'`)
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ import (
 
 type ListInput struct {
 	Filter, Query, Tag, Sort, Cursor string
+	Space                            string // "", "none" or a space id
 	Limit                            int
 }
 
@@ -21,10 +22,15 @@ func (s *Service) List(ctx context.Context, actor *Actor, in ListInput) ([]*Arti
 	if actor.User == nil {
 		return nil, "", Unauthorized()
 	}
+	if in.Space != "" && in.Space != "none" {
+		if _, _, err := s.loadSpace(ctx, actor, in.Space, false); err != nil {
+			return nil, "", err
+		}
+	}
 	offset, _ := strconv.Atoi(in.Cursor)
 	arts, more, err := s.Store.ListArtifacts(ctx, store.ListParams{
 		UserID: actor.User.ID, Groups: actor.User.Groups, Guest: actor.User.IsGuest(), Filter: in.Filter, Query: in.Query,
-		Tag: in.Tag, Sort: in.Sort, Limit: in.Limit, Offset: offset,
+		Tag: in.Tag, Space: in.Space, Sort: in.Sort, Limit: in.Limit, Offset: offset,
 	})
 	if err != nil {
 		return nil, "", err
@@ -49,6 +55,7 @@ type CreateInput struct {
 	Files       map[string][]byte
 	Message     string
 	Label       string
+	Space       string // space id, "" for none
 }
 
 func (s *Service) checkVisibility(ctx context.Context, v string) error {
@@ -108,8 +115,17 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 	if in.Title = strings.TrimSpace(in.Title); in.Title == "" {
 		in.Title = GuessTitle(in.Files)
 	}
+	if in.Space != "" {
+		_, role, err := s.loadSpace(ctx, actor, in.Space, false)
+		if err != nil {
+			return nil, err
+		}
+		if spaceRank(role) < spaceRank("editor") && !actor.User.IsAdmin() {
+			return nil, Forbidden("creating in this space needs editor access to it")
+		}
+	}
 	a := &store.Artifact{
-		ID: in.ID, OwnerID: actor.User.ID, Title: clip(in.Title, 200), Description: clip(in.Description, 2000), Icon: in.Icon,
+		ID: in.ID, OwnerID: actor.User.ID, SpaceID: in.Space, Title: clip(in.Title, 200), Description: clip(in.Description, 2000), Icon: in.Icon,
 		Tags: normalizeTags(in.Tags), Visibility: in.Visibility, IsTemplate: in.IsTemplate,
 	}
 	nv := s.newVersion(actor, in.Files)
@@ -117,7 +133,11 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
 		return nil, err
 	}
-	s.Audit(ctx, actor, "artifact.create", "artifact", a.ID, a.Title, nil)
+	var details map[string]any
+	if a.SpaceID != "" {
+		details = map[string]any{"space": a.SpaceID}
+	}
+	s.Audit(ctx, actor, "artifact.create", "artifact", a.ID, a.Title, details)
 	return s.View(ctx, actor, a)
 }
 
@@ -144,7 +164,8 @@ type PatchInput struct {
 	IsTemplate  *bool
 }
 
-func (in PatchInput) empty() bool {
+// Empty reports a patch that changes nothing.
+func (in PatchInput) Empty() bool {
 	return in.Title == nil && in.Description == nil && in.Icon == nil && in.Tags == nil && in.Visibility == nil && in.IsTemplate == nil
 }
 
@@ -273,7 +294,7 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 				Extra:   map[string]any{"current_version": map[string]any{"id": cur.ID, "number": cur.Number}}}
 		}
 	}
-	if len(in.Files) == 0 && len(in.Remove) == 0 && !in.Meta.empty() {
+	if len(in.Files) == 0 && len(in.Remove) == 0 && !in.Meta.Empty() {
 		return s.metaOnly(ctx, actor, a, role, in.Meta)
 	}
 	done, err := s.liveHold(ctx, a)
@@ -287,7 +308,7 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 	if err != nil {
 		return nil, nil, err
 	}
-	if !in.Meta.empty() {
+	if !in.Meta.Empty() {
 		fresh, err := s.Store.Artifact(ctx, a.ID)
 		if err != nil {
 			return nil, nil, err

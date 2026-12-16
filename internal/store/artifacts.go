@@ -21,20 +21,21 @@ type Artifact struct {
 	CurrentVersionID string
 	VersionCount     int
 	ForkedFrom       string
+	SpaceID          string // "" when personal
 	CreatedAt        int64
 	UpdatedAt        int64
 	DeletedAt        int64
 }
 
 const artifactCols = `a.id, a.owner_id, a.title, a.description, a.icon, a.tags_json, a.visibility, a.is_template, a.kind,
-	a.current_version_id, a.version_count, a.forked_from, a.created_at, a.updated_at, a.deleted_at`
+	a.current_version_id, a.version_count, a.forked_from, COALESCE(a.space_id, ''), a.created_at, a.updated_at, a.deleted_at`
 
 func scanArtifact(r scanner) (*Artifact, error) {
 	var a Artifact
 	var tags string
 	var tpl int
 	err := r.Scan(&a.ID, &a.OwnerID, &a.Title, &a.Description, &a.Icon, &tags, &a.Visibility, &tpl, &a.Kind,
-		&a.CurrentVersionID, &a.VersionCount, &a.ForkedFrom, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt)
+		&a.CurrentVersionID, &a.VersionCount, &a.ForkedFrom, &a.SpaceID, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -52,9 +53,9 @@ func insertArtifact(ctx context.Context, q db.Q, a *Artifact) error {
 	if a.Visibility == "" {
 		a.Visibility = "private"
 	}
-	_, err := q.Exec(ctx, `INSERT INTO artifacts (id, owner_id, title, description, icon, tags_json, visibility, is_template, kind, forked_from, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.ID, a.OwnerID, a.Title, a.Description, a.Icon, jsonList(a.Tags), a.Visibility, boolInt(a.IsTemplate), KindOrHTML(a.Kind), a.ForkedFrom, a.CreatedAt, a.UpdatedAt)
+	_, err := q.Exec(ctx, `INSERT INTO artifacts (id, owner_id, title, description, icon, tags_json, visibility, is_template, kind, forked_from, space_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.ID, a.OwnerID, a.Title, a.Description, a.Icon, jsonList(a.Tags), a.Visibility, boolInt(a.IsTemplate), KindOrHTML(a.Kind), a.ForkedFrom, nullable(a.SpaceID), a.CreatedAt, a.UpdatedAt)
 	return err
 }
 
@@ -165,6 +166,7 @@ type ListParams struct {
 	Filter string // all | mine | shared | org | favorites | recent | templates | trash
 	Query  string
 	Tag    string
+	Space  string // "" any, "none" personal only, or a space id
 	Sort   string // updated | created | title
 	Limit  int
 	Offset int
@@ -182,6 +184,13 @@ func shareMatch(userID string, groups []string) (string, []any) {
 	return `EXISTS (SELECT 1 FROM artifact_shares s WHERE s.artifact_id = a.id AND (` + cond + `))`, args
 }
 
+// memberMatch is shareMatch or membership of the artifact's space.
+func memberMatch(userID string, groups []string) (string, []any) {
+	share, args := shareMatch(userID, groups)
+	cond, cargs := principalCond("m.", userID, groups)
+	return `(` + share + ` OR EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = a.space_id AND ` + cond + `))`, append(args, cargs...)
+}
+
 // ListArtifacts returns one page plus whether more rows exist.
 func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, bool, error) {
 	var where []string
@@ -195,11 +204,12 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 		order = "LOWER(a.title) ASC"
 	}
 	share, shareArgs := shareMatch(p.UserID, p.Groups)
-	access := `(a.owner_id = ? OR a.visibility IN ('org', 'public') OR ` + share + `)`
+	member, memberArgs := memberMatch(p.UserID, p.Groups)
+	access := `(a.owner_id = ? OR a.visibility IN ('org', 'public') OR ` + member + `)`
 	if p.Guest {
-		access = `(a.owner_id = ? OR ` + share + `)`
+		access = `(a.owner_id = ? OR ` + member + `)`
 	}
-	accessArgs := append([]any{p.UserID}, shareArgs...)
+	accessArgs := append([]any{p.UserID}, memberArgs...)
 
 	switch p.Filter {
 	case "mine":
@@ -240,6 +250,13 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 		like := "%" + q + "%"
 		where = append(where, "(LOWER(a.title) LIKE ? OR LOWER(a.description) LIKE ? OR LOWER(a.tags_json) LIKE ?)")
 		args = append(args, like, like, like)
+	}
+	switch p.Space {
+	case "":
+	case "none":
+		where = append(where, "a.space_id IS NULL")
+	default:
+		where, args = append(where, "a.space_id = ?"), append(args, p.Space)
 	}
 	if p.Tag != "" {
 		b, _ := json.Marshal(strings.ToLower(p.Tag))
@@ -419,10 +436,10 @@ func (s *Store) OpenCommentCounts(ctx context.Context, ids []string) (map[string
 }
 
 func (s *Store) Tags(ctx context.Context, userID string, groups []string) (map[string]int, error) {
-	share, shareArgs := shareMatch(userID, groups)
-	args := append([]any{userID}, shareArgs...)
+	member, memberArgs := memberMatch(userID, groups)
+	args := append([]any{userID}, memberArgs...)
 	rows, err := s.q().Query(ctx, `SELECT a.tags_json FROM artifacts a WHERE a.deleted_at = 0 AND a.tags_json <> '[]' AND a.is_template = 0
-		AND (a.owner_id = ? OR `+share+`)`, args...)
+		AND (a.owner_id = ? OR `+member+`)`, args...)
 	if err != nil {
 		return nil, err
 	}

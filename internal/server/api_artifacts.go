@@ -51,7 +51,7 @@ func (s *Server) listArtifacts(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	items, next, err := s.svc.List(r.Context(), actorOf(r), app.ListInput{
-		Filter: q.Get("filter"), Query: q.Get("q"), Tag: q.Get("tag"), Sort: q.Get("sort"), Cursor: q.Get("cursor"), Limit: limit,
+		Filter: q.Get("filter"), Query: q.Get("q"), Tag: q.Get("tag"), Space: q.Get("space"), Sort: q.Get("sort"), Cursor: q.Get("cursor"), Limit: limit,
 	})
 	if err != nil {
 		return err
@@ -73,6 +73,7 @@ func (s *Server) createArtifact(w http.ResponseWriter, r *http.Request) error {
 		Visibility  string      `json:"visibility"`
 		Files       []fileInput `json:"files"`
 		Message     string      `json:"message"`
+		SpaceID     string      `json:"space_id"`
 	}
 	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
 		return err
@@ -82,7 +83,7 @@ func (s *Server) createArtifact(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a, err := s.svc.Create(r.Context(), actorOf(r), app.CreateInput{Title: in.Title, Description: in.Description, Icon: in.Icon,
-		Tags: in.Tags, Visibility: in.Visibility, Files: files, Message: in.Message})
+		Tags: in.Tags, Visibility: in.Visibility, Files: files, Message: in.Message, Space: in.SpaceID})
 	if err != nil {
 		return err
 	}

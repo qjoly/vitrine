@@ -12,14 +12,14 @@ const (
 	maxCopyFiles  = 6
 )
 
-// copySource loads an artifact to copy from. Guests may only copy from artifacts shared with them.
+// copySource loads an artifact to copy from. Guests may only copy from artifacts shared with them or in their spaces.
 func (s *Service) copySource(ctx context.Context, actor *Actor, id string) (*store.Artifact, error) {
 	a, role, err := s.Load(ctx, actor, id, "viewer")
 	if err != nil {
 		return nil, err
 	}
 	if actor.User.IsGuest() && role == "viewer" && a.Visibility == "public" {
-		roles, err := s.Store.ShareRoles(ctx, []string{a.ID}, actor.User.ID, actor.User.Groups)
+		roles, err := s.memberRoles(ctx, []string{a.ID}, actor.User)
 		if err != nil {
 			return nil, err
 		}

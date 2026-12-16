@@ -46,7 +46,7 @@ deploy/                 docker-compose, Helm chart
 
 users, sessions, api_tokens, oauth_clients, oauth_codes, artifacts, artifact_shares,
 versions, version_files, blobs (content-addressed sha256, stored in DB), comments, kv,
-favorites, artifact_views, audit_log, settings.
+favorites, artifact_views, audit_log, settings, spaces, space_members (`artifacts.space_id`, nullable).
 
 Timestamps are unix ms in DB and RFC 3339 strings in JSON.
 
@@ -79,6 +79,7 @@ type Artifact = {
   owner: UserRef; role: "owner" | "editor" | "viewer";
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
+  space?: { id: string; name: string }; // only when the caller can see the space
   favorite: boolean; comment_count: number; // open threads
   viewer_count?: number; // signed-in people who opened it, owner excluded; owner and editors only
   created_at: string; updated_at: string; deleted_at: string | null;
@@ -86,6 +87,11 @@ type Artifact = {
 };
 type FileEntry = { path: string; size: number; content_type: string };
 type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
+type Space = { id: string; name: string; description: string; icon: string;
+  role: "viewer" | "editor" | "manager" | ""; // the caller's membership ("" for admins outside it)
+  can_manage: boolean; created_by: UserRef; created_at: string; updated_at: string;
+  members?: SpaceMember[] }; // GET /api/spaces/{id} only
+type SpaceMember = { type: "user" | "group"; principal: string; role: "viewer" | "editor" | "manager"; user?: UserRef };
 type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number }; // file: the canvas page it is on
 type Comment = {
   id: string; parent_id: string | null; body: string; anchor: Anchor | null;
@@ -117,9 +123,10 @@ Tokens & connected apps
   `DELETE /api/tokens/{id}`
 
 Artifacts
-- `GET /api/artifacts?filter=all|mine|shared|org|favorites|recent|templates|trash&q=&tag=&sort=updated|created|title&limit=&cursor=`
-  → `{items: Artifact[], next_cursor: string|null}`. `all` = everything the caller can open.
-- `POST /api/artifacts {title, description?, icon?, tags?, visibility?, files: FileInput[], message?}` → 201 `Artifact`
+- `GET /api/artifacts?filter=all|mine|shared|org|favorites|recent|templates|trash&q=&tag=&space=<id>|none&sort=updated|created|title&limit=&cursor=`
+  → `{items: Artifact[], next_cursor: string|null}`. `all` = everything the caller can open. `space` narrows to a
+  space (404 when the caller cannot see it) or to personal artifacts (`none`).
+- `POST /api/artifacts {title, description?, icon?, tags?, visibility?, files: FileInput[], message?, space_id?}` → 201 `Artifact`
 - `POST /api/artifacts/import` multipart (`file`: .zip/.html/.md/.jsx/.tsx/.svg, `title?`) → 201 `Artifact`
 - `GET /api/artifacts/{id}` → `Artifact & {files: FileEntry[]}`
 - `PATCH /api/artifacts/{id} {title?, description?, icon?, tags?, visibility?, is_template?}` → `Artifact`
@@ -150,6 +157,8 @@ Artifacts
 - `PUT|DELETE /api/artifacts/{id}/favorite` → 204
 - `GET /api/artifacts/{id}/shares` → `Share[]`; `POST /api/artifacts/{id}/shares {type, principal, role}`
   (`principal` = email for users, name for groups) → `Share`; `DELETE /api/artifacts/{id}/shares/{type}/{principal}` → 204
+- `PUT /api/artifacts/{id}/space {space_id: string | null}` → `Artifact`. Moving in needs the artifact's owner and
+  editor+ on the space; moving out (`null`), the owner or a manager of the current space. Admins may do both.
 - `GET /api/artifacts/{id}/events` → SSE: `version` (`{artifact, version}`), `meta` (`Artifact`),
   `comment` (`Comment`), `kv` (`{scope, key}`)
 - `GET /api/artifacts/{id}/comments?resolved=true` → `Comment[]` (threads, replies nested)
@@ -174,6 +183,21 @@ Artifacts
 - `PATCH /api/comments/{id} {body?, resolved?}` → `Comment`; `DELETE /api/comments/{id}` → 204
 - `GET /api/artifacts/{id}/data?scope=shared|mine|all` → `KVEntry[]`; `DELETE /api/artifacts/{id}/data?scope=&key=` → 204
 - `GET /api/tags` → `{tag, count}[]`; `GET /api/users/search?q=` → `UserRef[]`; `GET /api/groups` → `string[]`
+
+Spaces (shared containers of artifacts; an artifact is in zero or one space)
+- `GET /api/spaces` → `Space[]`: the caller's spaces (by user or group), every space for admins
+- `POST /api/spaces {name, description?, icon?}` → 201 `Space` (not guests; the creator becomes manager)
+- `GET /api/spaces/{id}` → `Space` with `members`; 404 for non-members (admins excepted)
+- `PATCH /api/spaces/{id} {name?, description?, icon?}` → `Space`; `DELETE /api/spaces/{id}` → 204: its artifacts
+  leave the space and stay with their owners (managers and admins)
+- `PUT /api/spaces/{id}/members {type, principal, role}` (`principal` = email for users, name for groups; upsert) →
+  `SpaceMember`; `DELETE /api/spaces/{id}/members/{type}/{principal}` → 204 (managers and admins; anyone may remove
+  themselves). Removing or demoting the last manager → 409 `conflict`.
+
+Access: a member gets `viewer`/`editor`/`editor` (for `viewer`/`editor`/`manager`) on every artifact of the space.
+The role on an artifact is owner, else the best of explicit shares and space membership, else `viewer` for
+`org`/`public` visibility. Guests reach a space only as members (user or group) and never manage one. Spaces change
+no visibility: nothing becomes public through them.
 
 OAuth consent (used by the SPA route `/oauth/consent`)
 - `GET /api/oauth/authorize?{query of /oauth/authorize}` → `{client_name, redirect_uri, scope}`
@@ -315,7 +339,7 @@ Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Ti
 loopback and link-local addresses are refused after DNS resolution, redirects are not followed, and failures
 (network, 5xx, 429) are retried twice; the last status shows in Settings.
 
-Guests (`role: guest`) see only what is shared with them (plus public links), cannot create or fork artifacts,
+Guests (`role: guest`) see only what is shared with them or in their spaces (plus public links), cannot create or fork artifacts or spaces,
 cannot list users or groups, and get no emails. `default_role` in admin settings applies to new accounts.
 
 The parent must check `event.source === iframe.contentWindow`.
@@ -325,7 +349,7 @@ The parent must check `event.source === iframe.contentWindow`.
 `POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
-`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`,
+`list_files`, `read_file`, `follow_artifact`, `favorite_artifact`, `list_spaces`,
 `edit_artifact`, `delete_artifact`, `share_artifact`, `list_versions`, `read_comments`, `read_all_comments`,
 `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
 `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`, `db_whoami`,

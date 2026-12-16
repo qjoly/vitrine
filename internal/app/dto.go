@@ -67,6 +67,7 @@ type ArtifactDTO struct {
 	Version      *VersionDTO  `json:"version"`
 	VersionCount int          `json:"version_count"`
 	ForkedFrom   *ArtifactRef `json:"forked_from"`
+	Space        *SpaceRef    `json:"space,omitempty"` // only when the viewer can see the space
 	Favorite     bool         `json:"favorite"`
 	CommentCount int          `json:"comment_count"`
 	ViewerCount  *int         `json:"viewer_count,omitempty"` // owner and editors only
@@ -78,10 +79,11 @@ type ArtifactDTO struct {
 	Files        []FileDTO    `json:"files,omitempty"`
 }
 
-// broadcast drops editor-only fields before d goes to everyone watching the artifact.
+// broadcast drops editor-only and viewer-specific fields before d goes to everyone watching the artifact.
 func (d *ArtifactDTO) broadcast() *ArtifactDTO {
 	c := *d
 	c.ViewerCount = nil
+	c.Space = nil
 	return &c
 }
 
