@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Anchor, VisualOp } from "../../api";
 import { SANDBOX } from "../../lib/viewTokens";
+import { CanvasStage } from "./CanvasStage";
 import type { PageRequest, Reply } from "./pageBridge";
 
 export type StageHandle = {
@@ -17,7 +18,7 @@ type Frame = { url: string; loaded: boolean };
 export type StageEdit = { accent: string; onReady: () => void; onOps: (ops: VisualOp[]) => void; onError: () => void };
 type ExportJob = { url: string; done: (clipped: boolean) => void; fail: (e: Error) => void };
 
-type Props = {
+export type StageProps = {
   url: string | null;
   theme: "light" | "dark";
   onReady?: (title: string) => void;
@@ -27,11 +28,17 @@ type Props = {
   host?: Record<string, unknown>;
   onRequest?: (d: PageRequest, reply: Reply) => void;
   edit?: StageEdit | null;
+  // A canvas artifact: its pages side by side, each in its own stage.
+  canvas?: { artifactId: string; version: number };
   children?: React.ReactNode;
 };
 
+export const Stage = forwardRef<StageHandle, StageProps>(function Stage(props, ref) {
+  return props.canvas ? <CanvasStage ref={ref} {...props} {...props.canvas} /> : <FrameStage ref={ref} {...props} />;
+});
+
 // Hosts the sandboxed artifact iframe and crossfades between URLs (versions).
-export const Stage = forwardRef<StageHandle, Props>(function Stage({ url, theme, onReady, onPick, onPickCancel, host, onRequest, edit, children }, ref) {
+export const FrameStage = forwardRef<StageHandle, StageProps>(function FrameStage({ url, theme, onReady, onPick, onPickCancel, host, onRequest, edit, children }, ref) {
   const [frames, setFrames] = useState<Frame[]>([]);
   const refs = useRef(new Map<string, HTMLIFrameElement>());
   const box = useRef<HTMLDivElement>(null);

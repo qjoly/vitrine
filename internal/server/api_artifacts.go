@@ -311,9 +311,20 @@ func (s *Server) getVersion(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) getVersionFile(w http.ResponseWriter, r *http.Request) error {
-	f, data, _, err := s.svc.ReadFile(r.Context(), actorOf(r), r.PathValue("id"), r.PathValue("n"), r.PathValue("path"))
+	f, data, v, err := s.svc.ReadFile(r.Context(), actorOf(r), r.PathValue("id"), r.PathValue("n"), r.PathValue("path"))
 	if err != nil {
 		return err
+	}
+	cache := "private, max-age=3600"
+	// draft=1: the unsaved live edit of the file, for editors previewing it (as the content origin does).
+	if r.URL.Query().Get("draft") != "" {
+		cache = "no-store"
+		if a, err := s.store.Artifact(r.Context(), v.ArtifactID); err == nil {
+			draft, _ := s.svc.LiveDraft(r.Context(), a, actorOf(r).User, v.ID)
+			if d, ok := draft[f.Path]; ok {
+				data = d
+			}
+		}
 	}
 	ct := f.ContentType
 	if strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "image/svg") {
@@ -322,7 +333,7 @@ func (s *Server) getVersionFile(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Cache-Control", cache)
 	_, err = w.Write(data)
 	return err
 }

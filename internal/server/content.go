@@ -237,6 +237,21 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		case render.KindSVG:
 			page(render.SVGPage(a.Title, v.Entry))
 			return
+		case render.KindCanvas:
+			// The viewer draws the canvases itself; opened alone (new tab, embed), they list what is on them.
+			files, _ := s.store.Files(r.Context(), v.ID)
+			names := make([]string, 0, len(files))
+			for _, f := range files {
+				names = append(names, f.Path)
+			}
+			var docs []render.CanvasDoc
+			for _, p := range render.CanvasFiles(names) {
+				if _, data, err := readFile(p); err == nil {
+					docs = append(docs, render.CanvasDoc{Label: render.CanvasLabel(p), Src: data})
+				}
+			}
+			page(render.CanvasPage(a.Title, docs))
+			return
 		}
 		p = v.Entry
 	}

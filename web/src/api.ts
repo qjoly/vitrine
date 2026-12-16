@@ -21,11 +21,13 @@ export type VersionSummary = {
   client: string;
   size: number;
   file_count: number;
+  entry?: string;
+  kind?: ArtifactKind;
   created_at: string;
 };
 export type Visibility = "private" | "org" | "public";
 export type Role = "owner" | "editor" | "viewer";
-export type ArtifactKind = "html" | "react" | "markdown" | "svg" | "files";
+export type ArtifactKind = "html" | "react" | "markdown" | "svg" | "files" | "canvas";
 export type Artifact = {
   id: string;
   title: string;
@@ -54,7 +56,8 @@ export type FileEntry = { path: string; size: number; content_type: string };
 export type ArtifactDetail = Artifact & { files: FileEntry[] };
 export type VersionDetail = VersionSummary & { files: FileEntry[] };
 export type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
-export type Anchor = { selector: string; text: string; x?: number; y?: number };
+// file: the canvas board the anchor is on, for canvases.
+export type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number };
 export type Comment = {
   id: string;
   parent_id: string | null;
@@ -309,8 +312,9 @@ export const api = {
   version: (id: string, n: number | string) => request<VersionDetail>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}`),
   fileText: (id: string, n: number | string, path: string) =>
     request<string>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { raw: true }),
-  fileBytes: (id: string, n: number | string, path: string) =>
-    request<ArrayBuffer>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}`, { bytes: true }),
+  // draft: an editor's unsaved live edit of the file, if any.
+  fileBytes: (id: string, n: number | string, path: string, draft = false) =>
+    request<ArrayBuffer>(`/api/artifacts/${enc(id)}/versions/${enc(String(n))}/files/${path.split("/").map(enc).join("/")}${draft ? "?draft=1" : ""}`, { bytes: true }),
   visualEdit: (id: string, b: { base_version: string; ops: VisualOp[]; message?: string }) =>
     request<PublishResult>(`/api/artifacts/${enc(id)}/visual-edit`, { body: b }),
   restoreVersion: (id: string, n: number | string) =>

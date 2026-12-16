@@ -133,6 +133,7 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	if in.Anchor != nil && c.ParentID == "" {
 		in.Anchor.Selector = clip(in.Anchor.Selector, 1000)
 		in.Anchor.Text = clip(in.Anchor.Text, 500)
+		in.Anchor.File = clip(in.Anchor.File, 1024)
 		b, _ := json.Marshal(in.Anchor)
 		c.AnchorJSON = string(b)
 	}

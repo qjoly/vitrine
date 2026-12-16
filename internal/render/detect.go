@@ -15,6 +15,8 @@ const (
 	KindMarkdown = "markdown"
 	KindSVG      = "svg"
 	KindFiles    = "files"
+	// KindCanvas is a JSON Canvas (jsoncanvas.org): pages and pictures laid out on a board.
+	KindCanvas = "canvas"
 )
 
 var reactEntries = []string{
@@ -30,6 +32,9 @@ func DetectEntry(paths []string) (entry, kind string) {
 	}
 	if set["index.html"] {
 		return "index.html", KindHTML
+	}
+	if c := CanvasFiles(paths); len(c) > 0 {
+		return c[0], KindCanvas
 	}
 	for _, e := range reactEntries {
 		if set[e] {
@@ -104,6 +109,9 @@ var contentTypes = map[string]string{
 
 func ContentType(p string) string {
 	ext := strings.ToLower(path.Ext(p))
+	if ext == ".canvas" {
+		return "application/json"
+	}
 	if ct, ok := contentTypes[ext]; ok {
 		return ct
 	}

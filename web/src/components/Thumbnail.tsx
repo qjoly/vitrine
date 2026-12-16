@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Artifact } from "../api";
+import { api, type Artifact } from "../api";
+import { pagesOf, parseCanvas } from "../lib/canvas";
 import { gradientFor, gradientForDark } from "../lib/hash";
 import { useTheme } from "../lib/theme";
 import { SANDBOX, viewUrl } from "../lib/viewTokens";
@@ -8,13 +9,15 @@ import { ArtifactIcon } from "./ArtifactBits";
 const VW = 1280;
 const VH = 800;
 
-// Lazily renders a live, scaled-down, non-interactive preview of an artifact.
+// Lazily renders a live, scaled-down, non-interactive preview of an artifact. A canvas shows its
+// cover: the first page of its first tab, at that page's width.
 export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [scale, setScale] = useState(0.25);
+  const [width, setWidth] = useState(VW / 4);
+  const [cover, setCover] = useState<{ file: string; w: number } | null>(null);
   const { theme } = useTheme();
 
   useEffect(() => {
@@ -30,7 +33,7 @@ export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
       { rootMargin: "200px" },
     );
     io.observe(el);
-    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / VW));
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     ro.observe(el);
     return () => {
       io.disconnect();
@@ -42,8 +45,16 @@ export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
     if (!visible) return;
     let alive = true;
     setLoaded(false);
-    viewUrl(a.id)
-      .then((u) => alive && setUrl(u))
+    const canvas = a.kind === "canvas" && a.version?.entry;
+    Promise.all([
+      viewUrl(a.id),
+      canvas ? api.fileBytes(a.id, a.version.number, canvas).then((b) => pagesOf(parseCanvas(JSON.parse(new TextDecoder().decode(b))))[0] ?? null) : null,
+    ])
+      .then(([u, page]) => {
+        if (!alive) return;
+        setCover(page ? { file: page.file!, w: page.w } : null);
+        setUrl(u);
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -51,6 +62,8 @@ export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
   }, [visible, a.id, a.version?.id]);
 
   const bg = theme === "dark" ? gradientForDark(a.id) : gradientFor(a.id);
+  const vw = cover?.w ?? VW;
+  const scale = width / vw;
 
   return (
     <div ref={box} className="thumb" style={{ background: bg }}>
@@ -61,14 +74,14 @@ export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
       </div>
       {url && (
         <iframe
-          src={url}
+          src={cover ? url + cover.file.split("/").map(encodeURIComponent).join("/") : url}
           title=""
           aria-hidden="true"
           tabIndex={-1}
           loading="lazy"
           sandbox={SANDBOX}
           className={loaded ? "ready" : ""}
-          style={{ width: VW, height: VH, transform: `scale(${scale})` }}
+          style={{ width: vw, height: (vw * VH) / VW, transform: `scale(${scale})` }}
           onLoad={() => setTimeout(() => setLoaded(true), 350)}
         />
       )}

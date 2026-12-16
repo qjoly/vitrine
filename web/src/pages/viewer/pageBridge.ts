@@ -38,7 +38,8 @@ function toAnchor(x: unknown): Anchor | null {
   const o = x as Record<string, unknown>;
   if (typeof o.selector !== "string" || !o.selector) return null;
   const unit = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5);
-  return { selector: o.selector.slice(0, 1000), text: typeof o.text === "string" ? o.text.slice(0, 500) : "", x: unit(o.x), y: unit(o.y) };
+  const file = typeof o.file === "string" && o.file ? o.file.slice(0, 1024) : undefined;
+  return { selector: o.selector.slice(0, 1000), text: typeof o.text === "string" ? o.text.slice(0, 500) : "", file, x: unit(o.x), y: unit(o.y) };
 }
 
 const validText = (t: string) => t.trim() !== "" && new TextEncoder().encode(t).length <= 4096;

@@ -95,6 +95,7 @@ type ShareDTO struct {
 type Anchor struct {
 	Selector string   `json:"selector"`
 	Text     string   `json:"text"`
+	File     string   `json:"file,omitempty"` // the canvas board it is on, for canvases
 	X        *float64 `json:"x,omitempty"`
 	Y        *float64 `json:"y,omitempty"`
 }

@@ -111,7 +111,8 @@ export default function Viewer() {
   const latest = a?.version?.number ?? 0;
   const viewing = pinned ?? latest;
   const isOld = !!pinned && pinned !== latest;
-  const canVisual = canEdit && !anon && !isOld && !a?.deleted_at && (a?.kind === "html" || a?.kind === "markdown");
+  const isCanvas = a?.kind === "canvas";
+  const canVisual = canEdit && !anon && !isOld && !a?.deleted_at && (a?.kind === "html" || a?.kind === "markdown" || isCanvas);
   const stale = !!edit && !!a && a.version.id !== edit.version.id;
   // Editors with the code open preview unsaved live edits.
   const draft = panel === "code" && canEdit && !isOld;
@@ -741,6 +742,7 @@ export default function Viewer() {
           ref={stage}
           url={edit ? edit.url : url && draft && draftRev ? `${url}?draft=${draftRev}` : url}
           edit={stageEdit}
+          canvas={a && isCanvas ? { artifactId: a.id, version: viewing } : undefined}
           theme={theme}
           onPick={(anchor) => {
             setPicked(anchor);

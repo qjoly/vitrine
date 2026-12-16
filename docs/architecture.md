@@ -37,6 +37,10 @@ deploy/                 docker-compose, Helm chart
 - `token` = `base64url(json payload) "." base64url(hmac)`; payload `{a: artifactId, v: versionId,
   u: userId|"" , e: unixExpiry, m: embed?}`. Relative URLs inside a multi-file artifact keep the token.
 - HTML files get the boot config + runtime injected right after `<head>`.
+- Canvas artifacts (root `.canvas` files, JSON Canvas, one tab each): the viewer reads them through the API and runs
+  every page on them in its own stage (`/c/{token}/<file>`, same token), so pinning, highlights, visual edits, theme and
+  page requests reach each page; anchors from a page get its `file`. PNG export asks the page in use, PDF prints the
+  tab from the viewer, a sheet per page. Opened alone, `/c/{token}/` lists the canvases.
 
 ## Data model (SQL, portable SQLite/Postgres)
 
@@ -71,7 +75,7 @@ type VersionSummary = {
 type Artifact = {
   id: string; title: string; description: string; icon: string; // emoji or ""
   tags: string[]; visibility: "private" | "org" | "public"; is_template: boolean;
-  kind: "html" | "react" | "markdown" | "svg" | "files"; // detected entry type
+  kind: "html" | "react" | "markdown" | "svg" | "files" | "canvas"; // detected entry type
   owner: UserRef; role: "owner" | "editor" | "viewer";
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
@@ -82,7 +86,7 @@ type Artifact = {
 };
 type FileEntry = { path: string; size: number; content_type: string };
 type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
-type Anchor = { selector: string; text: string; x?: number; y?: number };
+type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number }; // file: the canvas page it is on
 type Comment = {
   id: string; parent_id: string | null; body: string; anchor: Anchor | null;
   version: { id: string; number: number } | null; author: UserRef;
@@ -127,7 +131,7 @@ Artifacts
 - `POST /api/artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?}` → `{artifact, version}`
 - `GET /api/artifacts/{id}/versions` → `VersionSummary[]` (newest first)
 - `GET /api/artifacts/{id}/versions/{n}` → `VersionSummary & {files: FileEntry[]}` (`n` = number or id)
-- `GET /api/artifacts/{id}/versions/{n}/files/{path...}` → raw bytes
+- `GET /api/artifacts/{id}/versions/{n}/files/{path...}[?draft=1]` → raw bytes (`draft`: the editor's unsaved live edit, if any)
 - `POST /api/artifacts/{id}/versions/{n}/restore` → `{artifact, version}`
 - `POST /api/artifacts/{id}/fork {title?}` → 201 `Artifact`
 - `POST /api/artifacts/{id}/assets/copy {from, ids?: string[] | paths?: string[]}` (1-10, editor on `id`) →

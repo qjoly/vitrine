@@ -1574,3 +1574,355 @@
     display: none;
   }
 }
+
+/* Canvas (JSON Canvas): a pannable board of pages, notes and pictures. */
+.stage.cv {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: var(--canvas);
+}
+.cv-tabs {
+  flex: none;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--surface);
+}
+.cv-tabs button {
+  white-space: nowrap;
+}
+/* the viewer's hints sit below the tabs */
+.cv-with-tabs > .stage-hint {
+  top: 53px;
+}
+.cv-vp {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* clip, not hidden: focusing or revealing an element must not scroll the canvas off its coordinates */
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.cv-vp:active {
+  cursor: grabbing;
+}
+.cv-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  --inv: 1;
+}
+.cv-node {
+  position: absolute;
+  box-sizing: border-box;
+}
+.cv-node.cv-colored {
+  --tint: color-mix(in srgb, var(--c) 18%, var(--surface));
+}
+.cv-group {
+  border: 2px solid color-mix(in srgb, var(--c, var(--ink)) 22%, transparent);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--c, var(--ink)) 3%, transparent);
+}
+.cv-label {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  padding-bottom: 6px;
+  transform: scale(var(--inv));
+  transform-origin: 0 100%;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.cv-text {
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.45;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cv-text.cv-colored {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+  box-shadow: var(--shadow-md);
+}
+.cv-text > :first-child {
+  margin-top: 0;
+}
+.cv-text > :last-child {
+  margin-bottom: 0;
+}
+.cv-text h1 {
+  font-size: 72px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.cv-text h2 {
+  font-size: 48px;
+  line-height: 1.15;
+}
+.cv-text h3 {
+  font-size: 32px;
+}
+.cv-text p,
+.cv-text ul,
+.cv-text ol,
+.cv-text blockquote {
+  margin: 0 0 0.6em;
+}
+.cv-text a {
+  color: var(--accent);
+}
+.cv-text code {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.9em;
+}
+.cv-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 18px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.cv-card svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.cv-img {
+  object-fit: contain;
+}
+.cv-strip {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: calc(100% / var(--inv));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  transform: scale(var(--inv));
+  transform-origin: 0 100%;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.cv-strip .truncate {
+  flex: 1;
+  min-width: 0;
+}
+.cv-full {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.cv-full:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.cv-full:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cv-full svg {
+  width: 13px;
+  height: 13px;
+}
+.cv-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-sm);
+}
+.cv-frame > .stage {
+  position: absolute;
+  inset: 0;
+  /* its own stacking context, so the shield above it stays above its frames */
+  z-index: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.cv-ph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--faint);
+  font-size: 32px;
+  text-align: center;
+}
+.cv-shield {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.cv-board:hover .cv-frame {
+  box-shadow: 0 0 0 calc(2px * var(--inv)) color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.cv-active .cv-frame {
+  box-shadow: 0 0 0 calc(3px * var(--inv)) var(--accent);
+}
+.cv-active .cv-shield,
+.cv-picking .cv-shield {
+  display: none;
+}
+.cv-frame:fullscreen {
+  background: #000;
+  box-shadow: none;
+  border-radius: 0;
+}
+.cv-frame:fullscreen > .stage {
+  inset: auto;
+  left: var(--fs-l);
+  top: var(--fs-t);
+  width: var(--w);
+  height: var(--fs-h);
+  transform: scale(var(--fs-s));
+  transform-origin: 0 0;
+}
+.cv-frame:fullscreen .cv-shield {
+  display: none;
+}
+.cv-edges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  color: var(--muted);
+  pointer-events: none;
+}
+.cv-edges path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.cv-edges text {
+  fill: var(--ink-2);
+  font-size: 18px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: var(--canvas);
+  stroke-width: 6px;
+}
+.cv-ui {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+.cv-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+}
+.cv-pct {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--fs-sm, 12px);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Printing a canvas: its current tab, a sheet per page, in reading order, each scaled to fit. */
+@media print {
+  body.cv-printing .vbar,
+  body.cv-printing .vpanel,
+  body.cv-printing .cv-ui,
+  body.cv-printing .cv-tabs,
+  body.cv-printing .stage-hint,
+  body.cv-printing .stage-banner,
+  body.cv-printing .cv-edges,
+  body.cv-printing .cv-full,
+  body.cv-printing .cv-world > .cv-node:not(.cv-board) {
+    display: none !important;
+  }
+  body.cv-printing,
+  body.cv-printing #root,
+  body.cv-printing .viewer,
+  body.cv-printing .vbody,
+  body.cv-printing .stage.cv,
+  body.cv-printing .cv-vp {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+  }
+  body.cv-printing .cv-world.cv-current {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column;
+    transform: none !important;
+  }
+  body.cv-printing .cv-board {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    width: var(--print-w) !important;
+    height: var(--print-h) !important;
+    margin-top: 32px;
+    break-after: page;
+    break-inside: avoid;
+  }
+  body.cv-printing .cv-strip {
+    width: auto;
+    transform: none;
+  }
+  body.cv-printing .cv-frame {
+    inset: 0 auto auto 0;
+    width: var(--w);
+    height: var(--h);
+    transform: scale(var(--print-s));
+    transform-origin: 0 0;
+    box-shadow: 0 0 0 1px #ddd;
+  }
+  body.cv-printing .cv-shield {
+    display: none;
+  }
+}

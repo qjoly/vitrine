@@ -98,7 +98,7 @@ func (s *Service) EditViewURL(ctx context.Context, actor *Actor, id, ref string)
 	if a.DeletedAt > 0 {
 		return "", time.Time{}, nil, BadRequest("the artifact is in the trash; restore it first")
 	}
-	if a.Kind != render.KindHTML && a.Kind != render.KindMarkdown {
+	if a.Kind != render.KindHTML && a.Kind != render.KindMarkdown && a.Kind != render.KindCanvas {
 		return "", time.Time{}, nil, BadRequest("only HTML and Markdown pages can be edited visually")
 	}
 	cur, err := s.Store.VersionByID(ctx, a.CurrentVersionID)
