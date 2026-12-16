@@ -171,3 +171,39 @@ jobs:
           helm package deploy/helm/vitrine --version "$version" --app-version "$version" -d dist
           echo "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
           helm push "dist/vitrine-$version.tgz" "oci://ghcr.io/$OWNER/charts"
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: create release with generated notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          version="${TAG#v}"
+          # gh appends the generated changelog after this header.
+          cat > notes.md <<NOTES
+          **Try it:** [public demo](https://vitrine-demo.mocha.thoughtless.eu), reset every night.
+
+          ## Install
+
+          \`\`\`bash
+          docker run -d -p 8080:8080 -v vitrine-data:/data -e VITRINE_PUBLIC_URL=http://localhost:8080 \\
+            -e VITRINE_ADMIN_EMAIL=admin@example.com -e VITRINE_ADMIN_PASSWORD=change-me-please \\
+            ghcr.io/$GH_REPO:$version
+          \`\`\`
+
+          \`\`\`bash
+          helm install vitrine oci://ghcr.io/$OWNER/charts/vitrine --version $version --set publicUrl=https://vitrine.example.com
+          \`\`\`
+
+          Multi-arch image (amd64, arm64) with SBOM and provenance.
+          NOTES
+          gh release create "$TAG" --verify-tag --title "Vitrine $version" --notes-file notes.md --generate-notes

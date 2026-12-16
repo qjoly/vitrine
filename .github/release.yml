@@ -1,0 +1,6 @@
+changelog:
+  exclude:
+    authors: ["renovate[bot]"]
+  categories:
+    - title: Changes
+      labels: ["*"]
