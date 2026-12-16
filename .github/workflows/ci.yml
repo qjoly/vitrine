@@ -148,7 +148,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
-          sbom: true
+          sbom: generator=mirror.gcr.io/docker/buildkit-syft-scanner:stable-1
 
   chart:
     name: Helm chart release
