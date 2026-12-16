@@ -1,4 +1,4 @@
-import { Building, Code, FileText, Globe, Image, LayoutTemplate, Lock, Atom, Files } from "lucide-react";
+import { Building, Code, FileText, Globe, Image, LayoutTemplate, Lock, Atom, Files, Frame } from "lucide-react";
 import type { Artifact, ArtifactKind, Visibility } from "../api";
 
 export const VISIBILITY: Record<Visibility, { label: string; icon: typeof Lock; hint: string }> = {
@@ -23,6 +23,7 @@ const KIND: Record<ArtifactKind, { label: string; icon: typeof Code }> = {
   markdown: { label: "Markdown", icon: FileText },
   svg: { label: "SVG", icon: Image },
   files: { label: "Files", icon: Files },
+  canvas: { label: "Canvas", icon: Frame },
 };
 
 export function KindBadge({ kind }: { kind: ArtifactKind }) {

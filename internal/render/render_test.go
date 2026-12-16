@@ -20,6 +20,10 @@ func TestDetectEntry(t *testing.T) {
 		{[]string{"notes.md", "b.md"}, "b.md", KindMarkdown},
 		{[]string{"README.md", "a.md"}, "README.md", KindMarkdown},
 		{[]string{"report.html", "style.css"}, "report.html", KindHTML},
+		{[]string{"index.canvas", "a.canvas", "boards/a.html"}, "index.canvas", KindCanvas},
+		{[]string{"Design.canvas", "boards/a.html", "notes.md"}, "Design.canvas", KindCanvas},
+		{[]string{"a.canvas", "b.canvas", "notes.md"}, "notes.md", KindMarkdown},
+		{[]string{"index.html", "index.canvas"}, "index.html", KindHTML},
 	}
 	for _, c := range cases {
 		entry, kind := DetectEntry(c.paths)
@@ -174,5 +178,31 @@ func TestMarkdownTaskScriptOnlyWithTasks(t *testing.T) {
 	}
 	if html := string(out); strings.Contains(html, "vt-task") {
 		t.Errorf("pages without task lists must not ship the task script, got %s", html)
+	}
+}
+
+func TestCanvasPage(t *testing.T) {
+	src := []byte(`{"nodes":[
+		{"id":"g","type":"group","x":0,"y":0,"width":1000,"height":800,"label":"Phone & tablet"},
+		{"id":"b","type":"file","file":"boards/Main.html","x":10,"y":300,"width":390,"height":400},
+		{"id":"t","type":"text","text":"# Title\nSome **bold** note","x":10,"y":10,"width":300,"height":100},
+		{"id":"p","type":"file","file":"img/a b.png","x":2000,"y":0,"width":100,"height":100},
+		{"id":"l","type":"link","url":"javascript:alert(1)","x":3000,"y":0,"width":100,"height":100}
+	]}`)
+	out := string(CanvasPage("Board", src))
+	for _, want := range []string{"<h2>Phone &amp; tablet</h2>", "<strong>bold</strong>", `<a href="./boards/Main.html">Main</a>`, `<img src="./img/a b.png"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("canvas page misses %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "javascript:") {
+		t.Errorf("canvas page links a javascript: URL")
+	}
+	// Notes come before the board below them, and the loose picture before the section.
+	if i, j := strings.Index(out, "Title"), strings.Index(out, "Main.html"); i > j {
+		t.Errorf("reading order: title at %d, board at %d", i, j)
+	}
+	if !strings.Contains(string(CanvasPage("x", []byte("{"))), "not valid JSON Canvas") {
+		t.Errorf("invalid JSON shows an error page")
 	}
 }

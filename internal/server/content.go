@@ -237,6 +237,12 @@ func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok st
 		case render.KindSVG:
 			page(render.SVGPage(a.Title, v.Entry))
 			return
+		case render.KindCanvas:
+			// The viewer draws the canvas itself; opened alone (new tab, embed), it lists what is on it.
+			if _, data, err := readFile(v.Entry); err == nil {
+				page(render.CanvasPage(a.Title, data))
+				return
+			}
 		}
 		p = v.Entry
 	}

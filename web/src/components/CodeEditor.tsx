@@ -23,7 +23,7 @@ export function langFromPath(path: string): Lang {
   if (ext === "ts") return "ts";
   if (ext === "tsx") return "tsx";
   if (ext === "md" || ext === "markdown") return "markdown";
-  if (ext === "json") return "json";
+  if (ext === "json" || ext === "canvas") return "json";
   return "text";
 }
 

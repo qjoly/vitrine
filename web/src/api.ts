@@ -21,11 +21,13 @@ export type VersionSummary = {
   client: string;
   size: number;
   file_count: number;
+  entry?: string;
+  kind?: ArtifactKind;
   created_at: string;
 };
 export type Visibility = "private" | "org" | "public";
 export type Role = "owner" | "editor" | "viewer";
-export type ArtifactKind = "html" | "react" | "markdown" | "svg" | "files";
+export type ArtifactKind = "html" | "react" | "markdown" | "svg" | "files" | "canvas";
 export type Artifact = {
   id: string;
   title: string;
@@ -54,7 +56,8 @@ export type FileEntry = { path: string; size: number; content_type: string };
 export type ArtifactDetail = Artifact & { files: FileEntry[] };
 export type VersionDetail = VersionSummary & { files: FileEntry[] };
 export type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
-export type Anchor = { selector: string; text: string; x?: number; y?: number };
+// file: the canvas board the anchor is on, for canvases.
+export type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number };
 export type Comment = {
   id: string;
   parent_id: string | null;

@@ -111,6 +111,7 @@ export default function Viewer() {
   const latest = a?.version?.number ?? 0;
   const viewing = pinned ?? latest;
   const isOld = !!pinned && pinned !== latest;
+  const isCanvas = a?.kind === "canvas";
   const canVisual = canEdit && !anon && !isOld && !a?.deleted_at && (a?.kind === "html" || a?.kind === "markdown");
   const stale = !!edit && !!a && a.version.id !== edit.version.id;
   // Editors with the code open preview unsaved live edits.
@@ -685,10 +686,10 @@ export default function Viewer() {
               <MenuItem icon={<Download />} onSelect={() => window.location.assign(api.downloadUrl(a.id, pinned))}>
                 Download .zip
               </MenuItem>
-              <MenuItem icon={<FileDown />} disabled={!url || exporting} onSelect={() => exportPage("pdf")}>
+              <MenuItem icon={<FileDown />} disabled={!url || exporting || isCanvas} onSelect={() => exportPage("pdf")}>
                 Download as PDF…
               </MenuItem>
-              <MenuItem icon={<ImageDown />} disabled={!url || exporting} onSelect={() => exportPage("png")}>
+              <MenuItem icon={<ImageDown />} disabled={!url || exporting || isCanvas} onSelect={() => exportPage("png")}>
                 Download as PNG
               </MenuItem>
               <MenuItem icon={<ExternalLink />} disabled={!url} onSelect={() => url && window.open(url, "_blank", "noopener")}>
@@ -741,6 +742,7 @@ export default function Viewer() {
           ref={stage}
           url={edit ? edit.url : url && draft && draftRev ? `${url}?draft=${draftRev}` : url}
           edit={stageEdit}
+          canvas={a && isCanvas ? { artifactId: a.id, version: viewing, entry: pinned ? undefined : a.version.entry } : undefined}
           theme={theme}
           onPick={(anchor) => {
             setPicked(anchor);

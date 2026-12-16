@@ -37,6 +37,9 @@ deploy/                 docker-compose, Helm chart
 - `token` = `base64url(json payload) "." base64url(hmac)`; payload `{a: artifactId, v: versionId,
   u: userId|"" , e: unixExpiry, m: embed?}`. Relative URLs inside a multi-file artifact keep the token.
 - HTML files get the boot config + runtime injected right after `<head>`.
+- Canvas artifacts (`index.canvas`, JSON Canvas): the viewer reads the canvas through the API and creates one stage
+  frame per page on it (`/c/{token}/<file>`, same token). Messages from those frames are told apart by source; anchors
+  from a page get its `file`. Opened alone, `/c/{token}/` lists the canvas.
 
 ## Data model (SQL, portable SQLite/Postgres)
 
@@ -71,7 +74,7 @@ type VersionSummary = {
 type Artifact = {
   id: string; title: string; description: string; icon: string; // emoji or ""
   tags: string[]; visibility: "private" | "org" | "public"; is_template: boolean;
-  kind: "html" | "react" | "markdown" | "svg" | "files"; // detected entry type
+  kind: "html" | "react" | "markdown" | "svg" | "files" | "canvas"; // detected entry type
   owner: UserRef; role: "owner" | "editor" | "viewer";
   version: VersionSummary; version_count: number;
   forked_from: { id: string; title: string } | null;
@@ -82,7 +85,7 @@ type Artifact = {
 };
 type FileEntry = { path: string; size: number; content_type: string };
 type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
-type Anchor = { selector: string; text: string; x?: number; y?: number };
+type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number }; // file: the canvas page it is on
 type Comment = {
   id: string; parent_id: string | null; body: string; anchor: Anchor | null;
   version: { id: string; number: number } | null; author: UserRef;
