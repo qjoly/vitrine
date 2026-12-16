@@ -9,7 +9,8 @@
   var inFrame = window.parent && window.parent !== window;
 
   function post(type, data) {
-    if (!inFrame) return;
+    // A framed page's parent is another artifact page, not the app.
+    if (!inFrame || boot.framed) return;
     var msg = Object.assign({ vitrine: 1, type: type }, data || {});
     try { window.parent.postMessage(msg, appOrigin); } catch (e) { /* parent gone */ }
   }
@@ -366,6 +367,29 @@
     delete: function (id) { return request("DELETE", "/assets/" + encodeURIComponent(id)).then(function () { return true; }); },
     url: function (id) { return contentBase + "_blob/" + encodeURIComponent(id); }
   };
+
+  // Embeds: a URL this page may load in an <iframe>, for the same viewer. Pages can't frame
+  // their own token's URLs (frame-ancestors), so the server signs one for framing.
+  // target: a path of this artifact, relative to this page, or { artifact, version, path }.
+  var embedBases = {};
+  function embedURL(target) {
+    if (!api) return Promise.reject(new Error("Vitrine embeds are unavailable outside Vitrine"));
+    var t = typeof target === "string" ? { path: target } : target || {};
+    var own = !t.artifact || (boot.artifact && t.artifact === boot.artifact.id);
+    var path = t.path || "";
+    if (own) {
+      var abs = new URL(path, location.href).href;
+      path = abs.indexOf(contentBase) === 0 ? abs.slice(contentBase.length) : path;
+    }
+    path = path.replace(/^\/+/, "");
+    var version = t.version === undefined || t.version === null ? undefined : t.version;
+    var key = (own ? "" : t.artifact) + "@" + (version === undefined ? "" : version);
+    if (!embedBases[key]) {
+      embedBases[key] = request("POST", "/embed", { artifact: own ? "" : t.artifact, version: version });
+      embedBases[key].catch(function () { delete embedBases[key]; });
+    }
+    return embedBases[key].then(function (j) { return j.url + path; });
+  }
 
   // Room: live messages and presence between the people who have the page open. Nothing persists.
   var rooms = {};
@@ -926,6 +950,7 @@
     room: room,
     db: db,
     assets: assets,
+    embedURL: embedURL,
     sample: limits ? sample : null,
     comments: comments,
     ui: ui,
@@ -1020,6 +1045,10 @@
     root.style.colorScheme = t;
     themeListeners.slice().forEach(function (l) { try { l(t); } catch (err) { console.error(err); } });
     if (editor) editor.theme(t);
+    // Pages this page embeds follow its theme.
+    Array.prototype.forEach.call(document.querySelectorAll("iframe"), function (f) {
+      try { f.contentWindow.postMessage({ vitrine: 1, type: "theme", theme: t }, "*"); } catch (err) { /* gone */ }
+    });
   }
   if (boot.theme) applyTheme(boot.theme);
 
@@ -1386,10 +1415,19 @@
   }
 
   window.addEventListener("message", function (e) {
-    if (e.source !== window.parent) return;
-    if (appOrigin !== "*" && e.origin !== appOrigin) return;
     var d = e.data;
     if (!d || d.vitrine !== 1) return;
+    // A page framed by another artifact page (vitrine.embedURL) asks it for the theme.
+    if (d.type === "embed:theme" && e.source && e.source.parent === window) {
+      e.source.postMessage({ vitrine: 1, type: "theme", theme: vitrine.theme }, "*");
+      return;
+    }
+    if (e.source !== window.parent) return;
+    if (appOrigin !== "*" && e.origin !== appOrigin) {
+      // Its opaque origin can't be checked: take the theme only.
+      if (boot.framed && d.type === "theme") applyTheme(d.theme);
+      return;
+    }
     switch (d.type) {
       case "theme": applyTheme(d.theme); break;
       case "pick:start": startPick(); break;
@@ -1407,6 +1445,7 @@
       case "edit:highlight": if (editor) editor.highlight(d); break;
     }
   });
+  if (boot.framed && inFrame) window.parent.postMessage({ vitrine: 1, type: "embed:theme" }, "*");
 
   window.addEventListener("error", function (e) { post("error", { message: String(e.message || "Script error") }); });
   window.addEventListener("unhandledrejection", function (e) {

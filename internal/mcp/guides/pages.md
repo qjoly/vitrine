@@ -64,6 +64,8 @@ Plain semantic HTML with `<body class="vt">` and a `<main>` also looks good with
 - Forms work (`allow-forms`) but there is no server to post to: handle `submit` in JS and save with
   `vitrine.storage`.
 - Downloads work (`<a download>` with a Blob URL). Clipboard writes need a user gesture.
+- `<iframe src="other.html">` of your own files, or of another artifact, is refused: get the URL from
+  `await vitrine.embedURL("other.html")` (see `runtime`).
 
 ## Content Security Policy
 

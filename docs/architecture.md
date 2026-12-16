@@ -35,7 +35,9 @@ deploy/                 docker-compose, Helm chart
   runs in an opaque origin, even when opened top-level or served from the app host.
 - The viewer iframes `/c/{token}/` with the same sandbox flags (never `allow-same-origin`).
 - `token` = `base64url(json payload) "." base64url(hmac)`; payload `{a: artifactId, v: versionId,
-  u: userId|"" , e: unixExpiry, m: embed?}`. Relative URLs inside a multi-file artifact keep the token.
+  u: userId|"" , e: unixExpiry, m: embed?, f: framed?}`. Relative URLs inside a multi-file artifact keep the token.
+- `frame-ancestors` is the app origin (`*` for `m`). An artifact page has an opaque origin, which no source
+  matches, so a page frames pages through `vitrine.embedURL`: its tokens (`f`) are served without `frame-ancestors`.
 - HTML files get the boot config + runtime injected right after `<head>`.
 
 ## Data model (SQL, portable SQLite/Postgres)
@@ -213,6 +215,9 @@ Link previews (no auth; decided from what an anonymous visitor may see, never fr
   `GET …/_api/assets`, `DELETE …/_api/assets/{id}`; files served at `/c/{token}/_blob/{id}` (sandbox CSP).
 - `GET /c/{token}/_api/people?ids=a,b` → `{[id]: {id, name, avatar_url, guest}}`; `?q=` → up to 8 people
   (members only, `[]` for guests and anonymous). Never emails.
+- `POST /c/{token}/_api/embed {artifact?, version?}` → `{url, expires_at}`: a content URL the page may frame (`f` token),
+  for the same viewer. `artifact` empty: this artifact, on the version on screen unless `version` is given;
+  another artifact needs the viewer to be able to open it.
 - `POST /c/{token}/_api/visual/markdown {file, start, end, markdown}` → `{html}`: a Markdown block's new source
   rendered and checked as a save would be (edit tokens of editors only).
 - `GET /_kit/kit.css`, `/_kit/runtime.js`, `/_kit/edit.js` (visual editor, loaded in edit mode), `/_kit/fonts/*`,
@@ -237,6 +242,7 @@ vitrine.ai.available / vitrine.ai.complete(promptOrMessages, {system, max_tokens
 vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
 vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
 vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
+vitrine.embedURL(path | {artifact, version, path})          // Promise<url> a page may load in an <iframe>
 vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // claude.use("db"), Firestore-like
 claude.use("dictation")  // start/stop/onPartial/onFinal/onState, through the viewer
 claude.use("tts")        // speak/add/stop/pause/resume/setRate/onState/onLine/onPosition, through the viewer

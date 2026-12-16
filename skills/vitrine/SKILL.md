@@ -100,7 +100,8 @@ More skeletons (dashboard, document, deck, live board, form): `references/snippe
   with `{shared: true}`; live updates via `vitrine.storage.subscribe`. Presence and live messages
   between current viewers → `vitrine.room`; uploads → `vitrine.assets`; people → `vitrine.user.*`; comments
   from the page → `vitrine.comments`; Share/Comment buttons in the page → `<claude-header>`; speech to text and
-  reading aloud → `claude.use("dictation")` / `claude.use("tts")` (see the `runtime` guide).
+  reading aloud → `claude.use("dictation")` / `claude.use("tts")`; an `<iframe>` of your own files or another
+  artifact → `src = await vitrine.embedURL(…)` (see the `runtime` guide).
 - External scripts only from jsDelivr, unpkg, cdnjs, esm.sh (pin versions). External `fetch` may be blocked:
   embed data in the page.
 - React artifacts: default-export a component in `App.jsx`; bare imports come from esm.sh; Tailwind v4 and the

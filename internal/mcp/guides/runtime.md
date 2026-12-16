@@ -127,6 +127,22 @@ for editors only. 32 MB per file, 200 MB per artifact, 50 MB per viewer. Hide up
 Forks and pages made from a template get a copy of the files with the same ids, so stored ids keep working.
 To reuse files in another artifact, copy them there (`copy_asset`, or "Copy to…" in the Files panel).
 
+## Embedding pages (`vitrine.embedURL`)
+
+A page can't frame its own URLs, or another artifact's, with a plain `<iframe src>`: the content
+origin only lets Vitrine frame it. Ask for a URL signed for framing, for the same viewer:
+
+```js
+frame.src = await vitrine.embedURL("boards/phone.html");          // a file of this artifact, relative to this page
+frame.src = await vitrine.embedURL({ artifact: "aB3xYz9QkL" });    // another artifact the viewer can open (live version)
+frame.src = await vitrine.embedURL({ artifact: "aB3xYz9QkL", version: 4, path: "deck.html#3" });
+```
+Own files stay on the version on screen unless `version` says otherwise. Rejects (`forbidden`,
+`not_found`) when the viewer can't open the target: show a link instead. The framed page runs
+sandboxed with its own runtime, data and theme (it follows this page's). Give the `<iframe>` a
+`title` and a fixed size; use it for previews side by side (phone, tablet, desktop), galleries,
+or a live demo inside a doc.
+
 ## AI
 
 `vitrine.sample` (same as `await claude.use("sample")` in Claude-style pages) asks the model.

@@ -14,6 +14,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/qjoly/vitrine/internal/app"
 	"github.com/qjoly/vitrine/internal/render"
@@ -34,7 +35,9 @@ func (s *Server) contentRoutes(m *http.ServeMux) {
 }
 
 // contentCSP sandboxes every artifact response into an opaque origin.
-func (s *Server) contentCSP(embed bool) string {
+// framed pages are loaded by another artifact's page (vitrine.embedURL): no frame-ancestors
+// source matches its opaque origin, not even *, so they go without one.
+func (s *Server) contentCSP(embed, framed bool) string {
 	co := s.cfg.ContentOrigin()
 	var hosts []string
 	switch s.cfg.Network {
@@ -55,15 +58,18 @@ func (s *Server) contentCSP(embed bool) string {
 	if s.cfg.Network == "none" {
 		img = "'self' " + co + " data: blob: " + h
 	}
-	ancestors := s.cfg.PublicOrigin()
+	ancestors := "; frame-ancestors " + s.cfg.PublicOrigin()
 	if embed {
-		ancestors = "*"
+		ancestors = "; frame-ancestors *"
+	}
+	if framed {
+		ancestors = ""
 	}
 	return "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads; " +
 		fmt.Sprintf("default-src 'self' %[1]s data: blob: %[2]s; script-src 'self' %[1]s 'unsafe-inline' 'unsafe-eval' blob: %[2]s; "+
 			"style-src 'self' %[1]s 'unsafe-inline' %[2]s; font-src 'self' %[1]s data: %[2]s; img-src %[3]s; media-src %[3]s; "+
 			"connect-src 'self' %[1]s %[2]s; worker-src 'self' %[1]s blob:; frame-src 'self' %[1]s blob: data: %[2]s; "+
-			"frame-ancestors %[4]s; base-uri 'self' %[1]s", co, h, img, ancestors)
+			"base-uri 'self' %[1]s%[4]s", co, h, img, ancestors)
 }
 
 func cors(w http.ResponseWriter) {
@@ -92,7 +98,7 @@ func (s *Server) kitAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(p, ".html") {
-		w.Header().Set("Content-Security-Policy", s.contentCSP(false))
+		w.Header().Set("Content-Security-Policy", s.contentCSP(false, false))
 	}
 	if _, err := fs.Stat(s.kit, p); err != nil {
 		http.NotFound(w, r)
@@ -106,7 +112,7 @@ func (s *Server) kitAsset(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) contentError(w http.ResponseWriter, status int, title, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", s.contentCSP(false))
+	w.Header().Set("Content-Security-Policy", s.contentCSP(false, false))
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -179,12 +185,15 @@ func (s *Server) boot(r *http.Request, tok string, c *app.ViewClaims, a *store.A
 	if c.X && edit {
 		b["edit"] = true
 	}
+	if c.F {
+		b["framed"] = true
+	}
 	return b
 }
 
 func (s *Server) serveVersionFile(w http.ResponseWriter, r *http.Request, tok string, c *app.ViewClaims, a *store.Artifact, u *store.User, v *store.Version, p string) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", s.contentCSP(c.M))
+	h.Set("Content-Security-Policy", s.contentCSP(c.M, c.F))
 	h.Set("Referrer-Policy", "no-referrer")
 	page := func(doc []byte) {
 		h.Set("Content-Type", "text/html; charset=utf-8")
@@ -361,6 +370,21 @@ func (s *Server) runtimeAPI(w http.ResponseWriter, r *http.Request, tok string, 
 		s.runtimeAI(w, r, c, u)
 	case segs[0] == "publish" && len(segs) == 1 && r.Method == http.MethodPost:
 		s.runtimePublish(w, r, c, a, u)
+	case segs[0] == "embed" && len(segs) == 1 && r.Method == http.MethodPost:
+		var in struct {
+			Artifact string          `json:"artifact"`
+			Version  json.RawMessage `json:"version"`
+		}
+		if err := readJSON(r, &in, 4<<10); err != nil {
+			fail(err)
+			return
+		}
+		link, exp, err := s.svc.EmbedURL(ctx, c, u, in.Artifact, rawString(in.Version))
+		if err != nil {
+			fail(err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"url": link, "expires_at": exp.UTC().Format(time.RFC3339)})
 	case segs[0] == "assets":
 		s.runtimeAssets(w, r, tok, a, u, segs)
 	case segs[0] == "room" && len(segs) == 1 && r.Method == http.MethodGet:
