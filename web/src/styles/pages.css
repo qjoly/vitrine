@@ -1737,3 +1737,69 @@
   color: var(--danger);
   font-size: var(--fs-md);
 }
+
+/* Spaces */
+.flag .truncate {
+  max-width: 110px;
+}
+.space-head-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+.share-space {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 -4px;
+  font-size: var(--fs-sm);
+}
+.share-space svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.space-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.space-pick-opt {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  text-align: left;
+}
+.space-pick-opt:hover {
+  background: var(--hover);
+}
+.space-pick-opt[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 7%, transparent);
+}
+.space-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.space-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.space-pick-check {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  flex-shrink: 0;
+}

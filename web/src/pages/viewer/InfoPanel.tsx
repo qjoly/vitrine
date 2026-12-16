@@ -1,13 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Bot, Check, Copy, GitFork, X } from "lucide-react";
+import { Bot, Boxes, Check, Copy, GitFork, X } from "lucide-react";
 import type { Artifact, ArtifactDetail } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { KindBadge, VisibilityBadge } from "../../components/ArtifactBits";
 import { copyText } from "../../lib/clipboard";
 import { formatBytes, formatDate } from "../../lib/format";
 
-export function InfoPanel({ artifact, canEdit, onUpdate }: { artifact: ArtifactDetail; canEdit: boolean; onUpdate: (p: Partial<Artifact>) => void }) {
+export function InfoPanel({
+  artifact,
+  canEdit,
+  onUpdate,
+  onMove,
+}: {
+  artifact: ArtifactDetail;
+  canEdit: boolean;
+  onUpdate: (p: Partial<Artifact>) => void;
+  onMove?: () => void;
+}) {
   const [desc, setDesc] = useState(artifact.description);
   const [tag, setTag] = useState("");
   const [copied, setCopied] = useState(false);
@@ -81,6 +91,25 @@ export function InfoPanel({ artifact, canEdit, onUpdate }: { artifact: ArtifactD
           <dd>
             <VisibilityBadge v={artifact.visibility} />
           </dd>
+          {(artifact.space || onMove) && (
+            <>
+              <dt>Space</dt>
+              <dd>
+                {artifact.space ? (
+                  <Link to={`/s/${artifact.space.id}`} className="link">
+                    <Boxes size={13} /> {artifact.space.name}
+                  </Link>
+                ) : (
+                  <span className="faint">None</span>
+                )}
+                {onMove && (
+                  <button className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} onClick={onMove}>
+                    Move…
+                  </button>
+                )}
+              </dd>
+            </>
+          )}
           <dt>Type</dt>
           <dd>
             <KindBadge kind={artifact.kind} />

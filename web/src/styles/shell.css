@@ -530,3 +530,38 @@
 .copyto .palette-item:hover {
   background: var(--hover);
 }
+
+.sidebar-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sidebar-label-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -3px -4px -3px 0;
+  border-radius: var(--r-sm);
+  color: var(--faint);
+}
+.sidebar-label-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.sidebar-label-btn svg {
+  width: 13px;
+  height: 13px;
+}
+.nav-emoji {
+  width: 16px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.nav-ghost {
+  color: var(--faint);
+  width: 100%;
+  text-align: left;
+}

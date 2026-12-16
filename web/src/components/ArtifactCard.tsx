@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Download, Ellipsis, ExternalLink, Eye, GitFork, LayoutTemplate, MessageSquare, RotateCcw, Share2, Star, Trash } from "lucide-react";
+import { Boxes, Download, Ellipsis, ExternalLink, Eye, GitFork, LayoutTemplate, MessageSquare, RotateCcw, Share2, Star, Trash } from "lucide-react";
 import { api, errorMessage, type Artifact } from "../api";
 import { relativeTime } from "../lib/format";
 import { useToast } from "../lib/toast";
@@ -15,6 +15,7 @@ export type CardHandlers = {
   onChange: (a: Artifact) => void;
   onRemove: (id: string) => void;
   onShare: (a: Artifact) => void;
+  onMove?: (a: Artifact) => void;
 };
 
 export function useArtifactActions({ onChange, onRemove }: Pick<CardHandlers, "onChange" | "onRemove">) {
@@ -91,7 +92,19 @@ export function useArtifactActions({ onChange, onRemove }: Pick<CardHandlers, "o
   };
 }
 
-function CardMenuItems({ a, actions, onShare, trash }: { a: Artifact; actions: ReturnType<typeof useArtifactActions>; onShare: (a: Artifact) => void; trash?: boolean }) {
+function CardMenuItems({
+  a,
+  actions,
+  onShare,
+  onMove,
+  trash,
+}: {
+  a: Artifact;
+  actions: ReturnType<typeof useArtifactActions>;
+  onShare: (a: Artifact) => void;
+  onMove?: (a: Artifact) => void;
+  trash?: boolean;
+}) {
   if (trash)
     return (
       <>
@@ -118,6 +131,11 @@ function CardMenuItems({ a, actions, onShare, trash }: { a: Artifact; actions: R
           Share…
         </MenuItem>
       )}
+      {a.role === "owner" && onMove && (
+        <MenuItem icon={<Boxes />} onSelect={() => onMove(a)}>
+          Move to space…
+        </MenuItem>
+      )}
       <MenuSeparator />
       <MenuItem icon={a.is_template ? <LayoutTemplate /> : <GitFork />} onSelect={() => actions.fork(a)}>
         {a.is_template ? "Use this template" : "Duplicate"}
@@ -137,7 +155,7 @@ function CardMenuItems({ a, actions, onShare, trash }: { a: Artifact; actions: R
   );
 }
 
-export function ArtifactCard({ a, onChange, onRemove, onShare, trash }: CardHandlers & { a: Artifact; trash?: boolean }) {
+export function ArtifactCard({ a, onChange, onRemove, onShare, onMove, trash }: CardHandlers & { a: Artifact; trash?: boolean }) {
   const actions = useArtifactActions({ onChange, onRemove });
   const [ctx, setCtx] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const V = VISIBILITY[a.visibility];
@@ -162,6 +180,11 @@ export function ArtifactCard({ a, onChange, onRemove, onShare, trash }: CardHand
           {a.visibility !== "private" && (
             <span className="flag">
               <V.icon /> {a.visibility === "org" ? "Org" : "Public"}
+            </span>
+          )}
+          {a.space && (
+            <span className="flag" title={`In the space ${a.space.name}`}>
+              <Boxes /> <span className="truncate">{a.space.name}</span>
             </span>
           )}
           {!!a.viewer_count && !trash && (
@@ -212,17 +235,17 @@ export function ArtifactCard({ a, onChange, onRemove, onShare, trash }: CardHand
             </button>
           )}
         >
-          <CardMenuItems a={a} actions={actions} onShare={onShare} trash={trash} />
+          <CardMenuItems a={a} actions={actions} onShare={onShare} onMove={onMove} trash={trash} />
         </Menu>
       </div>
       <MenuPopover anchor={ctx} onClose={() => setCtx(null)}>
-        <CardMenuItems a={a} actions={actions} onShare={onShare} trash={trash} />
+        <CardMenuItems a={a} actions={actions} onShare={onShare} onMove={onMove} trash={trash} />
       </MenuPopover>
     </article>
   );
 }
 
-export function ArtifactRow({ a, onChange, onRemove, onShare, trash }: CardHandlers & { a: Artifact; trash?: boolean }) {
+export function ArtifactRow({ a, onChange, onRemove, onShare, onMove, trash }: CardHandlers & { a: Artifact; trash?: boolean }) {
   const actions = useArtifactActions({ onChange, onRemove });
   const nav = useNavigate();
   const V = VISIBILITY[a.visibility];
@@ -265,7 +288,7 @@ export function ArtifactRow({ a, onChange, onRemove, onShare, trash }: CardHandl
             </button>
           )}
         >
-          <CardMenuItems a={a} actions={actions} onShare={onShare} trash={trash} />
+          <CardMenuItems a={a} actions={actions} onShare={onShare} onMove={onMove} trash={trash} />
         </Menu>
       </div>
     </div>

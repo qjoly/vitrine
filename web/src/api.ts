@@ -42,6 +42,7 @@ export type Artifact = {
   version: VersionSummary;
   version_count: number;
   forked_from: { id: string; title: string } | null;
+  space?: { id: string; name: string }; // only when the viewer can see the space
   favorite: boolean;
   comment_count: number;
   viewer_count?: number; // owner and editors only
@@ -56,6 +57,20 @@ export type FileEntry = { path: string; size: number; content_type: string };
 export type ArtifactDetail = Artifact & { files: FileEntry[] };
 export type VersionDetail = VersionSummary & { files: FileEntry[] };
 export type Share = { type: "user" | "group"; principal: string; role: "viewer" | "editor"; user?: UserRef };
+export type SpaceRole = "viewer" | "editor" | "manager";
+export type SpaceMember = { type: "user" | "group"; principal: string; role: SpaceRole; user?: UserRef };
+export type Space = {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  role: SpaceRole | ""; // "" for admins outside the space
+  can_manage: boolean;
+  created_by: UserRef;
+  created_at: string;
+  updated_at: string;
+  members?: SpaceMember[];
+};
 // file: the canvas board the anchor is on, for canvases.
 export type Anchor = { selector: string; text: string; file?: string; x?: number; y?: number };
 export type Comment = {
@@ -287,9 +302,9 @@ export const api = {
     request<{ token: Token; secret: string }>("/api/tokens", { body: { name, expires_in_days } }),
   revokeToken: (id: string) => request<void>(`/api/tokens/${enc(id)}`, { method: "DELETE" }),
 
-  list: (p: { filter?: ListFilter; q?: string; tag?: string; sort?: ListSort; limit?: number; cursor?: string; signal?: AbortSignal }) =>
+  list: (p: { filter?: ListFilter; q?: string; tag?: string; space?: string; sort?: ListSort; limit?: number; cursor?: string; signal?: AbortSignal }) =>
     request<Page<Artifact>>(
-      `/api/artifacts${qs({ filter: p.filter, q: p.q, tag: p.tag, sort: p.sort, limit: p.limit, cursor: p.cursor })}`,
+      `/api/artifacts${qs({ filter: p.filter, q: p.q, tag: p.tag, space: p.space, sort: p.sort, limit: p.limit, cursor: p.cursor })}`,
       { signal: p.signal },
     ),
   create: (b: { title: string; description?: string; icon?: string; tags?: string[]; visibility?: Visibility; files: FileInput[]; message?: string }) =>
@@ -338,6 +353,17 @@ export const api = {
     request<Share>(`/api/artifacts/${enc(id)}/shares`, { body: b }),
   removeShare: (id: string, type: string, principal: string) =>
     request<void>(`/api/artifacts/${enc(id)}/shares/${enc(type)}/${enc(principal)}`, { method: "DELETE" }),
+  moveToSpace: (id: string, space_id: string | null) => request<Artifact>(`/api/artifacts/${enc(id)}/space`, { method: "PUT", body: { space_id } }),
+  spaces: () => request<Space[]>("/api/spaces"),
+  space: (id: string) => request<Space>(`/api/spaces/${enc(id)}`),
+  createSpace: (b: { name: string; description?: string; icon?: string }) => request<Space>("/api/spaces", { body: b }),
+  updateSpace: (id: string, b: { name?: string; description?: string; icon?: string }) =>
+    request<Space>(`/api/spaces/${enc(id)}`, { method: "PATCH", body: b }),
+  deleteSpace: (id: string) => request<void>(`/api/spaces/${enc(id)}`, { method: "DELETE" }),
+  putSpaceMember: (id: string, b: { type: "user" | "group"; principal: string; role: SpaceRole }) =>
+    request<SpaceMember>(`/api/spaces/${enc(id)}/members`, { method: "PUT", body: b }),
+  removeSpaceMember: (id: string, type: string, principal: string) =>
+    request<void>(`/api/spaces/${enc(id)}/members/${enc(type)}/${enc(principal)}`, { method: "DELETE" }),
   comments: (id: string, resolved: boolean) => request<Comment[]>(`/api/artifacts/${enc(id)}/comments${qs({ resolved: resolved || undefined })}`),
   addComment: (id: string, b: { body: string; parent_id?: string; anchor?: Anchor; version?: number }) =>
     request<Comment>(`/api/artifacts/${enc(id)}/comments`, { body: b }),
