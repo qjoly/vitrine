@@ -2,8 +2,8 @@ apiVersion: v2
 name: vitrine
 description: Self-hosted artifacts for teams — publish, share and iterate on AI-made pages.
 type: application
-version: 0.2.2
-appVersion: "0.2.2"
+version: 0.2.3
+appVersion: "0.2.3"
 home: https://github.com/qjoly/vitrine
 sources:
   - https://github.com/qjoly/vitrine
