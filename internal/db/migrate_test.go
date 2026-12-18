@@ -93,3 +93,51 @@ func TestAssetsKeyMigration(t *testing.T) {
 		t.Fatalf("cascade: %d %v", n, err)
 	}
 }
+
+func TestSpacesMigration(t *testing.T) {
+	ctx := context.Background()
+	url := os.Getenv("VITRINE_TEST_POSTGRES")
+	if url == "" {
+		url = "sqlite://" + filepath.Join(t.TempDir(), "m.db")
+	}
+	d, err := Open(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := migrations
+	t.Cleanup(func() { migrations = all })
+	migrations = all[:7]
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	q := d.Q()
+	for _, s := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES ('u', 'u@example.com', 1)`,
+		`INSERT INTO artifacts (id, owner_id, title, created_at, updated_at) VALUES ('a', 'u', 'A', 1, 1)`,
+	} {
+		if _, err := q.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrations = all
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Existing artifacts stay personal.
+	var n int
+	if err := q.Row(ctx, `SELECT COUNT(*) FROM artifacts WHERE space_id IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("space_id: %d %v", n, err)
+	}
+	for _, s := range []string{
+		`INSERT INTO spaces (id, name, created_at, updated_at) VALUES ('s', 'S', 1, 1)`,
+		`INSERT INTO space_members (space_id, principal_type, principal, role, created_at) VALUES ('s', 'user', 'u', 'manager', 1)`,
+		`UPDATE artifacts SET space_id = 's' WHERE id = 'a'`,
+	} {
+		if _, err := q.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO space_members (space_id, principal_type, principal, role, created_at) VALUES ('s', 'user', 'u', 'viewer', 1)`); err == nil {
+		t.Fatal("a principal is a member once")
+	}
+}

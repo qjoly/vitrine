@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Artifact } from "../api";
 import { ArtifactCard, ArtifactRow } from "./ArtifactCard";
 import { ShareDialog } from "./ShareDialog";
+import { MoveToSpaceDialog } from "./SpaceDialogs";
 
 export type ViewMode = "grid" | "list";
 
@@ -27,6 +28,7 @@ export function ArtifactGrid({
   compact?: boolean;
 }) {
   const [sharing, setSharing] = useState<Artifact | null>(null);
+  const [moving, setMoving] = useState<Artifact | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   const moreRef = useRef(onMore);
   moreRef.current = onMore;
@@ -38,7 +40,7 @@ export function ArtifactGrid({
     return () => io.disconnect();
   }, [hasMore, items.length]);
 
-  const handlers = { onChange, onRemove, onShare: setSharing };
+  const handlers = { onChange, onRemove, onShare: setSharing, onMove: setMoving };
 
   return (
     <>
@@ -68,6 +70,7 @@ export function ArtifactGrid({
       )}
       {hasMore && <div ref={sentinel} style={{ height: 1 }} />}
       <ShareDialog artifact={sharing} open={!!sharing} onClose={() => setSharing(null)} onChange={(a) => onChange(a)} />
+      {moving && <MoveToSpaceDialog artifact={moving} onClose={() => setMoving(null)} onMoved={onChange} />}
     </>
   );
 }

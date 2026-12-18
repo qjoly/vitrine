@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -297,6 +297,30 @@ UPDATE notify_prefs SET digest = email;
 ALTER TABLE artifact_views ADD COLUMN first_viewed_at BIGINT NOT NULL DEFAULT 0;
 UPDATE artifact_views SET first_viewed_at = viewed_at;
 CREATE INDEX artifact_views_artifact ON artifact_views(artifact_id, viewed_at)
+`
+
+// schemaV8 adds spaces: shared containers of artifacts with their own members.
+const schemaV8 = `
+CREATE TABLE spaces (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  icon TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE TABLE space_members (
+  space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+  principal_type TEXT NOT NULL,
+  principal TEXT NOT NULL,
+  role TEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (space_id, principal_type, principal)
+);
+CREATE INDEX space_members_principal ON space_members(principal_type, principal);
+ALTER TABLE artifacts ADD COLUMN space_id TEXT;
+CREATE INDEX artifacts_space ON artifacts(space_id, updated_at)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

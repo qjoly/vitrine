@@ -75,7 +75,7 @@ func (s *Service) Role(ctx context.Context, a *store.Artifact, actor *Actor) (st
 		return "", nil
 	}
 	if u != nil {
-		roles, err := s.Store.ShareRoles(ctx, []string{a.ID}, u.ID, u.Groups)
+		roles, err := s.memberRoles(ctx, []string{a.ID}, u)
 		if err != nil {
 			return "", err
 		}
@@ -166,9 +166,13 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 	}
 	roles := map[string]string{}
 	if actor.User != nil {
-		if roles, err = s.Store.ShareRoles(ctx, ids, actor.User.ID, actor.User.Groups); err != nil {
+		if roles, err = s.memberRoles(ctx, ids, actor.User); err != nil {
 			return nil, err
 		}
+	}
+	spaces, err := s.visibleSpaces(ctx, actor, arts)
+	if err != nil {
+		return nil, err
 	}
 	for _, a := range arts {
 		role := roles[a.ID]
@@ -186,6 +190,9 @@ func (s *Service) Views(ctx context.Context, actor *Actor, arts []*store.Artifac
 			VersionCount: a.VersionCount, Favorite: favs[a.ID], CommentCount: counts[a.ID],
 			CreatedAt: ts(a.CreatedAt), UpdatedAt: ts(a.UpdatedAt), DeletedAt: tsPtr(a.DeletedAt), URL: s.ArtifactURL(a.ID),
 			ReadOnly: s.DemoPublic(a, actor.User) != nil,
+		}
+		if sp := spaces[a.SpaceID]; sp != nil {
+			d.Space = &SpaceRef{ID: sp.ID, Name: sp.Name}
 		}
 		if v := versions[a.CurrentVersionID]; v != nil {
 			d.Version = versionView(v, refFor(actor, users[v.AuthorID]))

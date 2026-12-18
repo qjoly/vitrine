@@ -17,6 +17,7 @@ const NewArtifact = lazy(() => import("./pages/New"));
 const Settings = lazy(() => import("./pages/settings/Settings"));
 const Admin = lazy(() => import("./pages/admin/Admin"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
+const SpacePage = lazy(() => import("./pages/Space"));
 
 export default function App() {
   return (
@@ -60,6 +61,7 @@ export default function App() {
                       <Route path="templates" element={<ListPage key="templates" filter="templates" />} />
                       <Route path="trash" element={<ListPage key="trash" filter="trash" />} />
                       <Route path="tags/:tag" element={<ListPage filter="all" />} />
+                      <Route path="s/:id" element={<SpacePage />} />
                       <Route path="new" element={<NewArtifact />} />
                       <Route path="settings/:tab?" element={<Settings />} />
                       <Route

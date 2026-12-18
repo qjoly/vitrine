@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
-import { ChevronsUpDown, Compass, Hash, House, LayoutTemplate, LogOut, Menu as MenuIcon, Monitor, Moon, Plug, Plus, Search, Settings, Shield, Star, Sun, Trash, Users } from "lucide-react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Boxes, ChevronsUpDown, Compass, Hash, House, LayoutTemplate, LogOut, Menu as MenuIcon, Monitor, Moon, Plug, Plus, Search, Settings, Shield, Star, Sun, Trash, Users } from "lucide-react";
 import { api } from "../api";
 import { Avatar } from "../components/Avatar";
 import { CommandPaletteProvider, usePalette } from "../components/CommandPalette";
 import { Logo } from "../components/Logo";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../components/Menu";
 import { NotificationsBell, NotificationsProvider } from "../components/Notifications";
+import { SpaceFormDialog } from "../components/SpaceDialogs";
 import { useAuth, useUser } from "../lib/auth";
 import { modKey } from "../lib/hooks";
 import { useInstance } from "../lib/instance";
+import { SpacesProvider, useSpaces } from "../lib/spaces";
 import { useTheme, type ThemeMode } from "../lib/theme";
 
 export function AppShell() {
   return (
     <CommandPaletteProvider>
       <NotificationsProvider>
-        <Shell />
+        <SpacesProvider>
+          <Shell />
+        </SpacesProvider>
       </NotificationsProvider>
     </CommandPaletteProvider>
   );
@@ -113,6 +117,8 @@ function Sidebar() {
         ))}
       </nav>
 
+      <SpacesNav guest={guest} />
+
       {tags.length > 0 && (
         <div className="sidebar-section">
           <div className="sidebar-label">Tags</div>
@@ -147,6 +153,49 @@ function Sidebar() {
       </nav>
       <UserMenu />
     </aside>
+  );
+}
+
+function SpacesNav({ guest }: { guest: boolean }) {
+  const { spaces, reload } = useSpaces();
+  const [creating, setCreating] = useState(false);
+  const nav = useNavigate();
+  if (guest && spaces.length === 0) return null;
+  return (
+    <div className="sidebar-section">
+      <div className="sidebar-label sidebar-label-row">
+        <span>Spaces</span>
+        {!guest && (
+          <button className="sidebar-label-btn" onClick={() => setCreating(true)} aria-label="New space" title="New space">
+            <Plus />
+          </button>
+        )}
+      </div>
+      <nav className="sidebar-nav" aria-label="Spaces">
+        {spaces.map((s) => (
+          <NavLink key={s.id} to={`/s/${s.id}`} className="nav-item nav-space">
+            {s.icon ? <span className="nav-emoji">{s.icon}</span> : <Boxes />}
+            <span className="truncate">{s.name}</span>
+          </NavLink>
+        ))}
+        {spaces.length === 0 && (
+          <button className="nav-item nav-ghost" onClick={() => setCreating(true)}>
+            <Plus />
+            <span>New space</span>
+          </button>
+        )}
+      </nav>
+      {creating && (
+        <SpaceFormDialog
+          onClose={() => setCreating(false)}
+          onSaved={(s) => {
+            setCreating(false);
+            reload();
+            nav(`/s/${s.id}`);
+          }}
+        />
+      )}
+    </div>
   );
 }
 

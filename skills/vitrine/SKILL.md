@@ -25,7 +25,8 @@ MCP server `vitrine` ({{MCP_URL}}). Tools: `guide`, `whoami`, `list_artifacts`, 
 `publish_artifact`, `edit_artifact`, `restore_version`, `delete_artifact`, `share_artifact`, `list_versions`,
 `read_comments`, `read_all_comments`, `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `data_delete`,
 `db_get`, `db_list`, `db_query`, `db_write`, `db_str_replace`, `db_rules_get`, `db_rules_set`, `db_whoami`,
-`db_usage`, `db_profiles`, `list_assets`, `upload_asset`, `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`.
+`db_usage`, `db_profiles`, `list_assets`, `upload_asset`, `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`,
+`list_spaces`.
 
 If these tools are missing, see **Fallback without MCP** below.
 
@@ -42,7 +43,8 @@ If these tools are missing, see **Fallback without MCP** below.
 4. **Publish**: `publish_artifact {title, content, description, icon, tags, message}`.
    Keep the returned `id` and `version.id`.
 5. **Tell the user**: one line of what it shows + the `url`. New artifacts are private; offer sharing,
-   don't do it unasked.
+   don't do it unasked. For a team page, the user may name a space: `list_spaces`, then
+   `publish_artifact {…, space: "<id>"}` (its members get access).
 6. **Iterate**:
    - small change → `edit_artifact {id, base_version, edits: [{old_text, new_text}], message}`;
      `old_text` must match exactly once (copy it from `read_artifact`).

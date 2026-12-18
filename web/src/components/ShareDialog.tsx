@@ -1,70 +1,39 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Code, Copy, Link, Users, X } from "lucide-react";
-import { api, errorMessage, type Artifact, type Share, type UserRef, type Visibility } from "../api";
+import { useEffect, useMemo, useState } from "react";
+import { Link as RouterLink } from "react-router";
+import { Boxes, Check, Code, Copy, Link, Users, X } from "lucide-react";
+import { api, errorMessage, type Artifact, type Share, type Visibility } from "../api";
 import { copyText } from "../lib/clipboard";
-import { useDebounced } from "../lib/hooks";
 import { useInstance } from "../lib/instance";
 import { useToast } from "../lib/toast";
 import { Avatar } from "./Avatar";
 import { VISIBILITY } from "./ArtifactBits";
 import { Modal } from "./Modal";
+import { PrincipalPicker, type Suggestion } from "./PrincipalPicker";
 
-type Suggestion = { type: "user"; user: UserRef } | { type: "group"; name: string };
+const SHARE_ROLES = [
+  { value: "viewer" as const, label: "Can view" },
+  { value: "editor" as const, label: "Can edit" },
+];
 
 export function ShareDialog({ artifact, open, onClose, onChange }: { artifact: Artifact | null; open: boolean; onClose: () => void; onChange?: (a: Artifact) => void }) {
   const { instance } = useInstance();
   const toast = useToast();
   const [vis, setVis] = useState<Visibility>("private");
   const [shares, setShares] = useState<Share[] | null>(null);
-  const [groups, setGroups] = useState<string[]>([]);
-  const [q, setQ] = useState("");
   const [role, setRole] = useState<"viewer" | "editor">("viewer");
-  const [users, setUsers] = useState<UserRef[]>([]);
-  const [focus, setFocus] = useState(0);
   const [showEmbed, setShowEmbed] = useState(false);
   const [copied, setCopied] = useState<"link" | "embed" | null>(null);
-  const dq = useDebounced(q, 180);
-  const inputRef = useRef<HTMLInputElement>(null);
   const canManage = artifact?.role === "owner" || artifact?.role === "editor";
 
   useEffect(() => {
     if (!open || !artifact) return;
     setVis(artifact.visibility);
     setShares(null);
-    setQ("");
     setShowEmbed(false);
     api.shares(artifact.id).then(setShares).catch(() => setShares([]));
-    api.groups().then(setGroups).catch(() => setGroups([]));
   }, [open, artifact]);
 
-  useEffect(() => {
-    if (!dq.trim()) return setUsers([]);
-    let alive = true;
-    api
-      .searchUsers(dq.trim())
-      .then((u) => alive && setUsers(u))
-      .catch(() => alive && setUsers([]));
-    return () => {
-      alive = false;
-    };
-  }, [dq]);
-
-  const suggestions: Suggestion[] = useMemo(() => {
-    if (!q.trim()) return [];
-    const taken = new Set((shares ?? []).map((s) => `${s.type}:${s.principal.toLowerCase()}`));
-    const ql = q.trim().toLowerCase();
-    const u: Suggestion[] = users
-      .filter((x) => x.id !== artifact?.owner.id && !taken.has(`user:${x.email.toLowerCase()}`) && !taken.has(`user:${x.id}`))
-      .slice(0, 6)
-      .map((user) => ({ type: "user", user }));
-    const g: Suggestion[] = groups
-      .filter((n) => n.toLowerCase().includes(ql) && !taken.has(`group:${n.toLowerCase()}`))
-      .slice(0, 4)
-      .map((name) => ({ type: "group", name }));
-    return [...u, ...g];
-  }, [q, users, groups, shares, artifact]);
-
-  useEffect(() => setFocus(0), [suggestions.length]);
+  const taken = useMemo(() => new Set((shares ?? []).map((s) => `${s.type}:${s.principal.toLowerCase()}`)), [shares]);
 
   if (!artifact) return null;
   const link = artifact.url || `${instance.public_url}/a/${artifact.id}`;
@@ -87,10 +56,10 @@ export function ShareDialog({ artifact, open, onClose, onChange }: { artifact: A
     try {
       const created = await api.addShare(artifact.id, body);
       setShares((l) => [...(l ?? []).filter((x) => !(x.type === created.type && x.principal === created.principal)), created]);
-      setQ("");
-      inputRef.current?.focus();
+      return true;
     } catch (e) {
       toast.error(errorMessage(e));
+      return false;
     }
   };
 
@@ -161,70 +130,16 @@ export function ShareDialog({ artifact, open, onClose, onChange }: { artifact: A
           })}
         </div>
 
-        {canManage && (
-          <div className="share-add">
-            <div className="share-input">
-              <Users />
-              <input
-                ref={inputRef}
-                className="input"
-                placeholder="Add people by name or email, or a group…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setFocus((f) => Math.min(f + 1, suggestions.length - 1));
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setFocus((f) => Math.max(f - 1, 0));
-                  } else if (e.key === "Enter" && suggestions[focus]) {
-                    e.preventDefault();
-                    add(suggestions[focus]);
-                  }
-                }}
-              />
-              <select className="select share-role" value={role} onChange={(e) => setRole(e.target.value as "viewer" | "editor")} aria-label="Role">
-                <option value="viewer">Can view</option>
-                <option value="editor">Can edit</option>
-              </select>
-              {suggestions.length > 0 && (
-                <div className="share-suggest" role="listbox">
-                  {suggestions.map((s, i) => (
-                    <button
-                      key={s.type === "user" ? s.user.id : `g:${s.name}`}
-                      className="share-suggest-item"
-                      data-focus={i === focus}
-                      onMouseEnter={() => setFocus(i)}
-                      onClick={() => add(s)}
-                      role="option"
-                      aria-selected={i === focus}
-                    >
-                      {s.type === "user" ? (
-                        <>
-                          <Avatar user={s.user} size={24} />
-                          <span className="share-who">
-                            <span>{s.user.name || s.user.email}</span>
-                            <span className="faint">{s.user.email}</span>
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="group-avatar">
-                            <Users />
-                          </span>
-                          <span className="share-who">
-                            <span>{s.name}</span>
-                            <span className="faint">Group</span>
-                          </span>
-                        </>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+        {canManage && <PrincipalPicker roles={SHARE_ROLES} role={role} onRole={setRole} taken={taken} exclude={[artifact.owner.id]} onAdd={add} />}
+
+        {artifact.space && (
+          <p className="share-space faint">
+            <Boxes /> In the space{" "}
+            <RouterLink to={`/s/${artifact.space.id}`} className="link" onClick={onClose}>
+              {artifact.space.name}
+            </RouterLink>
+            : its members can open it too.
+          </p>
         )}
 
         <div className="share-list">

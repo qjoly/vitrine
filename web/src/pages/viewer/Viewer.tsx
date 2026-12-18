@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from "react-route
 import {
   ArrowLeft,
   Bell,
+  Boxes,
   BellOff,
   Check,
   ChevronDown,
@@ -40,6 +41,7 @@ import { EmojiPicker } from "../../components/EmojiPicker";
 import { EmptyState } from "../../components/EmptyState";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../components/Menu";
 import { ShareDialog } from "../../components/ShareDialog";
+import { MoveToSpaceDialog } from "../../components/SpaceDialogs";
 import { Tip } from "../../components/Tooltip";
 import { copyText } from "../../lib/clipboard";
 import { relativeTime, slug, viaLabel } from "../../lib/format";
@@ -88,6 +90,7 @@ export default function Viewer() {
     return anon && p === "data" ? null : p;
   });
   const [shareOpen, setShareOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Anchor | null>(null);
   const [ticks, setTicks] = useState({ comments: 0, versions: 0, data: 0 });
@@ -726,6 +729,9 @@ export default function Viewer() {
               {a.role === "owner" && (
                 <>
                   <MenuSeparator />
+                  <MenuItem icon={<Boxes />} onSelect={() => setMoveOpen(true)}>
+                    {a.space ? "Move to another space…" : "Move to space…"}
+                  </MenuItem>
                   <MenuItem icon={<Trash />} danger onSelect={() => actions.trash(a)}>
                     Move to trash
                   </MenuItem>
@@ -870,7 +876,7 @@ export default function Viewer() {
               </Suspense>
             )}
             {panel === "data" && !anon && <DataPanel artifact={a} tick={ticks.data} />}
-            {panel === "info" && <InfoPanel artifact={a} canEdit={canEdit} onUpdate={update} />}
+            {panel === "info" && <InfoPanel artifact={a} canEdit={canEdit} onUpdate={update} onMove={a.role === "owner" ? () => setMoveOpen(true) : undefined} />}
           </aside>
         )}
       </div>
@@ -878,6 +884,7 @@ export default function Viewer() {
       {!anon && (
         <ShareDialog artifact={a} open={shareOpen} onClose={() => setShareOpen(false)} onChange={(x) => setA((cur) => (cur ? { ...cur, ...x } : cur))} />
       )}
+      {moveOpen && a && <MoveToSpaceDialog artifact={a} onClose={() => setMoveOpen(false)} onMoved={(x) => setA((cur) => (cur ? { ...cur, ...x, space: x.space } : cur))} />}
       <EmojiPicker anchor={emojiAnchor} onClose={() => setEmojiAnchor(null)} onPick={(icon) => update({ icon })} />
     </div>
   );
