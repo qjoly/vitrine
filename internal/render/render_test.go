@@ -86,6 +86,17 @@ func TestBundleNeverReadsHostFiles(t *testing.T) {
 	}
 }
 
+func TestInjectAddsCSPWarning(t *testing.T) {
+	r := New("https://esm.sh", "19", "/_kit/runtime.js")
+	doc := []byte("<!doctype html><html lang=\"fr\"><head><title>x</title></head><body><p>hi</p></body></html>")
+	out := string(r.Inject(doc, map[string]any{"v": 1}))
+	for _, want := range []string{"window.__VITRINE__=", "/_kit/runtime.js", "securitypolicyviolation", "VITRINE_ARTIFACT_ALLOWED_HOSTS", "<title>x</title>", "<p>hi</p>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("injected doc misses %q", want)
+		}
+	}
+}
+
 func TestMarkdownPage(t *testing.T) {
 	out, err := MarkdownPage("fallback", []byte("---\ntitle: Plan\n---\n# Plan\n\n> [!WARNING]\n> careful\n\n```mermaid\ngraph TD; A-->B\n```\n\n<script>alert(1)</script>\n"))
 	if err != nil {

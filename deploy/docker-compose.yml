@@ -26,6 +26,8 @@ services:
       VITRINE_OIDC_SCOPES: openid profile email groups
       VITRINE_OIDC_GROUPS_CLAIM: groups
       VITRINE_OIDC_ADMIN_GROUPS: authors
+      # Extra hosts artifacts may load from (fonts, scripts, fetch) — see VITRINE_ARTIFACT_ALLOWED_HOSTS:
+      # VITRINE_ARTIFACT_ALLOWED_HOSTS: "https://assets.example.com"
     depends_on:
       postgres:
         condition: service_healthy
