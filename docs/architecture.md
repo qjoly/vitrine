@@ -109,7 +109,7 @@ type FileInput = { path: string; content: string; encoding?: "utf8" | "base64" }
 ### Endpoints
 
 Public / auth
-- `GET  /api/instance` → `{name, version, public_url, content_url, mcp_url, accent_color, logo_url,
+- `GET  /api/instance` → `{name, version, revision, public_url, content_url, mcp_url, accent_color, logo_url,
   password_login, signup, oidc: {enabled, name, auto_redirect}, ai_enabled, allow_public, email_enabled,
   demo?: {email, password, notice}}` (`demo` only in demo mode)
 - `POST /api/auth/login {email, password}` → `User` (sets cookie)

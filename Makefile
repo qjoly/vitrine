@@ -1,5 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X main.version=$(VERSION)
+REVISION ?= $(shell git rev-parse HEAD 2>/dev/null)
+LDFLAGS := -s -w -X main.version=$(VERSION) -X main.revision=$(REVISION)
 DEV_ENV := VITRINE_DATABASE_URL=sqlite://$(CURDIR)/data/vitrine.db \
 	VITRINE_ADMIN_EMAIL=admin@localhost VITRINE_ADMIN_PASSWORD=admin-password
 

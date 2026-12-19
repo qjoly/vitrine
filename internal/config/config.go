@@ -142,6 +142,7 @@ type Config struct {
 	ViewTokenTTL    time.Duration
 	LogFormat       string
 	Version         string
+	Revision        string // commit sha, empty when unknown
 }
 
 // SplitOrigins reports whether artifact content is served from its own origin.
