@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"path"
@@ -29,6 +30,7 @@ type Version struct {
 	Entry      string
 	Kind       string
 	CreatedAt  int64
+	DBRules    *string // JSON rules of the page database; nil when the version declares none
 }
 
 type File struct {
@@ -46,7 +48,8 @@ type NewVersion struct {
 	Files       map[string][]byte
 	Remove      []string
 	Replace     bool
-	CopyFrom    string // version id whose manifest is copied (restore/fork)
+	CopyFrom    string  // version id whose manifest is copied (restore/fork)
+	DBRules     *string // nil carries the rules of CopyFrom, else of the live version
 	AuthorID    string
 	Via         string
 	Client      string
@@ -90,13 +93,17 @@ func CleanPath(p string) (string, error) {
 	return c, nil
 }
 
-const versionCols = `id, artifact_id, number, label, message, author_id, via, client, size, file_count, entry, kind, created_at`
+const versionCols = `id, artifact_id, number, label, message, author_id, via, client, size, file_count, entry, kind, created_at, db_rules`
 
 func scanVersion(r scanner) (*Version, error) {
 	var v Version
-	err := r.Scan(&v.ID, &v.ArtifactID, &v.Number, &v.Label, &v.Message, &v.AuthorID, &v.Via, &v.Client, &v.Size, &v.FileCount, &v.Entry, &v.Kind, &v.CreatedAt)
+	var rules sql.NullString
+	err := r.Scan(&v.ID, &v.ArtifactID, &v.Number, &v.Label, &v.Message, &v.AuthorID, &v.Via, &v.Client, &v.Size, &v.FileCount, &v.Entry, &v.Kind, &v.CreatedAt, &rules)
 	if err != nil {
 		return nil, notFound(err)
+	}
+	if rules.Valid {
+		v.DBRules = &rules.String
 	}
 	return &v, nil
 }
@@ -139,9 +146,10 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 		return nil, notFound(err)
 	}
 	manifest := map[string]*File{}
+	var cur *Version
 	if currentID != "" {
-		cur, err := scanVersion(q.Row(ctx, `SELECT `+versionCols+` FROM versions WHERE id = ?`, currentID))
-		if err != nil {
+		var err error
+		if cur, err = scanVersion(q.Row(ctx, `SELECT `+versionCols+` FROM versions WHERE id = ?`, currentID)); err != nil {
 			return nil, err
 		}
 		if nv.BaseVersion != cur.ID && nv.BaseVersion != strconv.Itoa(cur.Number) {
@@ -157,6 +165,7 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 			}
 		}
 	}
+	rules := nv.DBRules
 	if nv.CopyFrom != "" {
 		files, err := loadFiles(ctx, q, nv.CopyFrom)
 		if err != nil {
@@ -165,6 +174,16 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 		for _, f := range files {
 			manifest[f.Path] = f
 		}
+		if rules == nil {
+			src, err := scanVersion(q.Row(ctx, `SELECT `+versionCols+` FROM versions WHERE id = ?`, nv.CopyFrom))
+			if err != nil {
+				return nil, err
+			}
+			rules = src.DBRules
+		}
+	}
+	if rules == nil && cur != nil {
+		rules = cur.DBRules
 	}
 	for _, p := range nv.Remove {
 		cp, err := CleanPath(p)
@@ -210,7 +229,7 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 		if err != nil {
 			return nil, err
 		}
-		if sameManifest(prev, manifest) {
+		if sameManifest(prev, manifest) && sameRules(cur.DBRules, rules) {
 			return nil, ErrNoChanges
 		}
 	}
@@ -224,13 +243,17 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 	v := &Version{
 		ID: NewID(16), ArtifactID: nv.ArtifactID, Number: count + 1, Label: truncate(nv.Label, 80), Message: truncate(nv.Message, 1000),
 		AuthorID: nv.AuthorID, Via: nv.Via, Client: truncate(nv.Client, 80), Size: total, FileCount: len(manifest),
-		Entry: entry, Kind: kind, CreatedAt: Now(),
+		Entry: entry, Kind: kind, CreatedAt: Now(), DBRules: rules,
 	}
 	if v.Via == "" {
 		v.Via = "web"
 	}
-	if _, err := q.Exec(ctx, `INSERT INTO versions (`+versionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		v.ID, v.ArtifactID, v.Number, v.Label, v.Message, v.AuthorID, v.Via, v.Client, v.Size, v.FileCount, v.Entry, v.Kind, v.CreatedAt); err != nil {
+	var dbRules any
+	if rules != nil {
+		dbRules = *rules
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO versions (`+versionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.ID, v.ArtifactID, v.Number, v.Label, v.Message, v.AuthorID, v.Via, v.Client, v.Size, v.FileCount, v.Entry, v.Kind, v.CreatedAt, dbRules); err != nil {
 		return nil, err
 	}
 	for _, p := range paths {
@@ -245,6 +268,16 @@ func createVersion(ctx context.Context, q db.Q, nv *NewVersion) (*Version, error
 		return nil, err
 	}
 	return v, nil
+}
+
+func sameRules(a, b *string) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
+}
+
+// SetLiveDBRules replaces the rules of an artifact's live version in place.
+func (s *Store) SetLiveDBRules(ctx context.Context, artifactID, rules string) error {
+	_, err := s.q().Exec(ctx, `UPDATE versions SET db_rules = ? WHERE id = (SELECT current_version_id FROM artifacts WHERE id = ?)`, rules, artifactID)
+	return err
 }
 
 func sameManifest(prev []*File, next map[string]*File) bool {

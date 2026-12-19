@@ -55,7 +55,8 @@ type CreateInput struct {
 	Files       map[string][]byte
 	Message     string
 	Label       string
-	Space       string // space id, "" for none
+	Space       string    // space id, "" for none
+	DBRules     *[]DBRule // page database rules of the first version
 }
 
 func (s *Service) checkVisibility(ctx context.Context, v string) error {
@@ -130,6 +131,11 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 	}
 	nv := s.newVersion(actor, in.Files)
 	nv.Message, nv.Label = in.Message, in.Label
+	rules, err := encodeRules(in.DBRules)
+	if err != nil {
+		return nil, err
+	}
+	nv.DBRules = rules
 	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
 		return nil, err
 	}
@@ -275,6 +281,7 @@ type PublishInput struct {
 	Message     string
 	Label       string
 	Meta        PatchInput
+	DBRules     *[]DBRule // nil keeps the live version's rules
 }
 
 // Publish creates a new version and optionally updates metadata.
@@ -294,8 +301,12 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 				Extra:   map[string]any{"current_version": map[string]any{"id": cur.ID, "number": cur.Number}}}
 		}
 	}
-	if len(in.Files) == 0 && len(in.Remove) == 0 && !in.Meta.Empty() {
+	if len(in.Files) == 0 && len(in.Remove) == 0 && in.DBRules == nil && !in.Meta.Empty() {
 		return s.metaOnly(ctx, actor, a, role, in.Meta)
+	}
+	rules, err := encodeRules(in.DBRules)
+	if err != nil {
+		return nil, nil, err
 	}
 	done, err := s.liveHold(ctx, a)
 	if err != nil {
@@ -304,6 +315,7 @@ func (s *Service) Publish(ctx context.Context, actor *Actor, id string, in Publi
 	defer done()
 	nv := s.newVersion(actor, in.Files)
 	nv.ArtifactID, nv.BaseVersion, nv.Remove, nv.Replace, nv.Message, nv.Label = a.ID, in.BaseVersion, in.Remove, in.Replace, in.Message, in.Label
+	nv.DBRules = rules
 	v, err := s.Store.CreateVersion(ctx, nv)
 	if err != nil {
 		return nil, nil, err
@@ -349,6 +361,8 @@ func (s *Service) afterVersion(ctx context.Context, actor *Actor, id string, v *
 	}
 	s.Audit(ctx, actor, "artifact.version", "artifact", a.ID, a.Title, map[string]any{"version": v.Number})
 	s.publish(a.ID, "version", map[string]any{"artifact": d.broadcast(), "version": d.Version})
+	// The live version's rules may have changed; each stream tells its viewer only if theirs did.
+	s.publish(a.ID, "dbrules", nil)
 	s.notifyVersion(ctx, actor, a, v)
 	return d, d.Version, nil
 }
@@ -359,13 +373,18 @@ type TextEdit struct {
 }
 
 // Edit applies exact string replacements to one file and publishes the result.
-func (s *Service) Edit(ctx context.Context, actor *Actor, id, base, path string, edits []TextEdit, message string) (*ArtifactDTO, *VersionDTO, error) {
+// dbRules, when given, replaces the page database rules in the same version.
+func (s *Service) Edit(ctx context.Context, actor *Actor, id, base, path string, edits []TextEdit, message string, dbRules *[]DBRule) (*ArtifactDTO, *VersionDTO, error) {
 	a, _, err := s.Load(ctx, actor, id, "editor")
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(edits) == 0 {
 		return nil, nil, BadRequest("edits are required")
+	}
+	rules, err := encodeRules(dbRules)
+	if err != nil {
+		return nil, nil, err
 	}
 	done, err := s.liveHold(ctx, a)
 	if err != nil {
@@ -410,7 +429,7 @@ func (s *Service) Edit(ctx context.Context, actor *Actor, id, base, path string,
 		}
 	}
 	nv := s.newVersion(actor, map[string][]byte{path: []byte(text)})
-	nv.ArtifactID, nv.BaseVersion, nv.Message = a.ID, cur.ID, message
+	nv.ArtifactID, nv.BaseVersion, nv.Message, nv.DBRules = a.ID, cur.ID, message, rules
 	v, err := s.Store.CreateVersion(ctx, nv)
 	if err != nil {
 		return nil, nil, err
@@ -543,7 +562,6 @@ func (s *Service) Fork(ctx context.Context, actor *Actor, id, title string) (*Ar
 	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
 		return nil, err
 	}
-	s.copyDBRules(ctx, src.ID, a.ID, actor.User.ID)
 	s.Audit(ctx, actor, "artifact.fork", "artifact", a.ID, a.Title, map[string]any{"source": src.ID})
 	return s.View(ctx, actor, a)
 }

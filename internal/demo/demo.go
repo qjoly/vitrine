@@ -389,7 +389,7 @@ func (s *seeder) publish(ctx context.Context, a *artifact, i int, v version) err
 	for j, e := range v.Edits {
 		edits[j] = app.TextEdit{OldText: e.Old, NewText: s.expand(e.New)}
 	}
-	_, _, err = s.svc.Edit(ctx, actor, id, cur.Version.ID, v.File, edits, v.Message)
+	_, _, err = s.svc.Edit(ctx, actor, id, cur.Version.ID, v.File, edits, v.Message, nil)
 	return err
 }
 

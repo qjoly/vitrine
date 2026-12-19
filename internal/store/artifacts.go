@@ -121,7 +121,7 @@ func (s *Store) PurgeArtifact(ctx context.Context, id string) error {
 			`DELETE FROM comments WHERE artifact_id = ?`,
 			`DELETE FROM kv WHERE artifact_id = ?`,
 			`DELETE FROM db_docs WHERE artifact_id = ?`,
-			`DELETE FROM db_rules WHERE artifact_id = ?`,
+			`DELETE FROM db_leases WHERE artifact_id = ?`,
 			`DELETE FROM artifact_shares WHERE artifact_id = ?`,
 			`DELETE FROM favorites WHERE artifact_id = ?`,
 			`DELETE FROM artifact_views WHERE artifact_id = ?`,

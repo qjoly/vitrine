@@ -189,3 +189,59 @@ func TestNotificationsSpaceMigration(t *testing.T) {
 		t.Fatalf("cascade: %d left, %v", n, err)
 	}
 }
+
+func TestVersionedRulesMigration(t *testing.T) {
+	ctx := context.Background()
+	url := os.Getenv("VITRINE_TEST_POSTGRES")
+	if url == "" {
+		url = "sqlite://" + filepath.Join(t.TempDir(), "m.db")
+	}
+	d, err := Open(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := migrations
+	t.Cleanup(func() { migrations = all })
+	migrations = all[:9]
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	q := d.Q()
+	for _, s := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES ('u', 'u@example.com', 1)`,
+		`INSERT INTO artifacts (id, owner_id, title, current_version_id, created_at, updated_at) VALUES ('a', 'u', 'A', 'a2', 1, 1), ('b', 'u', 'B', 'b1', 1, 1)`,
+		`INSERT INTO versions (id, artifact_id, number, author_id, created_at) VALUES ('a1', 'a', 1, 'u', 1), ('a2', 'a', 2, 'u', 1), ('b1', 'b', 1, 'u', 1)`,
+		`INSERT INTO db_rules (artifact_id, rules, updated_at) VALUES ('a', '[{"path":"votes","write":"owner"}]', 1)`,
+	} {
+		if _, err := q.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrations = all
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The rules land on the live version; older versions declare none, so they keep running with them.
+	rows, err := q.Query(ctx, `SELECT id, COALESCE(db_rules, 'none') FROM versions ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for rows.Next() {
+		var id, rules string
+		if err := rows.Scan(&id, &rules); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = rules
+	}
+	rows.Close()
+	if got["a2"] != `[{"path":"votes","write":"owner"}]` || got["a1"] != "none" || got["b1"] != "none" {
+		t.Fatalf("rules: %v", got)
+	}
+	if _, err := q.Exec(ctx, `SELECT 1 FROM db_rules`); err == nil {
+		t.Fatal("db_rules is gone")
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO db_leases (artifact_id, path, holder, expires_at) VALUES ('a', 'x/y', 'h', 1)`); err != nil {
+		t.Fatal(err)
+	}
+}

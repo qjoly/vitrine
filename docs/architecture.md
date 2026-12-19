@@ -126,16 +126,16 @@ Artifacts
 - `GET /api/artifacts?filter=all|mine|shared|org|favorites|recent|templates|trash&q=&tag=&space=<id>|none&sort=updated|created|title&limit=&cursor=`
   → `{items: Artifact[], next_cursor: string|null}`. `all` = everything the caller can open. `space` narrows to a
   space (404 when the caller cannot see it) or to personal artifacts (`none`).
-- `POST /api/artifacts {title, description?, icon?, tags?, visibility?, files: FileInput[], message?, space_id?}` → 201 `Artifact`
+- `POST /api/artifacts {title, description?, icon?, tags?, visibility?, files: FileInput[], message?, space_id?, db_rules?}` → 201 `Artifact`
 - `POST /api/artifacts/import` multipart (`file`: .zip/.html/.md/.jsx/.tsx/.svg, `title?`) → 201 `Artifact`
 - `GET /api/artifacts/{id}` → `Artifact & {files: FileEntry[]}`
 - `PATCH /api/artifacts/{id} {title?, description?, icon?, tags?, visibility?, is_template?}` → `Artifact`
 - `DELETE /api/artifacts/{id}` → 204 (moves to trash); `POST /api/artifacts/{id}/restore` → `Artifact`;
   `DELETE /api/artifacts/{id}?purge=true` → 204 (owner, from trash)
-- `POST /api/artifacts/{id}/versions {base_version, files?: FileInput[], remove?: string[], mode?: "patch"|"replace", message?, label?}`
+- `POST /api/artifacts/{id}/versions {base_version, files?: FileInput[], remove?: string[], mode?: "patch"|"replace", message?, label?, db_rules?}`
   → `{artifact, version}`; 409 `{error:{code:"conflict", current_version}}`
 - `POST /api/artifacts/{id}/import` multipart (`file`, `base_version`) → `{artifact, version}`
-- `POST /api/artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?}` → `{artifact, version}`
+- `POST /api/artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?, db_rules?}` → `{artifact, version}`
 - `GET /api/artifacts/{id}/versions` → `VersionSummary[]` (newest first)
 - `GET /api/artifacts/{id}/versions/{n}` → `VersionSummary & {files: FileEntry[]}` (`n` = number or id)
 - `GET /api/artifacts/{id}/versions/{n}/files/{path...}[?draft=1]` → raw bytes (`draft`: the editor's unsaved live edit, if any)
@@ -230,9 +230,11 @@ Link previews (no auth; decided from what an anonymous visitor may see, never fr
 - `GET|PUT|DELETE /c/{token}/_api/kv/{scope}/{key}`, `GET /c/{token}/_api/kv/{scope}?prefix=`
   (`scope` = `shared` | `user`), body/value = JSON. CORS `*`, no cookies.
 - `GET /c/{token}/_api/events` → SSE `kv` events for this artifact, `db {path, version, deleted?}` for documents the
-  viewer may read, `dbrules` when the rules change.
+  viewer may read, `dbrules` when the rules this page runs with change.
 - `GET /c/{token}/_api/db/doc?path=` → `{exists, doc?}`; `POST …/_api/db/query {collection, where?, order_by?, limit?, cursor?}`
-  → `{docs, next_cursor}`; `POST …/_api/db/write {ops: [{op, path, data?, if_version?}]}` → `{results}`. Signed-in viewers only.
+  → `{docs, next_cursor}`; `POST …/_api/db/write {ops: [{op, path, data?, if_version?}]}` → `{results}`, or one
+  `{op: "acquire", path, holder, ttl_ms?, data?}` alone → `{results: [{path, acquired, version?, expires_at?, holder?}]}`.
+  Signed-in viewers only.
 - `POST /c/{token}/_api/ai {prompt? | messages?, system?, max_tokens?, model_tier?, images?, tools?, turns?, stream?}`
   → `{text, truncated, tool_calls?, turn?}`, or with `stream: true` SSE `text {delta}` … `done {…}` | `error {code, message}`.
   `images`: `[{media_type, data (base64)}]` on the last user message. A tool call returns a sealed `turn`
@@ -268,6 +270,7 @@ vitrine.theme / vitrine.onTheme(cb)         // "light" | "dark"
 vitrine.room.on(topic, cb) / emit(topic, data) / presence(patch) / onPeers(cb) / join(name) / leave()
 vitrine.assets.upload(blob) / list() / delete(id) / url(id)   // files kept outside versions
 vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // claude.use("db"), Firestore-like
+vitrine.db.doc(path).acquire({holder, ttlMs, data})  // lease; query snapshots have docChanges()
 claude.use("dictation")  // start/stop/onPartial/onFinal/onState, through the viewer
 claude.use("tts")        // speak/add/stop/pause/resume/setRate/onState/onLine/onPosition, through the viewer
 ```
@@ -331,8 +334,18 @@ and the user kept email on; kept 90 days.
 Page database: JSON documents at slash paths (even segment counts are documents), 256 KB each, 10 000 documents
 and 20 MB per artifact. Rules (`[{path, read?, write?}]`, levels `viewer` < `editor` < `owner`, plus `self` that
 nobody holds, `{self}` = caller's id) pick per level the longest matching rule; default viewer for both.
-`data/users/<id>/…` belongs to that user alone. Rules follow forks. REST: `GET /api/artifacts/{id}/db` (readable
-documents and usage), `GET|POST /api/artifacts/{id}/db/{doc|query|write}`, `GET|PUT /api/artifacts/{id}/db/rules`.
+`data/users/<id>/…` belongs to that user alone.
+Rules belong to versions (`versions.db_rules`, NULL when a version declares none). A page runs with the rules of the
+version its token pins, or the live version's when that one has none; REST and MCP use the live version's. Viewers
+can open any version, so an older version's rules are narrowed by the live ones: both must allow the access.
+A publish with `db_rules` sets them (omitted carries the live ones forward, `[]` declares the defaults);
+`PUT …/db/rules` changes the live version in place. Restore brings back the rules the restored version ran with;
+forks copy the live ones. On each new version or rules change, streams reload their viewer's rules and send
+`dbrules` if they differ.
+Leases (`acquire`) live in `db_leases`. One conditional upsert grants a path unless another holder's lease is
+running, so concurrent callers cannot both win; the same holder renews. At most 1000 active leases per artifact.
+REST: `GET /api/artifacts/{id}/db` (readable documents and usage), `GET|POST /api/artifacts/{id}/db/{doc|query|write}`,
+`GET /api/artifacts/{id}/db/rules?version=` → `{rules, version, inherited?}`, `PUT /api/artifacts/{id}/db/rules {rules}`.
 
 Webhooks (members only): each new notification is POSTed to the user's https URL as `chat` (`{text}`, Slack,
 Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Title` and `Click` headers) or `json`
