@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -36,7 +37,25 @@ import (
 	"github.com/qjoly/vitrine/web"
 )
 
-var version = "dev"
+var (
+	version  = "dev"
+	revision = "" // commit sha, set at build time
+)
+
+// buildRevision falls back to the VCS stamp of a plain go build.
+func buildRevision() string {
+	if revision != "" {
+		return revision
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			if s.Key == "vcs.revision" {
+				return s.Value
+			}
+		}
+	}
+	return ""
+}
 
 const usage = `Usage: vitrine <command>
 
@@ -63,7 +82,7 @@ func main() {
 	case "token":
 		err = tokenCmd(os.Args[2:])
 	case "version", "--version", "-v":
-		fmt.Println(version)
+		fmt.Println(strings.TrimSpace(version + " " + buildRevision()))
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
@@ -99,6 +118,7 @@ func setup(ctx context.Context) (*app.Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.Revision = buildRevision()
 	log := newLogger(cfg.LogFormat)
 	d, err := db.Open(cfg.DatabaseURL)
 	if err != nil {
@@ -176,7 +196,7 @@ func serve() error {
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- httpSrv.ListenAndServe() }()
-	log.Info("vitrine started", "version", version, "listen", cfg.Listen, "url", cfg.PublicURL.String(),
+	log.Info("vitrine started", "version", version, "revision", cfg.Revision, "listen", cfg.Listen, "url", cfg.PublicURL.String(),
 		"content_url", cfg.ContentURL.String(), "db", svc.Store.DB.Dialect, "oidc", cfg.OIDC.Enabled(), "ai", cfg.AI.Enabled(),
 		"digest", digest, "demo", cfg.Demo.Enabled)
 	if !cfg.SplitOrigins() {

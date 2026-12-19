@@ -163,6 +163,7 @@ export type FileInput = { path: string; content: string; encoding?: "utf8" | "ba
 export type Instance = {
   name: string;
   version: string;
+  revision?: string;
   public_url: string;
   content_url: string;
   mcp_url: string;

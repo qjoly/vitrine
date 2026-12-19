@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, useParams } from "react-router";
-import { Bell, Check, Copy, Download, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
+import { Bell, Check, Copy, Download, ExternalLink, Info, KeyRound, Monitor, Moon, Palette, Plug, Plus, Sun, Trash, User } from "lucide-react";
 import { api, errorMessage, type NotifyPrefs, type Token, type WebhookFormat } from "../../api";
 import { Avatar } from "../../components/Avatar";
 import { confirm } from "../../components/Confirm";
@@ -20,6 +20,7 @@ const TABS = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "tokens", label: "Access tokens", icon: KeyRound },
   { id: "connect", label: "Connect AI", icon: Plug },
+  { id: "about", label: "About", icon: Info },
 ];
 
 export default function Settings() {
@@ -45,6 +46,7 @@ export default function Settings() {
         {tab === "notifications" && <Notifications />}
         {tab === "tokens" && <Tokens />}
         {tab === "connect" && <Connect />}
+        {tab === "about" && <About />}
       </div>
     </div>
   );
@@ -665,5 +667,38 @@ function Connect() {
         </div>
       </Section>
     </>
+  );
+}
+
+const REPO = "https://github.com/qjoly/vitrine";
+
+function About() {
+  const { instance } = useInstance();
+  const toast = useToast();
+  const release = /^\d+\.\d+\.\d+/.test(instance.version) ? instance.version : "";
+  const sha = instance.revision || "";
+  const short = sha.slice(0, 7);
+  const text = `Vitrine ${instance.version || "unknown"}${short ? ` (${short})` : ""}`;
+  return (
+    <Section title="Version" desc="The Vitrine build this instance runs. Include it when you report a problem.">
+      <div className="stack">
+        <div className="about-version">
+          <strong>Vitrine {instance.version || "unknown"}</strong>
+          {short && (
+            <a className="mono faint" href={`${REPO}/commit/${sha}`} target="_blank" rel="noreferrer">
+              commit {short}
+            </a>
+          )}
+        </div>
+        <div className="row">
+          <button className="btn btn-secondary" onClick={() => copyText(text).then(() => toast.success("Version copied"))}>
+            <Copy /> Copy
+          </button>
+          <a className="btn btn-secondary" href={release ? `${REPO}/releases/tag/v${release}` : `${REPO}/releases`} target="_blank" rel="noreferrer">
+            <ExternalLink /> {release ? "Release notes" : "Releases"}
+          </a>
+        </div>
+      </div>
+    </Section>
   );
 }

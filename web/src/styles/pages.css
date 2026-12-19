@@ -1089,6 +1089,16 @@
     gap: 12px;
   }
 }
+.about-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: var(--fs-md);
+}
+.about-version a {
+  font-size: var(--fs-sm);
+}
 .settings-save {
   display: flex;
   justify-content: flex-end;

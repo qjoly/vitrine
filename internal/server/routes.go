@@ -142,6 +142,7 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) error {
 	out := map[string]any{
 		"name":           st.InstanceName,
 		"version":        s.cfg.Version,
+		"revision":       s.cfg.Revision,
 		"public_url":     s.cfg.PublicURL.String(),
 		"content_url":    s.cfg.ContentURL.String(),
 		"mcp_url":        s.cfg.PublicURL.String() + "/mcp",
