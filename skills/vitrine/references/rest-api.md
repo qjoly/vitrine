@@ -13,9 +13,9 @@ auth=(-H "Authorization: Bearer $VITRINE_TOKEN" -H "Content-Type: application/js
 | List | `GET /artifacts?filter=mine&q=backlog&limit=20` → `{items, next_cursor}` |
 | Get (metadata + files) | `GET /artifacts/{id}` → artifact with `version`, `files`, `url` |
 | Read a file | `GET /artifacts/{id}/versions/{n}/files/index.html` (`n` = number or version id) |
-| Create | `POST /artifacts {title, description?, icon?, tags?, visibility?, files: [{path, content, encoding?}], message?}` |
-| New version | `POST /artifacts/{id}/versions {base_version, files?, remove?, mode?: "patch"\|"replace", message?}` |
-| Edit (str replace) | `POST /artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?}` |
+| Create | `POST /artifacts {title, description?, icon?, tags?, visibility?, files: [{path, content, encoding?}], message?, db_rules?}` |
+| New version | `POST /artifacts/{id}/versions {base_version, files?, remove?, mode?: "patch"\|"replace", message?, db_rules?}` |
+| Edit (str replace) | `POST /artifacts/{id}/edit {base_version, path?, edits: [{old_text, new_text}], message?, db_rules?}` |
 | Versions | `GET /artifacts/{id}/versions` |
 | Restore | `POST /artifacts/{id}/versions/{n}/restore` |
 | Metadata | `PATCH /artifacts/{id} {title?, description?, icon?, tags?, visibility?}` |

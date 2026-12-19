@@ -11,7 +11,7 @@ import (
 var backdated = [][2]string{
 	{"users", "created_at"}, {"artifacts", "created_at"}, {"artifacts", "updated_at"}, {"versions", "created_at"},
 	{"artifact_shares", "created_at"}, {"comments", "created_at"}, {"comments", "updated_at"}, {"comments", "resolved_at"},
-	{"kv", "updated_at"}, {"db_docs", "updated_at"}, {"db_rules", "updated_at"}, {"favorites", "created_at"},
+	{"kv", "updated_at"}, {"db_docs", "updated_at"}, {"favorites", "created_at"},
 	{"artifact_views", "viewed_at"}, {"follows", "created_at"}, {"notifications", "created_at"}, {"audit_log", "at"},
 	{"spaces", "created_at"}, {"spaces", "updated_at"}, {"space_members", "created_at"},
 }

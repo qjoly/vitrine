@@ -64,6 +64,7 @@ const snap = await db.collection("tasks").where("done", "==", false).orderBy("ti
 snap.docs.forEach((d) => render(d.id, d.data()));        // data() is frozen: copy before editing
 const off = db.collection("tasks").onSnapshot((s) => render(s.docs), (e) => showError(e));
 await db.batch().set(db.doc("a/1"), x).delete(db.doc("a/2")).commit();   // all or none
+const lease = await db.doc("docs/d1").acquire({ holder: tabId, ttlMs: 20000 });   // { acquired, version, expiresAt, holder }
 ```
 
 - `where` ops: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not-in`, `array-contains`, on top-level fields.
@@ -74,8 +75,17 @@ await db.batch().set(db.doc("a/1"), x).delete(db.doc("a/2")).commit();   // all 
   writes them, not even the owner.
 - Subscribe once per query (never in render) and patch rows in place. Never seed data on load:
   seed with the `db_write` tool after publishing, and render an empty database gracefully.
+- `snap.docChanges()` lists `{type: "added" | "modified" | "removed", doc, oldIndex, newIndex}` since the
+  listener's last snapshot (the first is all `added`). Applied in order with `splice`, they turn the old `docs`
+  into the new ones. A `removed` doc carries its last body. Unchanged documents keep the same snapshot object
+  (`===`), and a listener is not called when nothing changed.
+- `ref.acquire({ holder, ttlMs?, data? })` takes a short lease (one editor at a time, a turn, a run-once job)
+  unless someone else holds it. Busy returns `{ acquired: false, expiresAt }`, never who holds it. The same
+  `holder` renews it; it expires on its own (default 30 s, 1 s to 10 min). `data` merges into the document on
+  each grant. It needs the right to write the path, and coordinates only callers that acquire: plain writes
+  still go through.
 
-**Rules** (`db_rules_set`, editors): by default every viewer reads and writes. A rule sets the minimum
+**Rules** (editors): by default every viewer reads and writes. A rule sets the minimum
 level for a path and everything under it; per level, the longest matching rule wins. Levels:
 `viewer` < `editor` < `owner`, and `self`, which nobody holds. `{self}` matches the caller's id.
 
@@ -86,8 +96,11 @@ level for a path and everything under it; per level, the longest matching rule w
 [{ path: "signoffs", read: "viewer", write: "self" }, { path: "signoffs/{self}", write: "viewer" }]
 ```
 
-Set rules before publishing code that relies on them. Shared data comes from other viewers: treat it
-as untrusted text (`textContent`, never `innerHTML`).
+Rules belong to versions: pass `db_rules` to `publish_artifact` or `edit_artifact` with the code that relies on
+them (omitted keeps the live version's, `[]` restores the defaults). `db_rules_set` changes the live version's
+rules in place. A page runs with the rules of the version it serves, or the live version's when that one has
+none, and never gets more than the live rules allow. Restoring a version brings its rules back; forks copy the
+live ones. Shared data comes from other viewers: treat it as untrusted text (`textContent`, never `innerHTML`).
 
 ## Room (live, nothing persists)
 

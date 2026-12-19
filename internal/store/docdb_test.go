@@ -46,16 +46,29 @@ func TestDocStore(t *testing.T) {
 	if n, _, _ := s.DocUsage(ctx, a.ID, ""); n != 2 {
 		t.Fatalf("after delete: %d", n)
 	}
-	if r, err := s.DBRules(ctx, a.ID); err != nil || r != "" {
-		t.Fatalf("no rules yet: %q %v", r, err)
+	if v, err := s.VersionByID(ctx, a.CurrentVersionID); err != nil || v.DBRules != nil {
+		t.Fatalf("no rules yet: %v %v", v, err)
 	}
-	for _, r := range []string{`[{"path":"a","read":"viewer"}]`, `[{"path":"b","write":"owner"}]`} {
-		if err := s.SetDBRules(ctx, a.ID, r, u.ID); err != nil {
-			t.Fatal(err)
+	if err := s.SetLiveDBRules(ctx, a.ID, `[{"path":"b","write":"owner"}]`); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.VersionByID(ctx, a.CurrentVersionID); v.DBRules == nil || *v.DBRules != `[{"path":"b","write":"owner"}]` {
+		t.Fatalf("rules: %v", v.DBRules)
+	}
+	err = s.WriteDocs(ctx, a.ID, func(tx DocTx) error {
+		if ok, exp, err := tx.Acquire(ctx, "locks/a", "h1", 1000, 5000, 1); err != nil || !ok || exp != 5000 {
+			t.Fatalf("grant: %v %d %v", ok, exp, err)
 		}
-	}
-	if r, _ := s.DBRules(ctx, a.ID); r != `[{"path":"b","write":"owner"}]` {
-		t.Fatalf("rules: %q", r)
+		if ok, exp, err := tx.Acquire(ctx, "locks/a", "h2", 2000, 9000, 1); err != nil || ok || exp != 5000 {
+			t.Fatalf("busy: %v %d %v", ok, exp, err)
+		}
+		if _, _, err := tx.Acquire(ctx, "locks/b", "h2", 2000, 9000, 1); err != ErrLeaseLimit {
+			t.Fatalf("limit: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := s.PurgeArtifact(ctx, a.ID); err != nil {
 		t.Fatal(err)

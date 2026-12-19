@@ -34,8 +34,8 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `read_artifact` | `{id, path?, version?, offset?, limit?}` | File content (default entry file, current version). `offset`/`limit` in lines for big files |
 | `list_files` | `{id, version?}` | Files of a version with `size`, `content_type`, `sha256`, and the `entry` |
 | `read_file` | `{id, path \| paths, version?, offset?, limit?, max_bytes?, byte_offset?}` | Text as text, pictures as images, other files as base64; `paths` reads up to 32 files whole |
-| `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?, space?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line. `space` = space id (`none` takes it out), only when asked: needs owner + editor of the space |
-| `edit_artifact` | `{id, base_version, path?, edits: [{old_text, new_text}], message?}` | Exact string replacement, applied in order, each `old_text` must match once |
+| `publish_artifact` | `{id?, base_version?, title?, description?, icon?, tags?, visibility?: private\|org\|public, content?, path?, files?: [{path, content, encoding?: utf8\|base64}], remove?: [path], mode?: patch\|replace, message?, space?, db_rules?}` | Omit `id` to create. `content` = shortcut for one file at `path` (default `index.html`). `message` = short changelog line. `space` = space id (`none` takes it out), only when asked: needs owner + editor of the space |
+| `edit_artifact` | `{id, base_version, path?, edits: [{old_text, new_text}], message?, db_rules?}` | Exact string replacement, applied in order, each `old_text` must match once |
 | `restore_version` | `{id, version}` | Creates a new version from an old one |
 | `delete_artifact` | `{id}` | Moves to trash. Only when the user explicitly asks |
 | `share_artifact` | `{id, visibility?, add?: [{email? \| group?, role?: viewer\|editor}], remove?: [{email? \| group?}]}` | Only when the user asks. `public` = anyone with the link (if the admin allows) |
@@ -51,9 +51,9 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `data_set` | `{id, key, value, scope?}` | Seed or fix data (e.g. initial poll options) |
 | `data_delete` | `{id, key, scope?}` | |
 | `db_get` / `db_list` / `db_query` | `{id, path}` / `{id, collection, limit?, cursor?}` / `{…, where?, order_by?}` | Page database documents you may read, each with its `version`. `as_level?: viewer\|editor` tests the rules |
-| `db_write` | `{id, ops: [{op: set\|merge\|update\|delete, path, data?, if_version?}]}` | All or none. `if_version` is required on documents that exist |
+| `db_write` | `{id, ops: [{op: set\|merge\|update\|delete, path, data?, if_version?}]}` | All or none. `if_version` is required on documents that exist. `{op: acquire, path, holder, ttl_ms?, data?}` alone takes a lease |
 | `db_str_replace` | `{id, path, field, old_str, new_str, replace_all?, if_version?}` | Edit one text field in place |
-| `db_rules_get` / `db_rules_set` | `{id}` / `{id, rules: [{path, read?, write?}]}` | Who reads and writes which path (editors). See the `runtime` guide |
+| `db_rules_get` / `db_rules_set` | `{id, version?}` / `{id, rules: [{path, read?, write?}]}` | Who reads and writes which path (editors), per version; set changes the live version in place. See the `runtime` guide |
 | `db_whoami` / `db_usage` / `db_profiles` | `{id}` / `{id}` / `{id, ids}` | Your id and level, document count and limits, names behind user ids |
 | `list_assets` | `{id}` | Uploaded files `{id, path, name, content_type, size}`; use `path` (`_blob/<id>`) in the page |
 | `upload_asset` | `{id, files: [{name, content, encoding?: utf8\|base64}]}` | Add 1-10 files outside versions; returns each `path` |

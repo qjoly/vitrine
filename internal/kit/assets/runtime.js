@@ -84,10 +84,9 @@
       try { dbChanged(JSON.parse(e.data).path); } catch (_) { /* ignore */ }
     });
     es.addEventListener("dbrules", function () { dbChanged(null); });
-    // Changes made while the stream was down are not replayed: refetch every subscription.
-    var dropped = false;
-    es.addEventListener("error", function () { dropped = true; });
-    es.addEventListener("open", function () { if (dropped) dbChanged(null); dropped = false; });
+    // Changes made before the stream opened or while it was down are not replayed: refetch
+    // every subscription (listeners only hear of what changed).
+    es.addEventListener("open", function () { dbChanged(null); });
   }
 
   // Page database (claude.use("db")): JSON documents at slash paths, guarded by the artifact's rules.
@@ -99,17 +98,23 @@
       if (path === null || (s.coll ? parent === s.path : path === s.path)) dbRefresh(s);
     });
   }
+  // One run at a time per listener, so each snapshot diffs against the one before it.
   function dbRefresh(s) {
     clearTimeout(s.timer);
     s.timer = setTimeout(function () {
-      s.run().then(function (snap) { if (s.live) s.next(snap); }, function (e) {
+      if (s.busy) { s.again = true; return; }
+      s.busy = true;
+      s.run(s.st).then(function (snap) { if (s.live && snap) s.next(snap); }, function (e) {
         if (!s.live) return;
         if (s.error) s.error(e); else console.warn("[vitrine] db snapshot failed:", e.message);
+      }).then(function () {
+        s.busy = false;
+        if (s.again && s.live) { s.again = false; dbRefresh(s); }
       });
     }, 30);
   }
   function dbSubscribe(path, coll, run, next, error) {
-    var s = { path: path, coll: coll, run: run, next: next, error: error, live: true, timer: null };
+    var s = { path: path, coll: coll, run: run, next: next, error: error, live: true, timer: null, st: {} };
     dbSubs.push(s);
     openEvents();
     dbRefresh(s);
@@ -137,6 +142,8 @@
       metadata: dbMeta
     });
   }
+  // Listeners skip deliveries where nothing changed, and keep unchanged documents' snapshot objects.
+  function docKey(d) { return d ? JSON.stringify([d.version, d.updated_at, d.data]) : ""; }
   function dbOp(op, path, data, opts) {
     var o = { op: op, path: path };
     if (data !== undefined) o.data = data;
@@ -147,27 +154,86 @@
   function first(list) { return list[0]; }
   function docRef(path) {
     var p = dbPath(path);
+    function fetchDoc() {
+      return request("GET", "/db/doc?path=" + encodeURIComponent(p)).then(function (j) { return j && j.exists ? j.doc : null; });
+    }
     var ref = {
       id: p.slice(p.lastIndexOf("/") + 1), path: p,
-      get: function () {
-        return request("GET", "/db/doc?path=" + encodeURIComponent(p)).then(function (j) { return docSnap(p, j && j.exists ? j.doc : null); });
-      },
+      get: function () { return fetchDoc().then(function (d) { return docSnap(p, d); }); },
       set: function (data, opts) { return dbWrite([dbOp(opts && opts.merge ? "merge" : "set", p, data, opts)]).then(first); },
       update: function (data, opts) { return dbWrite([dbOp("update", p, data, opts)]).then(first); },
       delete: function (opts) { return dbWrite([dbOp("delete", p, undefined, opts)]).then(first); },
-      onSnapshot: function (next, error) { return dbSubscribe(p, false, ref.get, next, error); },
+      // Cooperative lease: granted unless another holder's is running; busy is not an error.
+      acquire: function (opts) {
+        opts = opts || {};
+        var o = { op: "acquire", path: p, holder: opts.holder, ttl_ms: opts.ttlMs || 0 };
+        if (opts.data !== undefined) o.data = opts.data;
+        return dbWrite([o]).then(function (r) {
+          var l = r[0], out = { acquired: !!l.acquired };
+          if (l.version) out.version = l.version;
+          if (l.expires_at) out.expiresAt = l.expires_at;
+          if (l.holder) out.holder = l.holder;
+          return out;
+        });
+      },
+      onSnapshot: function (next, error) {
+        return dbSubscribe(p, false, function (st) {
+          return fetchDoc().then(function (d) {
+            var k = docKey(d);
+            if (st.snap && st.key === k) return null;
+            st.key = k;
+            return (st.snap = docSnap(p, d));
+          });
+        }, next, error);
+      },
       collection: function (name) { return dbQuery(p + "/" + dbPath(name)); }
     };
     return Object.freeze(ref);
   }
-  function querySnap(docs) {
-    return Object.freeze({ docs: docs, size: docs.length, empty: !docs.length, metadata: dbMeta, forEach: function (f) { docs.forEach(f); } });
+  // querySnap diffs a result against the listener's previous one (st), Firestore-style:
+  // removed, then added, then modified, each index valid once the changes before it are applied.
+  function querySnap(st, list) {
+    var prev = st.order || [], snaps = {}, keys = {}, kind = {}, docs = [];
+    list.forEach(function (d) {
+      var k = docKey(d), old = st.snaps && st.snaps[d.path];
+      var s = old && st.keys[d.path] === k ? old : docSnap(d.path, d);
+      snaps[d.path] = s; keys[d.path] = k; docs.push(s);
+      kind[d.path] = !old ? "added" : s === old ? "" : "modified";
+    });
+    var changes = [], order = prev.slice(), placed = {};
+    function change(type, doc, oldIndex, newIndex) { changes.push(Object.freeze({ type: type, doc: doc, oldIndex: oldIndex, newIndex: newIndex })); }
+    prev.forEach(function (p) {
+      if (snaps[p]) return;
+      var i = order.indexOf(p);
+      order.splice(i, 1);
+      change("removed", st.snaps[p], i, -1);
+    });
+    docs.forEach(function (s) { if (kind[s.path] === "") placed[s.path] = true; });
+    ["added", "modified"].forEach(function (type) {
+      docs.forEach(function (s, j) {
+        if (kind[s.path] !== type) return;
+        var oldIndex = -1, at = 0;
+        if (type === "modified") { oldIndex = order.indexOf(s.path); order.splice(oldIndex, 1); }
+        for (var k = j - 1; k >= 0; k--) if (placed[docs[k].path]) { at = order.indexOf(docs[k].path) + 1; break; }
+        order.splice(at, 0, s.path);
+        placed[s.path] = true;
+        change(type, s, oldIndex, at);
+      });
+    });
+    if (st.order && !changes.length) return null;
+    st.snaps = snaps; st.keys = keys; st.order = docs.map(function (s) { return s.path; });
+    Object.freeze(docs); Object.freeze(changes);
+    return Object.freeze({
+      docs: docs, size: docs.length, empty: !docs.length, metadata: dbMeta,
+      docChanges: function () { return changes; },
+      forEach: function (f) { docs.forEach(f); }
+    });
   }
   function dbQuery(coll, state) {
     var c = dbPath(coll);
     state = state || { where: [], order_by: null, limit: 0 };
     function next(patch) { return dbQuery(c, Object.assign({}, state, patch)); }
-    function run() {
+    function run(st) {
       var all = [];
       function page(cursor) {
         var body = { collection: c, where: state.where, order_by: state.order_by, limit: state.limit || 1000, cursor: cursor };
@@ -176,14 +242,14 @@
           return j.next_cursor && !state.limit ? page(j.next_cursor) : all;
         });
       }
-      return page("").then(function (docs) { return querySnap(docs.map(function (d) { return docSnap(d.path, d); })); });
+      return page("").then(function (docs) { return querySnap(st, docs); });
     }
     var q = {
       id: c.slice(c.lastIndexOf("/") + 1), path: c,
       where: function (field, op, value) { return next({ where: state.where.concat([{ field: field, op: op, value: value }]) }); },
       orderBy: function (field, direction) { return next({ order_by: { field: field, direction: direction || "asc" } }); },
       limit: function (n) { return next({ limit: n }); },
-      get: run,
+      get: function () { return run({}); },
       onSnapshot: function (cb, error) { return dbSubscribe(c, true, run, cb, error); },
       doc: function (id) { return docRef(c + "/" + (id ? dbPath(id) : dbId())); },
       add: function (data) { var ref = docRef(c + "/" + dbId()); return ref.set(data).then(function () { return ref; }); }

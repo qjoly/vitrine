@@ -29,7 +29,19 @@ const (
 	maxPathDepth   = 16
 	maxSegment     = 128
 	maxInValues    = 30
+	maxLeases      = 1000
+	maxHolder      = 256
 )
+
+// Lease lengths in milliseconds: the default and the clamp bounds.
+const (
+	leaseTTL    = 30_000
+	minLeaseTTL = 1_000
+	maxLeaseTTL = 600_000
+)
+
+// dbNow is the lease clock; tests move it.
+var dbNow = store.Now
 
 // Access levels. Every Vitrine viewer holds viewer; self is a level nobody holds.
 const (
@@ -80,6 +92,11 @@ type DBAccess struct {
 	UserID     string
 	Level      int
 	rules      []rule
+	// live narrows a page on an older version with rules of its own: viewers can open any
+	// version, so an old one must never grant more than the live rules do.
+	live     []rule
+	narrowed bool
+	rawRules string
 }
 
 // DocDTO is a document as the API returns it.
@@ -123,12 +140,23 @@ type DBOp struct {
 	Path      string          `json:"path"`
 	Data      json.RawMessage `json:"data,omitempty"`
 	IfVersion int64           `json:"if_version,omitempty"`
+	Holder    string          `json:"holder,omitempty"` // acquire
+	TTLMs     int64           `json:"ttl_ms,omitempty"` // acquire
 }
 
 type DBResult struct {
 	Path    string `json:"path"`
 	Version int64  `json:"version"`
 	Deleted bool   `json:"deleted,omitempty"`
+}
+
+// DBLease is the outcome of an acquire. A busy lease tells when it ends, never who holds it.
+type DBLease struct {
+	Path      string `json:"path"`
+	Acquired  bool   `json:"acquired"`
+	Version   int64  `json:"version,omitempty"`
+	ExpiresAt string `json:"expires_at,omitempty"`
+	Holder    string `json:"holder,omitempty"`
 }
 
 func validSegment(s string) bool {
@@ -224,10 +252,46 @@ func parseStoredRules(raw string) ([]DBRule, []rule) {
 	return out, parsed
 }
 
+// encodeRules validates rules given to a publish; nil carries the previous version's forward.
+func encodeRules(in *[]DBRule) (*string, error) {
+	if in == nil {
+		return nil, nil
+	}
+	rules, _, err := normalizeRules(*in)
+	if err != nil {
+		return nil, BadRequest("db_rules: %s", err.Error())
+	}
+	b, _ := json.Marshal(rules)
+	raw := string(b)
+	return &raw, nil
+}
+
+// rulesInForce returns the rules a version runs with (its own, else the live version's) and the
+// live version's. An empty versionID means the live version.
+func (s *Service) rulesInForce(ctx context.Context, a *store.Artifact, versionID string) (own, live string, err error) {
+	cur, err := s.Store.VersionByID(ctx, a.CurrentVersionID)
+	if err != nil {
+		return "", "", err
+	}
+	if cur.DBRules != nil {
+		live = *cur.DBRules
+	}
+	if versionID != "" && versionID != cur.ID {
+		v, err := s.Store.VersionByID(ctx, versionID)
+		if err != nil && err != store.ErrNotFound {
+			return "", "", err
+		}
+		if v != nil && v.ArtifactID == a.ID && v.DBRules != nil {
+			return *v.DBRules, live, nil
+		}
+	}
+	return live, live, nil
+}
+
 // need returns the level a path requires: the longest matching rule that sets it, else viewer.
-func (x *DBAccess) need(segs []string, write bool) int {
+func (x *DBAccess) need(rules []rule, segs []string, write bool) int {
 	best, need := -1, lvViewer
-	for _, r := range x.rules {
+	for _, r := range rules {
 		lv := r.read
 		if write {
 			lv = r.write
@@ -253,7 +317,10 @@ func (x *DBAccess) can(segs []string, write bool) bool {
 	if owner, ok := privateOwner(segs); ok {
 		return x.UserID != "" && owner == x.UserID
 	}
-	return x.Level >= x.need(segs, write)
+	if x.narrowed && x.Level < x.need(x.live, segs, write) {
+		return false
+	}
+	return x.Level >= x.need(x.rules, segs, write)
 }
 
 // CanRead tells whether the user may read a document path.
@@ -263,7 +330,10 @@ func (x *DBAccess) Whoami() map[string]any {
 	return map[string]any{"user_id": x.UserID, "level": levelName(x.Level)}
 }
 
-func (s *Service) newAccess(ctx context.Context, artifactID, userID, role, asLevel string) (*DBAccess, error) {
+// SameRules tells whether two accesses run with the same rules.
+func (x *DBAccess) SameRules(o *DBAccess) bool { return x.rawRules == o.rawRules }
+
+func (s *Service) newAccess(ctx context.Context, a *store.Artifact, versionID, userID, role, asLevel string) (*DBAccess, error) {
 	lv := map[string]int{"owner": lvOwner, "editor": lvEditor, "viewer": lvViewer}[role]
 	if asLevel != "" {
 		l, ok := levels[asLevel]
@@ -272,19 +342,21 @@ func (s *Service) newAccess(ctx context.Context, artifactID, userID, role, asLev
 		}
 		lv = min(lv, l)
 	}
-	raw, err := s.Store.DBRules(ctx, artifactID)
+	own, live, err := s.rulesInForce(ctx, a, versionID)
 	if err != nil {
 		return nil, err
 	}
-	_, rules := parseStoredRules(raw)
-	return &DBAccess{ArtifactID: artifactID, UserID: userID, Level: lv, rules: rules}, nil
+	x := &DBAccess{ArtifactID: a.ID, UserID: userID, Level: lv, rawRules: own + "\n" + live, narrowed: own != live}
+	_, x.rules = parseStoredRules(own)
+	_, x.live = parseStoredRules(live)
+	return x, nil
 }
 
 func signInForDB() *Error {
 	return &Error{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "sign in to use the page database"}
 }
 
-// DBAccessFor resolves an actor's access; asLevel lowers it to test the rules.
+// DBAccessFor resolves an actor's access under the live version's rules; asLevel lowers it to test them.
 func (s *Service) DBAccessFor(ctx context.Context, actor *Actor, id, asLevel string) (*DBAccess, error) {
 	if actor.User == nil {
 		return nil, signInForDB()
@@ -293,10 +365,10 @@ func (s *Service) DBAccessFor(ctx context.Context, actor *Actor, id, asLevel str
 	if err != nil {
 		return nil, err
 	}
-	return s.newAccess(ctx, a.ID, actor.User.ID, role, asLevel)
+	return s.newAccess(ctx, a, "", actor.User.ID, role, asLevel)
 }
 
-// DBAccessForView resolves a page viewer's access from their view token.
+// DBAccessForView resolves a page viewer's access under the rules of the version their token pins.
 func (s *Service) DBAccessForView(ctx context.Context, c *ViewClaims) (*DBAccess, error) {
 	if c.U == "" {
 		return nil, signInForDB()
@@ -309,7 +381,7 @@ func (s *Service) DBAccessForView(ctx context.Context, c *ViewClaims) (*DBAccess
 	if err != nil {
 		return nil, err
 	}
-	return s.newAccess(ctx, a.ID, u.ID, role, "")
+	return s.newAccess(ctx, a, c.V, u.ID, role, "")
 }
 
 func docDTO(d *store.Doc) *DocDTO {
@@ -664,6 +736,43 @@ func dbFull(msg string) *Error {
 	return &Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: msg}
 }
 
+type preparedOp struct {
+	DBOp
+	segs  []string
+	path  string
+	patch map[string]any
+}
+
+// prepare checks one write op and the caller's right to make it.
+func (x *DBAccess) prepare(i int, op DBOp) (preparedOp, error) {
+	segs, err := splitPath(op.Path, true)
+	if err != nil {
+		return preparedOp{}, BadRequest("ops[%d]: %s", i, err.Error())
+	}
+	p := preparedOp{DBOp: op, segs: segs, path: strings.Join(segs, "/")}
+	switch op.Op {
+	case "set", "merge", "update":
+		if len(op.Data) > maxDocBytes {
+			return p, dbFull(fmt.Sprintf("ops[%d]: a document is limited to 256 KB", i))
+		}
+		if p.patch, err = decodeObject(op.Data); err != nil || p.patch == nil {
+			return p, BadRequest("ops[%d]: data must be a JSON object", i)
+		}
+		if !checkMarkers(p.patch, op.Op != "set") {
+			return p, BadRequest(`ops[%d]: {"__delete__": true} only works as a field value in merge or update, outside arrays`, i)
+		}
+	case "delete":
+	case "acquire":
+		return p, BadRequest("ops[%d]: acquire goes alone in its call", i)
+	default:
+		return p, BadRequest("ops[%d]: op must be set, merge, update, delete or acquire", i)
+	}
+	if !x.can(segs, true) {
+		return p, Forbidden("ops[%d]: the database rules do not let you write %s", i, p.path)
+	}
+	return p, nil
+}
+
 // DBWrite applies ops atomically. With strict, every op on an existing document needs IfVersion.
 func (s *Service) DBWrite(ctx context.Context, x *DBAccess, ops []DBOp, strict bool) ([]DBResult, error) {
 	if len(ops) == 0 || len(ops) > maxDBOps {
@@ -672,150 +781,217 @@ func (s *Service) DBWrite(ctx context.Context, x *DBAccess, ops []DBOp, strict b
 	if err := s.demoPublicIDs(ctx, x.ArtifactID, x.UserID); err != nil {
 		return nil, err
 	}
-	type prepared struct {
-		segs  []string
-		path  string
-		patch map[string]any
-	}
-	prep := make([]prepared, len(ops))
+	prep := make([]preparedOp, len(ops))
 	for i, op := range ops {
-		segs, err := splitPath(op.Path, true)
+		p, err := x.prepare(i, op)
 		if err != nil {
-			return nil, BadRequest("ops[%d]: %s", i, err.Error())
-		}
-		p := prepared{segs: segs, path: strings.Join(segs, "/")}
-		switch op.Op {
-		case "set", "merge", "update":
-			if len(op.Data) > maxDocBytes {
-				return nil, dbFull(fmt.Sprintf("ops[%d]: a document is limited to 256 KB", i))
-			}
-			if p.patch, err = decodeObject(op.Data); err != nil || p.patch == nil {
-				return nil, BadRequest("ops[%d]: data must be a JSON object", i)
-			}
-			if !checkMarkers(p.patch, op.Op != "set") {
-				return nil, BadRequest(`ops[%d]: {"__delete__": true} only works as a field value in merge or update, outside arrays`, i)
-			}
-		case "delete":
-		default:
-			return nil, BadRequest("ops[%d]: op must be set, merge, update or delete", i)
-		}
-		if !x.can(segs, true) {
-			return nil, Forbidden("ops[%d]: the database rules do not let you write %s", i, p.path)
+			return nil, err
 		}
 		prep[i] = p
 	}
-
 	var results []DBResult
 	err := s.Store.WriteDocs(ctx, x.ArtifactID, func(t store.DocTx) error {
-		results = results[:0]
-		n, size, err := t.Usage(ctx, "")
-		if err != nil {
-			return err
-		}
-		type usage struct {
-			n    int
-			size int64
-		}
-		private := map[string]*usage{}
-		for i, op := range ops {
-			p := prep[i]
-			cur, err := t.Get(ctx, p.path)
-			if err == store.ErrNotFound {
-				cur = nil
-			} else if err != nil {
-				return err
-			}
-			var curVersion int64
-			var curSize int
-			if cur != nil {
-				curVersion, curSize = cur.Version, len(cur.Data)
-			}
-			switch {
-			case cur != nil && strict && op.IfVersion == 0:
-				return dbConflict(i, op, "the document exists: read it and pass its version as if_version", curVersion)
-			case op.IfVersion > 0 && cur == nil:
-				return dbConflict(i, op, "the document no longer exists", 0)
-			case op.IfVersion > 0 && cur.Version != op.IfVersion:
-				return dbConflict(i, op, fmt.Sprintf("the document is at version %d, not %d", cur.Version, op.IfVersion), curVersion)
-			case op.Op == "update" && cur == nil:
-				return NotFound("document " + p.path)
-			}
-			var pu *usage
-			if owner, ok := privateOwner(p.segs); ok {
-				prefix := "data/users/" + owner + "/"
-				if pu = private[prefix]; pu == nil {
-					pn, ps, err := t.Usage(ctx, prefix)
-					if err != nil {
-						return err
-					}
-					pu = &usage{pn, ps}
-					private[prefix] = pu
-				}
-			}
-			if op.Op == "delete" {
-				if cur != nil {
-					if err := t.Delete(ctx, p.path); err != nil {
-						return err
-					}
-					n, size = n-1, size-int64(curSize)
-					if pu != nil {
-						pu.n, pu.size = pu.n-1, pu.size-int64(curSize)
-					}
-				}
-				results = append(results, DBResult{Path: p.path, Version: curVersion, Deleted: true})
-				continue
-			}
-			data := p.patch
-			if op.Op != "set" {
-				data = deepMerge(nil, p.patch)
-				if cur != nil {
-					base, err := decodeObject([]byte(cur.Data))
-					if err != nil {
-						return err
-					}
-					data = deepMerge(base, p.patch)
-				}
-			}
-			b, err := json.Marshal(data)
-			if err != nil {
-				return err
-			}
-			if len(b) > maxDocBytes {
-				return dbFull(fmt.Sprintf("ops[%d]: a document is limited to 256 KB", i))
-			}
-			grow, isNew := int64(len(b)-curSize), cur == nil
-			if (isNew && n >= maxDocs) || size+grow > maxDocData {
-				return dbFull("this artifact's database is full")
-			}
-			if pu != nil && ((isNew && pu.n >= maxPrivateDocs) || pu.size+grow > maxPrivateData) {
-				return dbFull("this person's private data is full")
-			}
-			d := &store.Doc{Path: p.path, Parent: strings.Join(p.segs[:len(p.segs)-1], "/"), Data: string(b),
-				Version: curVersion + 1, UpdatedAt: store.Now(), UpdatedBy: x.UserID}
-			if err := t.Put(ctx, d); err != nil {
-				return err
-			}
-			if isNew {
-				n++
-			}
-			size += grow
-			if pu != nil {
-				if isNew {
-					pu.n++
-				}
-				pu.size += grow
-			}
-			results = append(results, DBResult{Path: p.path, Version: d.Version})
-		}
-		return nil
+		var err error
+		results, err = applyOps(ctx, t, x.UserID, prep, strict)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.dbChanged(x.ArtifactID, results)
+	return results, nil
+}
+
+func (s *Service) dbChanged(artifactID string, results []DBResult) {
 	for _, r := range results {
-		s.Events.Publish(Topic(x.ArtifactID), events.Event{Type: "db", Data: DBChange(r)})
+		s.Events.Publish(Topic(artifactID), events.Event{Type: "db", Data: DBChange(r)})
+	}
+}
+
+// applyOps writes prepared ops inside a transaction, within the quotas.
+func applyOps(ctx context.Context, t store.DocTx, userID string, ops []preparedOp, strict bool) ([]DBResult, error) {
+	var results []DBResult
+	n, size, err := t.Usage(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	type usage struct {
+		n    int
+		size int64
+	}
+	private := map[string]*usage{}
+	for i, p := range ops {
+		op := p.DBOp
+		cur, err := t.Get(ctx, p.path)
+		if err == store.ErrNotFound {
+			cur = nil
+		} else if err != nil {
+			return nil, err
+		}
+		var curVersion int64
+		var curSize int
+		if cur != nil {
+			curVersion, curSize = cur.Version, len(cur.Data)
+		}
+		switch {
+		case cur != nil && strict && op.IfVersion == 0:
+			return nil, dbConflict(i, op, "the document exists: read it and pass its version as if_version", curVersion)
+		case op.IfVersion > 0 && cur == nil:
+			return nil, dbConflict(i, op, "the document no longer exists", 0)
+		case op.IfVersion > 0 && cur.Version != op.IfVersion:
+			return nil, dbConflict(i, op, fmt.Sprintf("the document is at version %d, not %d", cur.Version, op.IfVersion), curVersion)
+		case op.Op == "update" && cur == nil:
+			return nil, NotFound("document " + p.path)
+		}
+		var pu *usage
+		if owner, ok := privateOwner(p.segs); ok {
+			prefix := "data/users/" + owner + "/"
+			if pu = private[prefix]; pu == nil {
+				pn, ps, err := t.Usage(ctx, prefix)
+				if err != nil {
+					return nil, err
+				}
+				pu = &usage{pn, ps}
+				private[prefix] = pu
+			}
+		}
+		if op.Op == "delete" {
+			if cur != nil {
+				if err := t.Delete(ctx, p.path); err != nil {
+					return nil, err
+				}
+				n, size = n-1, size-int64(curSize)
+				if pu != nil {
+					pu.n, pu.size = pu.n-1, pu.size-int64(curSize)
+				}
+			}
+			results = append(results, DBResult{Path: p.path, Version: curVersion, Deleted: true})
+			continue
+		}
+		data := p.patch
+		if op.Op != "set" {
+			data = deepMerge(nil, p.patch)
+			if cur != nil {
+				base, err := decodeObject([]byte(cur.Data))
+				if err != nil {
+					return nil, err
+				}
+				data = deepMerge(base, p.patch)
+			}
+		}
+		b, err := json.Marshal(data)
+		if err != nil {
+			return nil, err
+		}
+		if len(b) > maxDocBytes {
+			return nil, dbFull(fmt.Sprintf("ops[%d]: a document is limited to 256 KB", i))
+		}
+		grow, isNew := int64(len(b)-curSize), cur == nil
+		if (isNew && n >= maxDocs) || size+grow > maxDocData {
+			return nil, dbFull("this artifact's database is full")
+		}
+		if pu != nil && ((isNew && pu.n >= maxPrivateDocs) || pu.size+grow > maxPrivateData) {
+			return nil, dbFull("this person's private data is full")
+		}
+		d := &store.Doc{Path: p.path, Parent: strings.Join(p.segs[:len(p.segs)-1], "/"), Data: string(b),
+			Version: curVersion + 1, UpdatedAt: store.Now(), UpdatedBy: userID}
+		if err := t.Put(ctx, d); err != nil {
+			return nil, err
+		}
+		if isNew {
+			n++
+		}
+		size += grow
+		if pu != nil {
+			if isNew {
+				pu.n++
+			}
+			pu.size += grow
+		}
+		results = append(results, DBResult{Path: p.path, Version: d.Version})
 	}
 	return results, nil
+}
+
+// DBWriteCall runs one write call: ops all or none, or a single acquire.
+func (s *Service) DBWriteCall(ctx context.Context, x *DBAccess, ops []DBOp, strict bool) (any, error) {
+	if len(ops) == 1 && ops[0].Op == "acquire" {
+		l, err := s.DBAcquire(ctx, x, ops[0])
+		if err != nil {
+			return nil, err
+		}
+		return []*DBLease{l}, nil
+	}
+	res, err := s.DBWrite(ctx, x, ops, strict)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// DBAcquire takes a cooperative lease on one document unless another holder's is running,
+// merging op.Data into the document on grant. The same holder renews it.
+func (s *Service) DBAcquire(ctx context.Context, x *DBAccess, op DBOp) (*DBLease, error) {
+	if op.Holder == "" || len(op.Holder) > maxHolder {
+		return nil, BadRequest("acquire needs a holder of 1 to %d bytes", maxHolder)
+	}
+	if op.IfVersion != 0 {
+		return nil, BadRequest("acquire takes no if_version")
+	}
+	// Without data, a delete's checks apply: the path and the right to write it.
+	check := DBOp{Op: "delete", Path: op.Path}
+	if d := bytes.TrimSpace(op.Data); len(d) > 0 && string(d) != "null" {
+		check = DBOp{Op: "merge", Path: op.Path, Data: op.Data}
+	}
+	p, err := x.prepare(0, check)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.demoPublicIDs(ctx, x.ArtifactID, x.UserID); err != nil {
+		return nil, err
+	}
+	ttl := op.TTLMs
+	if ttl == 0 {
+		ttl = leaseTTL
+	}
+	ttl = min(max(ttl, minLeaseTTL), maxLeaseTTL)
+	now := dbNow()
+	var out *DBLease
+	var results []DBResult
+	err = s.Store.WriteDocs(ctx, x.ArtifactID, func(t store.DocTx) error {
+		out, results = &DBLease{Path: p.path}, nil
+		ok, exp, err := t.Acquire(ctx, p.path, op.Holder, now, now+ttl, maxLeases)
+		if err != nil {
+			return err
+		}
+		out.Acquired, out.ExpiresAt = ok, ts(exp)
+		if !ok {
+			return nil
+		}
+		out.Holder = op.Holder
+		if p.patch != nil {
+			if results, err = applyOps(ctx, t, x.UserID, []preparedOp{p}, false); err != nil {
+				return err
+			}
+			out.Version = results[0].Version
+			return nil
+		}
+		d, err := t.Get(ctx, p.path)
+		if err == nil {
+			out.Version = d.Version
+		} else if err != store.ErrNotFound {
+			return err
+		}
+		return nil
+	})
+	if err == store.ErrLeaseLimit {
+		return nil, &Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: fmt.Sprintf("this artifact holds %d active leases already", maxLeases)}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.dbChanged(x.ArtifactID, results)
+	return out, nil
 }
 
 // DBStrReplace edits one string field without resending it.
@@ -863,13 +1039,26 @@ func (s *Service) DBUsage(ctx context.Context, x *DBAccess) (map[string]any, err
 	return map[string]any{"documents": n, "bytes": size, "max_documents": maxDocs, "max_bytes": maxDocData}, nil
 }
 
-// DBRulesGet returns an artifact's rules (editors only); empty means the defaults.
-func (s *Service) DBRulesGet(ctx context.Context, actor *Actor, id string) ([]DBRule, error) {
+// DBRules is the rule set of one version.
+type DBRules struct {
+	Rules   []DBRule `json:"rules"`
+	Version int      `json:"version"`
+	// Inherited marks an older version that declares no rules and runs with the live version's.
+	Inherited bool `json:"inherited,omitempty"`
+}
+
+// DBRulesGet returns the rules a version runs with (editors only), the live version's when ref is
+// empty. No rules means the defaults.
+func (s *Service) DBRulesGet(ctx context.Context, actor *Actor, id, ref string) (*DBRules, error) {
 	a, _, err := s.Load(ctx, actor, id, "editor")
 	if err != nil {
 		return nil, err
 	}
-	raw, err := s.Store.DBRules(ctx, a.ID)
+	_, v, err := s.ResolveVersion(ctx, actor, a.ID, ref)
+	if err != nil {
+		return nil, err
+	}
+	raw, _, err := s.rulesInForce(ctx, a, v.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -877,10 +1066,10 @@ func (s *Service) DBRulesGet(ctx context.Context, actor *Actor, id string) ([]DB
 	if rules == nil {
 		rules = []DBRule{}
 	}
-	return rules, nil
+	return &DBRules{Rules: rules, Version: v.Number, Inherited: v.ID != a.CurrentVersionID && v.DBRules == nil}, nil
 }
 
-// DBRulesSet replaces an artifact's rules; an empty list restores the defaults.
+// DBRulesSet replaces the live version's rules in place; an empty list declares the defaults.
 func (s *Service) DBRulesSet(ctx context.Context, actor *Actor, id string, in []DBRule) ([]DBRule, error) {
 	a, _, err := s.Load(ctx, actor, id, "editor")
 	if err != nil {
@@ -890,12 +1079,8 @@ func (s *Service) DBRulesSet(ctx context.Context, actor *Actor, id string, in []
 	if err != nil {
 		return nil, err
 	}
-	raw := ""
-	if len(rules) > 0 {
-		b, _ := json.Marshal(rules)
-		raw = string(b)
-	}
-	if err := s.Store.SetDBRules(ctx, a.ID, raw, actor.UserID()); err != nil {
+	b, _ := json.Marshal(rules)
+	if err := s.Store.SetLiveDBRules(ctx, a.ID, string(b)); err != nil {
 		return nil, err
 	}
 	s.Audit(ctx, actor, "artifact.db_rules", "artifact", a.ID, a.Title, map[string]any{"rules": len(rules)})
@@ -928,11 +1113,4 @@ func (s *Service) DBProfiles(ctx context.Context, actor *Actor, id string, ids [
 		out[uid] = p
 	}
 	return out, nil
-}
-
-// copyDBRules gives a fork its source's rules.
-func (s *Service) copyDBRules(ctx context.Context, from, to, by string) {
-	if raw, err := s.Store.DBRules(ctx, from); err == nil && raw != "" {
-		_ = s.Store.SetDBRules(ctx, to, raw, by)
-	}
 }

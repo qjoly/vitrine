@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 
 	"github.com/qjoly/vitrine/internal/db"
 )
@@ -108,24 +109,37 @@ func (s *Store) WriteDocs(ctx context.Context, artifactID string, fn func(DocTx)
 	return s.DB.InTx(ctx, func(q db.Q) error { return fn(DocTx{q: q, aid: artifactID}) })
 }
 
-// DBRules returns an artifact's rules as JSON, "" when it has none.
-func (s *Store) DBRules(ctx context.Context, artifactID string) (string, error) {
-	var rules string
-	err := notFound(s.q().Row(ctx, `SELECT rules FROM db_rules WHERE artifact_id = ?`, artifactID).Scan(&rules))
-	if err == ErrNotFound {
-		return "", nil
-	}
-	return rules, err
-}
+// ErrLeaseLimit reports an artifact holding its maximum of active leases.
+var ErrLeaseLimit = errors.New("too many active leases")
 
-// SetDBRules stores rules; "" removes them.
-func (s *Store) SetDBRules(ctx context.Context, artifactID, rules, by string) error {
-	if rules == "" {
-		_, err := s.q().Exec(ctx, `DELETE FROM db_rules WHERE artifact_id = ?`, artifactID)
-		return err
+// Acquire leases path to holder until exp, unless another holder's lease runs past now.
+// It reports whether the lease was granted and when the lease in force ends.
+func (t DocTx) Acquire(ctx context.Context, path, holder string, now, exp int64, limit int) (bool, int64, error) {
+	if _, err := t.q.Exec(ctx, `DELETE FROM db_leases WHERE artifact_id = ? AND expires_at <= ?`, t.aid, now); err != nil {
+		return false, 0, err
 	}
-	_, err := s.q().Exec(ctx, `INSERT INTO db_rules (artifact_id, rules, updated_at, updated_by) VALUES (?, ?, ?, ?)
-		ON CONFLICT (artifact_id) DO UPDATE SET rules = excluded.rules, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-		artifactID, rules, Now(), by)
-	return err
+	// One conditional upsert, so concurrent callers cannot both win.
+	res, err := t.q.Exec(ctx, `INSERT INTO db_leases (artifact_id, path, holder, expires_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (artifact_id, path) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
+		WHERE db_leases.holder = excluded.holder OR db_leases.expires_at <= ?`, t.aid, path, holder, exp, now)
+	if err != nil {
+		return false, 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, 0, err
+	}
+	if n == 0 {
+		var cur int64
+		err := t.q.Row(ctx, `SELECT expires_at FROM db_leases WHERE artifact_id = ? AND path = ?`, t.aid, path).Scan(&cur)
+		return false, cur, err
+	}
+	var active int
+	if err := t.q.Row(ctx, `SELECT COUNT(*) FROM db_leases WHERE artifact_id = ?`, t.aid).Scan(&active); err != nil {
+		return false, 0, err
+	}
+	if active > limit {
+		return false, 0, ErrLeaseLimit
+	}
+	return true, exp, nil
 }

@@ -299,9 +299,10 @@ func (s *Server) defineTools() []*tool {
 					"path": str("Relative path, e.g. index.html or assets/logo.svg."), "content": str("File content."),
 					"encoding": enum("utf8 (default) or base64 for binaries.", "utf8", "base64"),
 				}, "path", "content")},
-				"remove":  strList("Paths to delete."),
-				"mode":    enum("patch (default) keeps unlisted files; replace keeps only the files given.", "patch", "replace"),
-				"message": str("Short changelog line for this version."),
+				"remove":   strList("Paths to delete."),
+				"mode":     enum("patch (default) keeps unlisted files; replace keeps only the files given.", "patch", "replace"),
+				"message":  str("Short changelog line for this version."),
+				"db_rules": dbRulesSchema("Page database rules of this version; omit to keep the live version's, [] for the defaults. " + rulesHelp),
 			}),
 			Annotations: writes,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
@@ -319,6 +320,7 @@ func (s *Server) defineTools() []*tool {
 				Remove      []string        `json:"remove"`
 				Mode        string          `json:"mode"`
 				Message     string          `json:"message"`
+				DBRules     *[]app.DBRule   `json:"db_rules"`
 			}) (*result, error) {
 				files, err := filesFrom(in.Content, in.Path, in.Files)
 				if err != nil {
@@ -328,7 +330,7 @@ func (s *Server) defineTools() []*tool {
 					if len(files) == 0 {
 						return nil, app.BadRequest("content or files is required to create an artifact")
 					}
-					ci := app.CreateInput{Files: files, Message: in.Message}
+					ci := app.CreateInput{Files: files, Message: in.Message, DBRules: in.DBRules}
 					if in.Title != nil {
 						ci.Title = *in.Title
 					}
@@ -358,9 +360,10 @@ func (s *Server) defineTools() []*tool {
 				}
 				meta := app.PatchInput{Title: in.Title, Description: in.Description, Icon: in.Icon, Tags: in.Tags, Visibility: in.Visibility}
 				var d *app.ArtifactDTO
-				if len(files) > 0 || len(in.Remove) > 0 || in.Space == nil || !meta.Empty() {
+				if len(files) > 0 || len(in.Remove) > 0 || in.Space == nil || !meta.Empty() || in.DBRules != nil {
 					if d, _, err = svc.Publish(ctx, a, in.ID, app.PublishInput{
 						BaseVersion: rawString(in.BaseVersion), Files: files, Remove: in.Remove, Replace: in.Mode == "replace", Message: in.Message, Meta: meta,
+						DBRules: in.DBRules,
 					}); err != nil {
 						return nil, err
 					}
@@ -387,7 +390,8 @@ func (s *Server) defineTools() []*tool {
 				"edits": map[string]any{"type": "array", "minItems": 1, "items": obj(props{
 					"old_text": str("Exact text to replace, unique in the file."), "new_text": str("Replacement text (may be empty)."),
 				}, "old_text", "new_text")},
-				"message": str("Short changelog line."),
+				"message":  str("Short changelog line."),
+				"db_rules": dbRulesSchema("Page database rules of the new version; omit to keep the live version's."),
 			}, "id", "base_version", "edits"),
 			Annotations: writes,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
@@ -396,8 +400,9 @@ func (s *Server) defineTools() []*tool {
 				Path        string          `json:"path"`
 				Edits       []app.TextEdit  `json:"edits"`
 				Message     string          `json:"message"`
+				DBRules     *[]app.DBRule   `json:"db_rules"`
 			}) (*result, error) {
-				d, _, err := svc.Edit(ctx, a, in.ID, rawString(in.BaseVersion), in.Path, in.Edits, in.Message)
+				d, _, err := svc.Edit(ctx, a, in.ID, rawString(in.BaseVersion), in.Path, in.Edits, in.Message, in.DBRules)
 				if err != nil {
 					return nil, err
 				}

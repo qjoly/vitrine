@@ -66,14 +66,15 @@ func (s *Server) listArtifacts(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) createArtifact(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Title       string      `json:"title"`
-		Description string      `json:"description"`
-		Icon        string      `json:"icon"`
-		Tags        []string    `json:"tags"`
-		Visibility  string      `json:"visibility"`
-		Files       []fileInput `json:"files"`
-		Message     string      `json:"message"`
-		SpaceID     string      `json:"space_id"`
+		Title       string        `json:"title"`
+		Description string        `json:"description"`
+		Icon        string        `json:"icon"`
+		Tags        []string      `json:"tags"`
+		Visibility  string        `json:"visibility"`
+		Files       []fileInput   `json:"files"`
+		Message     string        `json:"message"`
+		SpaceID     string        `json:"space_id"`
+		DBRules     *[]app.DBRule `json:"db_rules"`
 	}
 	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
 		return err
@@ -83,7 +84,7 @@ func (s *Server) createArtifact(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	a, err := s.svc.Create(r.Context(), actorOf(r), app.CreateInput{Title: in.Title, Description: in.Description, Icon: in.Icon,
-		Tags: in.Tags, Visibility: in.Visibility, Files: files, Message: in.Message, Space: in.SpaceID})
+		Tags: in.Tags, Visibility: in.Visibility, Files: files, Message: in.Message, Space: in.SpaceID, DBRules: in.DBRules})
 	if err != nil {
 		return err
 	}
@@ -223,6 +224,7 @@ func (s *Server) publishVersion(w http.ResponseWriter, r *http.Request) error {
 		Mode        string          `json:"mode"`
 		Message     string          `json:"message"`
 		Label       string          `json:"label"`
+		DBRules     *[]app.DBRule   `json:"db_rules"`
 	}
 	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
 		return err
@@ -236,7 +238,7 @@ func (s *Server) publishVersion(w http.ResponseWriter, r *http.Request) error {
 	}
 	a, v, err := s.svc.Publish(r.Context(), actorOf(r), r.PathValue("id"), app.PublishInput{
 		BaseVersion: rawString(in.BaseVersion), Files: files, Remove: in.Remove, Replace: in.Mode == "replace",
-		Message: in.Message, Label: in.Label,
+		Message: in.Message, Label: in.Label, DBRules: in.DBRules,
 	})
 	if err != nil {
 		return err
@@ -264,11 +266,12 @@ func (s *Server) editArtifact(w http.ResponseWriter, r *http.Request) error {
 		Path        string          `json:"path"`
 		Edits       []app.TextEdit  `json:"edits"`
 		Message     string          `json:"message"`
+		DBRules     *[]app.DBRule   `json:"db_rules"`
 	}
 	if err := readJSON(r, &in, s.bodyLimit()); err != nil {
 		return err
 	}
-	a, v, err := s.svc.Edit(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.BaseVersion), in.Path, in.Edits, in.Message)
+	a, v, err := s.svc.Edit(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.BaseVersion), in.Path, in.Edits, in.Message, in.DBRules)
 	if err != nil {
 		return err
 	}

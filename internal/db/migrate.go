@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -345,6 +345,22 @@ ALTER TABLE notifications_v9 RENAME TO notifications;
 CREATE INDEX notifications_user ON notifications(user_id, created_at);
 CREATE INDEX notifications_ref ON notifications(artifact_id, ref);
 CREATE INDEX notifications_space ON notifications(space_id)
+`
+
+// schemaV10 moves database rules onto versions (NULL: the version declares none, so the live
+// version's apply) and adds document leases. Existing rules land on each artifact's live version.
+const schemaV10 = `
+ALTER TABLE versions ADD COLUMN db_rules TEXT;
+UPDATE versions SET db_rules = (SELECT r.rules FROM db_rules r WHERE r.artifact_id = versions.artifact_id)
+  WHERE id IN (SELECT a.current_version_id FROM artifacts a JOIN db_rules r ON r.artifact_id = a.id);
+DROP TABLE db_rules;
+CREATE TABLE db_leases (
+  artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  holder TEXT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  PRIMARY KEY (artifact_id, path)
+)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

@@ -54,7 +54,7 @@ func (s *Server) dbCall(w http.ResponseWriter, r *http.Request, x *app.DBAccess,
 		if err := readJSON(r, &in, 4<<20); err != nil {
 			return err
 		}
-		res, err := s.svc.DBWrite(ctx, x, in.Ops, false)
+		res, err := s.svc.DBWriteCall(ctx, x, in.Ops, false)
 		if err != nil {
 			return err
 		}
@@ -92,11 +92,11 @@ func (s *Server) listDB(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) getDBRules(w http.ResponseWriter, r *http.Request) error {
-	rules, err := s.svc.DBRulesGet(r.Context(), actorOf(r), r.PathValue("id"))
+	rules, err := s.svc.DBRulesGet(r.Context(), actorOf(r), r.PathValue("id"), r.URL.Query().Get("version"))
 	if err != nil {
 		return err
 	}
-	writeJSON(w, 200, map[string]any{"rules": rules})
+	writeJSON(w, 200, rules)
 	return nil
 }
 
@@ -116,11 +116,18 @@ func (s *Server) putDBRules(w http.ResponseWriter, r *http.Request) error {
 }
 
 // dbWatch relays the database changes a stream's viewer may read. Access is reloaded
-// when the rules change and every 30 s, so a revoked or lowered role stops the paths.
+// when the rules may have changed and every 30 s, so a revoked or lowered role stops the paths.
 type dbWatch struct {
 	load func() (*app.DBAccess, error)
 	x    *app.DBAccess
 	at   time.Time
+}
+
+// newDBWatch loads access up front, so a later rules event can tell whether this viewer's rules changed.
+func newDBWatch(load func() (*app.DBAccess, error)) *dbWatch {
+	d := &dbWatch{load: load}
+	d.access()
+	return d
 }
 
 func (d *dbWatch) access() *app.DBAccess {
@@ -138,8 +145,10 @@ func (d *dbWatch) access() *app.DBAccess {
 func (d *dbWatch) filter(ev events.Event) (any, bool) {
 	switch ev.Type {
 	case "dbrules":
+		old := d.x
 		d.x = nil
-		return map[string]any{}, d.access() != nil
+		x := d.access()
+		return map[string]any{}, x != nil && (old == nil || !old.SameRules(x))
 	case "db":
 		ch, _ := ev.Data.(app.DBChange)
 		if x := d.access(); x != nil && x.CanRead(ch.Path) {
