@@ -160,7 +160,7 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_DEMO_NOTICE` | | Shown in the demo banner, e.g. `Resets every night.` |
 | `VITRINE_ALLOW_PUBLIC` | `true` | Allow public links |
 | `VITRINE_ARTIFACT_NETWORK` | `cdn` | Network allowed to pages: `cdn` (known CDNs), `open`, `none` |
-| `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call |
+| `VITRINE_ARTIFACT_ALLOWED_HOSTS` | | Extra hosts pages may load from / call — scripts, styles, fonts, fetch, frames. e.g. `https://assets.example.com` to serve self-hosted fonts from your own CDN/host |
 | `VITRINE_ESM_CDN` | `https://esm.sh` | Where React artifacts resolve npm imports (point to a mirror if needed) |
 | `VITRINE_AI_PROVIDER` | | `anthropic` or `openai` (any OpenAI-compatible API) — enables `vitrine.sample` in pages |
 | `VITRINE_AI_BASE_URL` / `_API_KEY` / `_MODEL` | | Provider endpoint, key and model (Anthropic default: `claude-opus-5-5`) |
@@ -197,7 +197,9 @@ Health check: `GET /healthz`.
 - Pages load files through short-lived signed URLs (`/c/<token>/…`) bound to one artifact version and one viewer.
 - A separate content origin (`VITRINE_CONTENT_URL`, e.g. `usercontent.example.com`) adds browser-level isolation:
   recommended in production.
-- What a page can reach on the network is an admin policy (`VITRINE_ARTIFACT_NETWORK`).
+- What a page can reach on the network is an admin policy (`VITRINE_ARTIFACT_NETWORK` + `VITRINE_ARTIFACT_ALLOWED_HOSTS`).
+  When the CSP blocks a resource (font, script, fetch…), the page shows a dismissible banner naming the blocked
+  host and directive, so users see why something is missing instead of a silent failure.
 - Sessions are HttpOnly cookies; API mutations require a same-origin request. Tokens are stored hashed.
   Every sensitive action lands in the audit log.
 

@@ -35,10 +35,35 @@ var (
 	doctypeTag = regexp.MustCompile(`(?i)<!doctype[^>]*>`)
 )
 
-// Inject inserts the boot config and runtime at the top of <head>.
+// cspWarning listens for securitypolicyviolation and shows a dismissible banner naming
+// the blocked host and directive, so a page whose font/script/fetch was blocked by the
+// network policy says why (and which env var would allow it) instead of failing silently.
+var cspWarning = `<script>(function(){
+var seen={};
+function banner(e){
+var k=e.violatedDirective+"|"+e.blockedURI;
+if(seen[k])return;seen[k]=1;
+var fr=/^fr/i.test(document.documentElement.lang||"");
+var host=e.blockedURI;try{host=new URL(e.blockedURI).host}catch(_){}
+var msg=(fr?"Ressource bloquée par la politique réseau de Vitrine : ":"Resource blocked by the Vitrine network policy: ")+host+" ("+e.violatedDirective+"). "+(fr?"Ajoute cet hôte à VITRINE_ARTIFACT_ALLOWED_HOSTS pour l'autoriser.":"Add this host to VITRINE_ARTIFACT_ALLOWED_HOSTS to allow it.");
+var d=document.createElement("div");
+d.setAttribute("style","position:fixed;z-index:2147483647;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;background:#7a1f1f;color:#fff;font:13px/1.45 system-ui,sans-serif;padding:9px 14px;");
+var s=document.createElement("span");s.textContent=msg;s.style.flex="1";
+var b=document.createElement("button");b.textContent=fr?"Fermer":"Dismiss";
+b.setAttribute("style","flex:none;border:0;border-radius:4px;background:#fff;color:#7a1f1f;padding:3px 12px;font:inherit;cursor:pointer");
+b.onclick=function(){d.remove()};
+d.appendChild(s);d.appendChild(b);
+(document.body||document.documentElement).appendChild(d);
+}
+document.addEventListener("securitypolicyviolation",function(e){
+if(document.body)banner(e);else document.addEventListener("DOMContentLoaded",function(){banner(e)});
+});
+})();</script>`
+
+// Inject inserts the boot config, the runtime and the CSP-violation warning at the top of <head>.
 func (r *Renderer) Inject(doc []byte, boot any) []byte {
 	b, _ := json.Marshal(boot)
-	snippet := []byte(`<script>window.__VITRINE__=` + string(b) + `</script><script src="` + r.RuntimeURL + `"></script>`)
+	snippet := []byte(`<script>window.__VITRINE__=` + string(b) + `</script><script src="` + r.RuntimeURL + `"></script>` + cspWarning)
 	if loc := headTag.FindIndex(doc); loc != nil {
 		return splice(doc, loc[1], snippet)
 	}
