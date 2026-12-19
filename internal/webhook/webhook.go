@@ -38,7 +38,8 @@ type Event struct {
 	Title     string         `json:"title"` // one line, e.g. "Bob commented on Plan"
 	Excerpt   string         `json:"excerpt,omitempty"`
 	URL       string         `json:"url"`
-	Artifact  map[string]any `json:"artifact"`
+	Artifact  map[string]any `json:"artifact,omitempty"`
+	Space     map[string]any `json:"space,omitempty"`
 	Actor     map[string]any `json:"actor,omitempty"`
 	Version   int            `json:"version,omitempty"`
 	CommentID string         `json:"comment_id,omitempty"`

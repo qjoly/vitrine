@@ -8,8 +8,9 @@ import (
 type Notification struct {
 	ID         string
 	UserID     string
-	ArtifactID string
-	Kind       string // comment | reply | version | share
+	ArtifactID string // "" for space notifications
+	SpaceID    string
+	Kind       string // comment | reply | version | share | space
 	ActorID    string
 	Ref        string // comment id or version number
 	Excerpt    string
@@ -17,7 +18,7 @@ type Notification struct {
 	ReadAt     int64
 }
 
-const notificationCols = `id, user_id, artifact_id, kind, actor_id, ref, excerpt, created_at, read_at`
+const notificationCols = `id, user_id, artifact_id, space_id, kind, actor_id, ref, excerpt, created_at, read_at`
 
 // Follows returns the explicit follow choices on an artifact, by user.
 func (s *Store) Follows(ctx context.Context, artifactID string) (map[string]bool, error) {
@@ -70,14 +71,15 @@ func (s *Store) AddNotification(ctx context.Context, n *Notification, coalesce b
 		}
 	}
 	n.ID = NewID(16)
-	_, err = s.q().Exec(ctx, `INSERT INTO notifications (`+notificationCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.ID, n.UserID, n.ArtifactID, n.Kind, n.ActorID, n.Ref, n.Excerpt, n.CreatedAt, n.ReadAt)
+	_, err = s.q().Exec(ctx, `INSERT INTO notifications (`+notificationCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.ID, n.UserID, nullable(n.ArtifactID), nullable(n.SpaceID), n.Kind, n.ActorID, n.Ref, n.Excerpt, n.CreatedAt, n.ReadAt)
 	return err == nil, err
 }
 
 // Notifications lists a user's notifications, newest first; unread keeps only unread ones.
 func (s *Store) Notifications(ctx context.Context, userID string, unread bool, limit int) ([]*Notification, error) {
-	q := `SELECT ` + notificationCols + ` FROM notifications WHERE user_id = ?`
+	q := `SELECT id, user_id, COALESCE(artifact_id, ''), COALESCE(space_id, ''), kind, actor_id, ref, excerpt, created_at, read_at
+		FROM notifications WHERE user_id = ?`
 	if unread {
 		q += ` AND read_at = 0`
 	}
@@ -89,7 +91,7 @@ func (s *Store) Notifications(ctx context.Context, userID string, unread bool, l
 	var out []*Notification
 	for rows.Next() {
 		var n Notification
-		if err := rows.Scan(&n.ID, &n.UserID, &n.ArtifactID, &n.Kind, &n.ActorID, &n.Ref, &n.Excerpt, &n.CreatedAt, &n.ReadAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.UserID, &n.ArtifactID, &n.SpaceID, &n.Kind, &n.ActorID, &n.Ref, &n.Excerpt, &n.CreatedAt, &n.ReadAt); err != nil {
 			return nil, err
 		}
 		out = append(out, &n)

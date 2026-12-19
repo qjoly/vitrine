@@ -141,3 +141,51 @@ func TestSpacesMigration(t *testing.T) {
 		t.Fatal("a principal is a member once")
 	}
 }
+
+func TestNotificationsSpaceMigration(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open("sqlite://" + filepath.Join(t.TempDir(), "n.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := migrations
+	t.Cleanup(func() { migrations = all })
+	migrations = all[:8]
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	q := d.Q()
+	for _, s := range []string{
+		`INSERT INTO users (id, email, created_at) VALUES ('u', 'u@example.com', 1)`,
+		`INSERT INTO artifacts (id, owner_id, title, created_at, updated_at) VALUES ('a', 'u', 'A', 1, 1)`,
+		`INSERT INTO notifications (id, user_id, artifact_id, kind, ref, created_at) VALUES ('n', 'u', 'a', 'version', '2', 7)`,
+	} {
+		if _, err := q.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrations = all
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var art, ref string
+	var created int64
+	if err := q.Row(ctx, `SELECT artifact_id, ref, created_at FROM notifications WHERE id = 'n'`).Scan(&art, &ref, &created); err != nil || art != "a" || ref != "2" || created != 7 {
+		t.Fatalf("kept notification: %q %q %d %v", art, ref, created, err)
+	}
+	// Space notifications cascade with their space; artifact ones still cascade with theirs.
+	for _, s := range []string{
+		`INSERT INTO spaces (id, name, created_at, updated_at) VALUES ('s', 'S', 1, 1)`,
+		`INSERT INTO notifications (id, user_id, space_id, kind, created_at) VALUES ('m', 'u', 's', 'space', 8)`,
+		`DELETE FROM spaces WHERE id = 's'`,
+		`DELETE FROM artifacts WHERE id = 'a'`,
+	} {
+		if _, err := q.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := q.Row(ctx, `SELECT COUNT(*) FROM notifications`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("cascade: %d left, %v", n, err)
+	}
+}

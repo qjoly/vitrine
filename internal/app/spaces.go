@@ -307,6 +307,7 @@ func (s *Service) PutSpaceMember(ctx context.Context, actor *Actor, id, typ, pri
 	principal = strings.TrimSpace(principal)
 	m := &store.SpaceMember{SpaceID: sp.ID, PrincipalType: typ, Role: role}
 	out := &SpaceMemberDTO{Type: typ, Role: role, Principal: principal}
+	var added *store.User
 	switch typ {
 	case "user":
 		u, err := s.Store.UserByEmail(ctx, principal)
@@ -314,6 +315,10 @@ func (s *Service) PutSpaceMember(ctx context.Context, actor *Actor, id, typ, pri
 			return nil, BadRequest("no user with email %s", principal)
 		}
 		m.Principal = u.ID
+		// Groups are left out: only a direct, new membership is news to the user.
+		if had, err := s.Store.SpaceRoles(ctx, []string{sp.ID}, u.ID, nil); err == nil && had[sp.ID] == "" {
+			added = u
+		}
 		r := refFor(actor, u)
 		out.User, out.Principal = &r, u.Email
 	case "group":
@@ -331,6 +336,9 @@ func (s *Service) PutSpaceMember(ctx context.Context, actor *Actor, id, typ, pri
 		return nil, err
 	}
 	s.Audit(ctx, actor, "space.member", "space", sp.ID, sp.Name, map[string]any{"type": typ, "principal": out.Principal, "role": role})
+	if added != nil {
+		s.notifySpaceMember(ctx, actor, sp, added)
+	}
 	return out, nil
 }
 

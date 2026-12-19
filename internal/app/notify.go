@@ -12,23 +12,24 @@ import (
 )
 
 // Who hears about what: followers get new threads and versions, thread participants get replies,
-// a user added to an artifact gets a share notice. The owner follows by default; anyone can
-// follow or mute. Nobody is told about their own actions or about artifacts they cannot open.
+// a user added to an artifact or a space gets a notice. The owner follows by default; anyone can
+// follow or mute. Nobody is told about their own actions or about what they cannot open.
 
 // NotificationTTL is how long notifications are kept.
 const NotificationTTL = 90 * 24 * time.Hour
 
 type NotificationDTO struct {
-	ID        string   `json:"id"`
-	Kind      string   `json:"kind"`
-	Artifact  NoteRef  `json:"artifact"`
-	Actor     *UserRef `json:"actor"`
-	CommentID string   `json:"comment_id,omitempty"`
-	Version   int      `json:"version,omitempty"`
-	Excerpt   string   `json:"excerpt"`
-	URL       string   `json:"url"`
-	CreatedAt string   `json:"created_at"`
-	Read      bool     `json:"read"`
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Artifact  *NoteRef  `json:"artifact,omitempty"`
+	Space     *SpaceRef `json:"space,omitempty"`
+	Actor     *UserRef  `json:"actor"`
+	CommentID string    `json:"comment_id,omitempty"`
+	Version   int       `json:"version,omitempty"`
+	Excerpt   string    `json:"excerpt"`
+	URL       string    `json:"url"`
+	CreatedAt string    `json:"created_at"`
+	Read      bool      `json:"read"`
 }
 
 type NoteRef struct {
@@ -223,10 +224,14 @@ func (s *Service) Notifications(ctx context.Context, actor *Actor, unread bool, 
 	if err != nil {
 		return nil, 0, err
 	}
-	var uids []string
+	var uids, sids []string
 	arts := map[string]*store.Artifact{}
 	for _, n := range list {
 		uids = append(uids, n.ActorID)
+		if n.SpaceID != "" {
+			sids = append(sids, n.SpaceID)
+			continue
+		}
 		if arts[n.ArtifactID] == nil {
 			if a, err := s.Store.Artifact(ctx, n.ArtifactID); err == nil {
 				arts[n.ArtifactID] = a
@@ -237,14 +242,26 @@ func (s *Service) Notifications(ctx context.Context, actor *Actor, unread bool, 
 	if err != nil {
 		return nil, 0, err
 	}
+	spaces, err := s.Store.SpacesByIDs(ctx, sids)
+	if err != nil {
+		return nil, 0, err
+	}
 	out := make([]*NotificationDTO, 0, len(list))
 	for _, n := range list {
-		a := arts[n.ArtifactID]
-		if a == nil {
-			continue
+		d := &NotificationDTO{ID: n.ID, Kind: n.Kind, Excerpt: n.Excerpt, URL: s.notificationURL(n), CreatedAt: ts(n.CreatedAt), Read: n.ReadAt > 0}
+		if n.SpaceID != "" {
+			sp := spaces[n.SpaceID]
+			if sp == nil {
+				continue
+			}
+			d.Space = &SpaceRef{ID: sp.ID, Name: sp.Name}
+		} else {
+			a := arts[n.ArtifactID]
+			if a == nil {
+				continue
+			}
+			d.Artifact = &NoteRef{ID: a.ID, Title: a.Title, Icon: a.Icon}
 		}
-		d := &NotificationDTO{ID: n.ID, Kind: n.Kind, Artifact: NoteRef{ID: a.ID, Title: a.Title, Icon: a.Icon}, Excerpt: n.Excerpt,
-			URL: s.notificationURL(n), CreatedAt: ts(n.CreatedAt), Read: n.ReadAt > 0}
 		if u := users[n.ActorID]; u != nil {
 			r := refFor(actor, u)
 			d.Actor = &r
@@ -260,7 +277,8 @@ func (s *Service) Notifications(ctx context.Context, actor *Actor, unread bool, 
 	return out, count, nil
 }
 
-// visibleNotifications drops notifications on artifacts the actor can no longer open.
+// visibleNotifications drops notifications on artifacts the actor can no longer open, and on
+// spaces they have left.
 func (s *Service) visibleNotifications(ctx context.Context, actor *Actor, unread bool, limit int) ([]*store.Notification, error) {
 	list, err := s.Store.Notifications(ctx, actor.User.ID, unread, limit)
 	if err != nil {
@@ -269,13 +287,20 @@ func (s *Service) visibleNotifications(ctx context.Context, actor *Actor, unread
 	open := map[string]bool{}
 	out := list[:0]
 	for _, n := range list {
-		ok, seen := open[n.ArtifactID]
+		key := n.ArtifactID
+		if n.SpaceID != "" {
+			key = "space:" + n.SpaceID
+		}
+		ok, seen := open[key]
 		if !seen {
-			if a, err := s.Store.Artifact(ctx, n.ArtifactID); err == nil {
+			if n.SpaceID != "" {
+				role, _ := s.spaceRole(ctx, actor, n.SpaceID)
+				ok = role != ""
+			} else if a, err := s.Store.Artifact(ctx, n.ArtifactID); err == nil {
 				role, _ := s.Role(ctx, a, actor)
 				ok = role != ""
 			}
-			open[n.ArtifactID] = ok
+			open[key] = ok
 		}
 		if ok {
 			out = append(out, n)
@@ -305,6 +330,9 @@ func (s *Service) MarkNotificationsRead(ctx context.Context, actor *Actor, ids [
 }
 
 func (s *Service) notificationURL(n *store.Notification) string {
+	if n.SpaceID != "" {
+		return s.Cfg.PublicURL.String() + "/s/" + n.SpaceID
+	}
 	u := s.ArtifactURL(n.ArtifactID)
 	if n.Kind == "comment" || n.Kind == "reply" {
 		u += "?panel=comments"
@@ -341,6 +369,19 @@ func (s *Service) notifyVersion(ctx context.Context, actor *Actor, a *store.Arti
 
 func (s *Service) notifyShare(ctx context.Context, actor *Actor, a *store.Artifact, userID string) {
 	s.deliver(ctx, actor, a, &store.Notification{Kind: "share"}, []string{userID}, false)
+}
+
+// notifySpaceMember tells a user they were added to a space.
+func (s *Service) notifySpaceMember(ctx context.Context, actor *Actor, sp *store.Space, u *store.User) {
+	if u.ID == actor.UserID() || u.Disabled || u.System {
+		return
+	}
+	n := &store.Notification{Kind: "space", UserID: u.ID, SpaceID: sp.ID, ActorID: actor.UserID(), Excerpt: excerpt(sp.Description)}
+	if _, err := s.Store.AddNotification(ctx, n, false); err != nil {
+		s.Log.Warn("notify", "err", err)
+		return
+	}
+	s.send(ctx, actor, sp.Name, nil, u, n)
 }
 
 // notify sends n to followers plus extra (unless they muted the artifact).
@@ -388,29 +429,33 @@ func (s *Service) deliver(ctx context.Context, actor *Actor, a *store.Artifact, 
 			s.Log.Warn("notify", "err", err)
 			continue
 		}
-		if !created {
-			continue
-		}
-		p, err := s.Store.NotifyPrefs(ctx, u.ID)
-		if err != nil {
-			s.Log.Warn("notify", "err", err)
-			continue
-		}
-		if p.Email {
-			s.email(ctx, actor, a, u, &x)
-		}
-		if p.WebhookURL != "" && s.webhooksFor(u) {
-			s.hook(actor, a, u, p, &x)
+		if created {
+			s.send(ctx, actor, a.Title, a, u, &x)
 		}
 	}
 }
 
-func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to *store.User, n *store.Notification) {
+// send emails and posts a new notification as the user's preferences say; a is nil for spaces.
+func (s *Service) send(ctx context.Context, actor *Actor, title string, a *store.Artifact, u *store.User, n *store.Notification) {
+	p, err := s.Store.NotifyPrefs(ctx, u.ID)
+	if err != nil {
+		s.Log.Warn("notify", "err", err)
+		return
+	}
+	if p.Email {
+		s.email(ctx, actor, title, u, n)
+	}
+	if p.WebhookURL != "" && s.webhooksFor(u) {
+		s.hook(actor, title, a, u, p, n)
+	}
+}
+
+func (s *Service) email(ctx context.Context, actor *Actor, title string, to *store.User, n *store.Notification) {
 	if s.Mail == nil || to.Email == "" {
 		return
 	}
 	st := s.Settings(ctx)
-	e := summary(actor, a, n)
+	e := summary(actor, title, n)
 	e.Instance, e.Accent, e.LogoURL = st.InstanceName, st.AccentColor, st.LogoURL
 	e.Excerpt, e.URL = n.Excerpt, s.notificationURL(n)
 	e.SettingsURL = s.Cfg.PublicURL.String() + "/settings/notifications"
@@ -420,6 +465,8 @@ func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to
 		e.Action = "View the comment"
 	case "share":
 		e.Reason = e.Actor + " shared this page with you."
+	case "space":
+		e.Action, e.Reason = "Open the space", e.Actor+" added you to this space."
 	}
 	m, err := e.Message(to.Email)
 	if err != nil {
@@ -430,7 +477,7 @@ func (s *Service) email(ctx context.Context, actor *Actor, a *store.Artifact, to
 }
 
 // summary splits what happened into its parts, e.g. "Bob" "commented on" "Plan".
-func summary(actor *Actor, a *store.Artifact, n *store.Notification) mail.Notification {
+func summary(actor *Actor, title string, n *store.Notification) mail.Notification {
 	who := "Someone"
 	if actor.User != nil {
 		who = actor.User.Name
@@ -438,7 +485,7 @@ func summary(actor *Actor, a *store.Artifact, n *store.Notification) mail.Notifi
 			who = actor.User.Email
 		}
 	}
-	e := mail.Notification{Actor: who, Artifact: a.Title}
+	e := mail.Notification{Actor: who, Artifact: title}
 	switch n.Kind {
 	case "comment":
 		e.Verb = "commented on"
@@ -448,19 +495,24 @@ func summary(actor *Actor, a *store.Artifact, n *store.Notification) mail.Notifi
 		e.Verb = "published version " + n.Ref + " of"
 	case "share":
 		e.Verb, e.Suffix = "shared", "with you"
+	case "space":
+		e.Verb, e.Suffix = "added you to", "space"
 	}
 	return e
 }
 
 // headline says what happened in one line, e.g. "Bob commented on Plan".
-func headline(actor *Actor, a *store.Artifact, n *store.Notification) string {
-	return summary(actor, a, n).Headline()
+func headline(actor *Actor, title string, n *store.Notification) string {
+	return summary(actor, title, n).Headline()
 }
 
-func (s *Service) hook(actor *Actor, a *store.Artifact, to *store.User, p *store.Prefs, n *store.Notification) {
-	e := webhook.Event{Kind: n.Kind, Title: headline(actor, a, n), Excerpt: n.Excerpt, URL: s.notificationURL(n),
-		Artifact:  map[string]any{"id": a.ID, "title": a.Title, "url": s.ArtifactURL(a.ID)},
-		CreatedAt: ts(n.CreatedAt)}
+func (s *Service) hook(actor *Actor, title string, a *store.Artifact, to *store.User, p *store.Prefs, n *store.Notification) {
+	e := webhook.Event{Kind: n.Kind, Title: headline(actor, title, n), Excerpt: n.Excerpt, URL: s.notificationURL(n), CreatedAt: ts(n.CreatedAt)}
+	if a != nil {
+		e.Artifact = map[string]any{"id": a.ID, "title": a.Title, "url": s.ArtifactURL(a.ID)}
+	} else {
+		e.Space = map[string]any{"id": n.SpaceID, "name": title, "url": s.notificationURL(n)}
+	}
 	if actor.User != nil {
 		e.Actor = map[string]any{"id": actor.User.ID, "name": actor.User.Name}
 	}
