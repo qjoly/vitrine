@@ -173,7 +173,9 @@ Artifacts
 - `GET /api/artifacts/{id}/viewers` (owner, editors) → `{count, viewers: {user: UserRef, viewed_at}[]}`: the 50 latest
   signed-in viewers, owner excluded; anonymous visits are not counted
 - `GET /api/notifications?unread=1&limit=30` → `{notifications: Notification[], unread}`;
-  `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204
+  `GET /api/notifications/unread` → `{unread}`; `POST /api/notifications/read {ids?}` (all when empty) → 204.
+  `kind` is `comment | reply | version | share | space`; a `space` notification (a user added directly to a space)
+  carries `space: {id, name}` instead of `artifact`, and so does its webhook event
 - `GET|PUT /api/notifications/prefs {email?, digest?, webhook_url?, webhook_format?}` →
   `{email, email_available, digest, digest_available, digest_schedule, webhook: {url, format, secret, status, at} | null,
   webhook_available}`; an empty `webhook_url` removes the webhook. `POST /api/notifications/webhook/test` → `{status}`

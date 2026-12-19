@@ -125,11 +125,12 @@ export type CopiedAsset = {
   from_path?: string;
   existing: boolean;
 };
-export type NotificationKind = "comment" | "reply" | "version" | "share";
+export type NotificationKind = "comment" | "reply" | "version" | "share" | "space";
 export type Notification = {
   id: string;
   kind: NotificationKind;
-  artifact: { id: string; title: string; icon: string };
+  artifact?: { id: string; title: string; icon: string };
+  space?: { id: string; name: string };
   actor: UserRef | null;
   comment_id?: string;
   version?: number;

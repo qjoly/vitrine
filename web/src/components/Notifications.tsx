@@ -54,7 +54,7 @@ export function NotificationsBell() {
 
 function sentence(n: Notification) {
   const who = <b>{n.actor?.name || "Someone"}</b>;
-  const what = <b>{n.artifact.title}</b>;
+  const what = <b>{n.artifact?.title ?? n.space?.name}</b>;
   switch (n.kind) {
     case "comment":
       return (
@@ -78,6 +78,12 @@ function sentence(n: Notification) {
       return (
         <>
           {who} shared {what} with you
+        </>
+      );
+    case "space":
+      return (
+        <>
+          {who} added you to the {what} space
         </>
       );
   }
@@ -132,7 +138,8 @@ function Inbox({ anchor, onClose, onUnread }: { anchor: React.RefObject<HTMLButt
       onUnread(Math.max(0, unread - 1));
     }
     onClose();
-    nav(`/a/${n.artifact.id}${n.kind === "comment" || n.kind === "reply" ? "?panel=comments" : ""}`);
+    if (n.space) nav(`/s/${n.space.id}`);
+    else if (n.artifact) nav(`/a/${n.artifact.id}${n.kind === "comment" || n.kind === "reply" ? "?panel=comments" : ""}`);
   };
 
   return createPortal(
@@ -168,7 +175,7 @@ function Inbox({ anchor, onClose, onUnread }: { anchor: React.RefObject<HTMLButt
           <div className="inbox-empty">
             <Bell />
             <b>You're all caught up</b>
-            <span>Comments on your artifacts, replies to your threads and news from artifacts you follow show up here.</span>
+            <span>Comments on your artifacts, replies to your threads, news from artifacts you follow and spaces you join show up here.</span>
           </div>
         )}
         {items?.map((n) => (

@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -321,6 +321,30 @@ CREATE TABLE space_members (
 CREATE INDEX space_members_principal ON space_members(principal_type, principal);
 ALTER TABLE artifacts ADD COLUMN space_id TEXT;
 CREATE INDEX artifacts_space ON artifacts(space_id, updated_at)
+`
+
+// schemaV9 lets a notification point at a space instead of an artifact. SQLite cannot drop
+// NOT NULL, so the table is rebuilt.
+const schemaV9 = `
+CREATE TABLE notifications_v9 (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  artifact_id TEXT REFERENCES artifacts(id) ON DELETE CASCADE,
+  space_id TEXT REFERENCES spaces(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  actor_id TEXT NOT NULL DEFAULT '',
+  ref TEXT NOT NULL DEFAULT '',
+  excerpt TEXT NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  read_at BIGINT NOT NULL DEFAULT 0
+);
+INSERT INTO notifications_v9 (id, user_id, artifact_id, kind, actor_id, ref, excerpt, created_at, read_at)
+  SELECT id, user_id, artifact_id, kind, actor_id, ref, excerpt, created_at, read_at FROM notifications;
+DROP TABLE notifications;
+ALTER TABLE notifications_v9 RENAME TO notifications;
+CREATE INDEX notifications_user ON notifications(user_id, created_at);
+CREATE INDEX notifications_ref ON notifications(artifact_id, ref);
+CREATE INDEX notifications_space ON notifications(space_id)
 `
 
 func (d *DB) Migrate(ctx context.Context) error {
