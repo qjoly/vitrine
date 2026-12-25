@@ -95,7 +95,7 @@ docker compose -f deploy/docker-compose.yml up --build
 Kubernetes:
 
 ```bash
-helm install vitrine oci://ghcr.io/qjoly/charts/vitrine --version 0.2.3 --set publicUrl=https://vitrine.example.com
+helm install vitrine oci://ghcr.io/qjoly/charts/vitrine --version 0.2.4 --set publicUrl=https://vitrine.example.com
 ```
 
 See `deploy/helm/vitrine/values.yaml` for every value. `latest` is the newest release; `main` follows the main branch.
