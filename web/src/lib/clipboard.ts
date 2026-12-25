@@ -15,7 +15,7 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function downloadBlob(name: string, data: string, type = "application/json") {
+export function downloadBlob(name: string, data: BlobPart, type = "application/json") {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a");
   a.href = url;

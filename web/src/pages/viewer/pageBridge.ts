@@ -4,6 +4,7 @@ import { confirm } from "../../components/Confirm";
 import { initials } from "../../lib/format";
 import { colorFor } from "../../lib/hash";
 import { peopleLabel, type Viewer } from "./People";
+import { useDownloads } from "./downloads";
 import type { StageHandle } from "./Stage";
 import { useVoice } from "./voice";
 
@@ -67,8 +68,13 @@ export function usePageBridge(o: Options) {
   }, [o.url]);
 
   const voice = useVoice({ stage: o.stage, artifact: o.artifact, user: o.user, url: o.url });
+  const save = useDownloads(o.artifact);
   const readOnly = !!o.artifact?.read_only;
-  const host = useMemo(() => ({ comments: !!o.user && !readOnly, ui: true, ...voice.host }), [o.user, readOnly, voice.host]);
+  // Anonymous visitors get no downloads, as outsiders on claude.ai.
+  const host = useMemo(
+    () => ({ comments: !!o.user && !readOnly, ui: true, downloads: !!o.user, ...voice.host }),
+    [o.user, readOnly, voice.host],
+  );
 
   const allowed = useCallback((a: ArtifactDetail) => {
     const key = `vitrine:comment-consent:${a.id}`;
@@ -151,10 +157,14 @@ export function usePageBridge(o: Options) {
           cur.current.openComments(anchor);
           return reply({ opened: true });
         }
+        case "downloads:save":
+          if (!cur.current.user) return reply(undefined, { code: "unavailable", message: "Sign in to save files from pages" });
+          void save(d, reply);
+          return;
       }
       if (d.type.startsWith("comments:")) void comment(d, reply);
     },
-    [comment, voice.handle],
+    [comment, save, voice.handle],
   );
 
   const a = o.artifact;

@@ -194,7 +194,7 @@ export const FrameStage = forwardRef<StageHandle, StageProps>(function FrameStag
           break;
         }
         default:
-          if (typeof d.type === "string" && /^(comments|ui|dictation|tts):/.test(d.type)) {
+          if (typeof d.type === "string" && /^(comments|ui|dictation|tts|downloads):/.test(d.type)) {
             const rid = d.rid;
             cb.current.onRequest?.(d as PageRequest, (value, error) => postTo(src, "reply", error ? { rid, error } : { rid, value }));
           }

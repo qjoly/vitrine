@@ -273,6 +273,7 @@ vitrine.db.doc(path) / collection(path) / batch() / deleteField() / uid   // cla
 vitrine.db.doc(path).acquire({holder, ttlMs, data})  // lease; query snapshots have docChanges()
 claude.use("dictation")  // start/stop/onPartial/onFinal/onState, through the viewer
 claude.use("tts")        // speak/add/stop/pause/resume/setRate/onState/onLine/onPosition, through the viewer
+vitrine.downloads.save({filename, data})  // claude.use("downloads"), the viewer confirms and saves
 ```
 Compat shims: `window.storage` (Claude artifact storage API), `window.claude.complete`, `window.claude.use`,
 and a persistent per-user `localStorage` (snapshot inlined at serve time, writes synced back).
@@ -281,9 +282,9 @@ and a persistent per-user `localStorage` (snapshot inlined at serve time, writes
 
 iframe → parent: `ready {title}`, `pick:result {anchor}`, `pick:cancel`, `resize {height}`,
 `comments:compose|create|reply|resolve|delete {rid, …}`, `ui:claim {claims}`, `ui:watch {control}`, `ui:set {control, patch}`,
-`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`,
+`dictation:start {rid, language}`, `dictation:stop {rid}`, `tts:speak {rid, lines, append}`, `tts:stop|pause|resume|rate|languages {rid, …}`, `downloads:save {rid, filename, data: Blob}`,
 `export:done {id, clipped?}`, `export:error {id, message}`, `edit:ready`, `edit:ops {ops}`, `edit:error`
-parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
+parent → iframe: `theme {theme}`, `host {host: {comments, ui, dictation, tts, downloads}}`, `reply {rid, value | error}`, `ui:state {control, state}`,
 `dictation {kind: state|partial|final, …}`, `tts {kind: state|line|position, …}`, `pick:start`, `pick:stop`, `highlight {anchor}`, `reload`,
 `export {id, format: pdf|png, title, name}`, `edit:start {accent}`, `edit:undo`, `edit:highlight {file, start, end}`
 
