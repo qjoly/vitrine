@@ -766,6 +766,21 @@
     else if (d.kind === "position") fire(speech.positions, d.id != null ? { ms: d.ms, line: d.line, id: d.id } : { ms: d.ms, line: d.line });
   }
 
+  // Downloads: the viewer checks the name, asks the visitor, then saves the file from the app's origin.
+  var downloads = Object.freeze({
+    save: function (req) {
+      return later(function () {
+        var r = req || {}, d = r.data;
+        if (typeof r.filename !== "string" || !r.filename || r.filename.length > 512) throw cErr("bad_request", "filename must be a string of 1 to 512 characters");
+        // Vitrine never asks a page for an export, so no token can match.
+        if (r.request !== undefined) throw cErr(typeof r.request === "string" ? "request_unknown" : "bad_request", "No export request is open");
+        var blob = d instanceof Blob ? d : typeof d === "string" || d instanceof ArrayBuffer || ArrayBuffer.isView(d) ? new Blob([d]) : null;
+        if (!blob || !blob.size) throw cErr("bad_request", "data must be a non-empty string, Blob, ArrayBuffer or typed array");
+        return call("downloads", "downloads:save", { filename: r.filename, data: blob }, true);
+      });
+    }
+  });
+
   // Comments: write-only, as the viewer. The viewer's panel shows every thread.
   function anchorOf(el, text) {
     if (!el || el.nodeType !== 1) throw cErr("invalid", "Expected an Element");
@@ -995,6 +1010,7 @@
     sample: limits ? sample : null,
     comments: comments,
     ui: ui,
+    downloads: downloads,
     onTheme: function (cb) {
       themeListeners.push(cb);
       return function () { themeListeners = themeListeners.filter(function (l) { return l !== cb; }); };
@@ -1026,7 +1042,7 @@
       complete: function (prompt) { return ai.complete(prompt); },
       // Capability namespaces resolve later, never synchronously; unknown or unavailable ones resolve null.
       use: function (name) {
-        var hosted = { comments: comments, ui: ui, dictation: dictation, tts: tts }[name];
+        var hosted = { comments: comments, ui: ui, dictation: dictation, tts: tts, downloads: downloads }[name];
         if (hosted) {
           return hostReady().then(function (h) { return h && h[name] ? Object.freeze(hosted) : null; });
         }

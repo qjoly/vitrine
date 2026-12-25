@@ -240,6 +240,20 @@ t.onState(({ state, reason }) => …); t.onLine(({ line, id }) => …); t.onPosi
 Voices `buttery`, `airy`, `glassy`, `rounded` map to the browser's voices for the language; none named uses the
 viewer's default. While listening or reading, the viewer shows its own Stop (Escape works too).
 
+## Downloads (`vitrine.downloads`, same as `await claude.use("downloads")`)
+
+The page hands a file it generated to the viewer, which shows the final name and size and saves it only if the
+visitor accepts. `null` outside the viewer and for anonymous visitors: hide the button.
+```js
+const dl = await claude.use("downloads");
+btn.hidden = !dl;
+btn.onclick = () => dl.save({ filename: "report.csv", data: csv }).catch((e) => e.code !== "declined" && note(e.code));
+```
+`data` is a non-empty string (UTF-8), Blob, ArrayBuffer or typed array. Extensions follow Claude's list (csv,
+json, txt, md, html, svg, ics, pdf, png, jpg, gif, webp, zip, docx, xlsx, pptx, mp3, mp4, webm, fonts, 3D files…);
+others fail with `rejected_extension`. Other codes: `declined` (never retry on your own), `rate_limited` (a prompt
+is open, or three declines in a minute), `bad_request`, `unavailable`.
+
 ## Theme
 
 ```js
@@ -260,7 +274,7 @@ second before printing, so `onTheme` redraws have time to finish.
 - `localStorage` is persisted **per user, per artifact** (synchronous API, works like normal).
   Good for small UI state. Use `vitrine.storage` for anything shared or larger.
 - `window.storage` (Claude artifact storage API), `window.claude.complete(prompt)` and
-  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui" | "dictation" | "tts")` are provided so pages written for Claude.ai
+  `await window.claude.use("sample" | "room" | "db" | "assets" | "user" | "comments" | "ui" | "dictation" | "tts" | "downloads")` are provided so pages written for Claude.ai
   work unchanged. Prefer `vitrine.*` in new pages.
 - Outside Vitrine (file opened locally) `window.vitrine` may be missing: guard with
   `const vt = window.vitrine;` and degrade gracefully when you want the page to work standalone.
