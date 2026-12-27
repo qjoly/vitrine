@@ -171,7 +171,7 @@ Then ask: *"Make a dashboard of these numbers and publish it on Vitrine."*
 | `VITRINE_SMTP_URL` | | `smtp://user:pass@host:587` (STARTTLS) or `smtps://…:465` — enables notification emails |
 | `VITRINE_SMTP_FROM` | | Sender, e.g. `Vitrine <vitrine@example.com>` (required with `VITRINE_SMTP_URL`) |
 | `VITRINE_DIGEST` | `mon 08:00` | When the weekly digest email goes out (UTC weekday and time), or `off` |
-| `VITRINE_WEBHOOKS` | `true` | Let members send their notifications to a webhook |
+| `VITRINE_WEBHOOKS` | `true` | Let members send their notifications to a webhook, and space managers their space's events |
 | `VITRINE_WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private and loopback addresses (self-hosted chat) |
 | `VITRINE_MAX_FILE_SIZE` / `_ARTIFACT_SIZE` | `10MB` / `50MB` | Upload limits |
 | `VITRINE_SESSION_TTL` | `720h` | Session lifetime |

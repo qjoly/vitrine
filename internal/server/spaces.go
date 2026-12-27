@@ -113,3 +113,34 @@ func (s *Server) moveArtifact(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, 200, a)
 	return nil
 }
+
+func (s *Server) spaceWebhook(w http.ResponseWriter, r *http.Request) error {
+	h, err := s.svc.SpaceWebhook(r.Context(), actorOf(r), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, h)
+	return nil
+}
+
+func (s *Server) saveSpaceWebhook(w http.ResponseWriter, r *http.Request) error {
+	var in struct{ URL, Format string }
+	if err := readJSON(r, &in, 8<<10); err != nil {
+		return err
+	}
+	h, err := s.svc.SetSpaceWebhook(r.Context(), actorOf(r), r.PathValue("id"), in.URL, in.Format)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, h)
+	return nil
+}
+
+func (s *Server) testSpaceWebhook(w http.ResponseWriter, r *http.Request) error {
+	status, err := s.svc.TestSpaceWebhook(r.Context(), actorOf(r), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, map[string]any{"status": status})
+	return nil
+}

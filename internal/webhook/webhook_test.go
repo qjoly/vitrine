@@ -69,8 +69,10 @@ func TestBodies(t *testing.T) {
 func TestDeliverSignsAndRetries(t *testing.T) {
 	var calls atomic.Int32
 	got := make(chan http.Header, 4)
+	ids := make(chan string, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		ids <- r.Header.Get("X-Vitrine-Delivery")
 		var e Event
 		if json.Unmarshal(body, &e) != nil || r.Header.Get("X-Vitrine-Signature") != Sign("k", body) {
 			w.WriteHeader(400)
@@ -86,7 +88,7 @@ func TestDeliverSignsAndRetries(t *testing.T) {
 	s := New(true, slog.New(slog.DiscardHandler))
 	s.backoff = []time.Duration{10 * time.Millisecond}
 	status := make(chan string, 1)
-	s.OnResult = func(_, st string) { status <- st }
+	s.OnResult = func(_ Target, st string) { status <- st }
 	s.Send(Target{UserID: "u", URL: srv.URL, Format: JSON, Secret: "k"}, Event{Kind: "comment", Title: "t", URL: "https://x"})
 	select {
 	case st := <-status:
@@ -98,5 +100,9 @@ func TestDeliverSignsAndRetries(t *testing.T) {
 	}
 	if h := <-got; h.Get("X-Vitrine-Event") != "comment" {
 		t.Fatalf("headers: %v", h)
+	}
+	// A retry carries the delivery id of the first attempt.
+	if first, second := <-ids, <-ids; first == "" || first != second {
+		t.Fatalf("delivery ids: %q %q", first, second)
 	}
 }

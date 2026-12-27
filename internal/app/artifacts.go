@@ -136,7 +136,8 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 		return nil, err
 	}
 	nv.DBRules = rules
-	if _, err := s.Store.CreateArtifact(ctx, a, nv); err != nil {
+	v, err := s.Store.CreateArtifact(ctx, a, nv)
+	if err != nil {
 		return nil, err
 	}
 	var details map[string]any
@@ -144,6 +145,7 @@ func (s *Service) Create(ctx context.Context, actor *Actor, in CreateInput) (*Ar
 		details = map[string]any{"space": a.SpaceID}
 	}
 	s.Audit(ctx, actor, "artifact.create", "artifact", a.ID, a.Title, details)
+	s.notifyVersion(ctx, actor, a, v)
 	return s.View(ctx, actor, a)
 }
 
@@ -256,6 +258,7 @@ func (s *Service) Delete(ctx context.Context, actor *Actor, id string, purge boo
 	}
 	s.Audit(ctx, actor, "artifact.delete", "artifact", a.ID, a.Title, nil)
 	s.publish(a.ID, "deleted", map[string]string{"id": a.ID})
+	s.spaceHook(ctx, actor, a, a.SpaceID, &store.Notification{Kind: "removed"})
 	return nil
 }
 

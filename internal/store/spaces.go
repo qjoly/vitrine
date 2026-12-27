@@ -102,6 +102,7 @@ func (s *Store) DeleteSpace(ctx context.Context, id string) error {
 		for _, stmt := range []string{
 			`UPDATE artifacts SET space_id = NULL WHERE space_id = ?`,
 			`DELETE FROM space_members WHERE space_id = ?`,
+			`DELETE FROM space_webhooks WHERE space_id = ?`,
 			`DELETE FROM spaces WHERE id = ?`,
 		} {
 			if _, err := q.Exec(ctx, stmt, id); err != nil {
@@ -293,4 +294,42 @@ func (s *Store) ArtifactSpaceRoles(ctx context.Context, ids []string, userID str
 		}
 	}
 	return out, rows.Err()
+}
+
+// SpaceWebhook is where a space's events go.
+type SpaceWebhook struct {
+	URL    string
+	Format string
+	Secret string
+	Status string // last delivery, e.g. "200 OK"
+	At     int64
+}
+
+// SpaceWebhook returns the space's webhook, or ErrNotFound.
+func (s *Store) SpaceWebhook(ctx context.Context, spaceID string) (*SpaceWebhook, error) {
+	var h SpaceWebhook
+	err := s.q().Row(ctx, `SELECT url, format, secret, status, at FROM space_webhooks WHERE space_id = ?`, spaceID).
+		Scan(&h.URL, &h.Format, &h.Secret, &h.Status, &h.At)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return &h, nil
+}
+
+func (s *Store) SaveSpaceWebhook(ctx context.Context, spaceID string, h *SpaceWebhook) error {
+	_, err := s.q().Exec(ctx, `INSERT INTO space_webhooks (space_id, url, format, secret, status, at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (space_id) DO UPDATE SET url = excluded.url, format = excluded.format, secret = excluded.secret,
+		status = excluded.status, at = excluded.at`, spaceID, h.URL, h.Format, h.Secret, h.Status, h.At)
+	return err
+}
+
+func (s *Store) DeleteSpaceWebhook(ctx context.Context, spaceID string) error {
+	_, err := s.q().Exec(ctx, `DELETE FROM space_webhooks WHERE space_id = ?`, spaceID)
+	return err
+}
+
+// SetSpaceWebhookStatus records the last delivery result.
+func (s *Store) SetSpaceWebhookStatus(ctx context.Context, spaceID, status string) error {
+	_, err := s.q().Exec(ctx, `UPDATE space_webhooks SET status = ?, at = ? WHERE space_id = ?`, truncate(status, 300), Now(), spaceID)
+	return err
 }

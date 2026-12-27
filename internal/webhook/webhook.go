@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -34,6 +35,7 @@ func ValidFormat(f string) bool { return f == Chat || f == Discord || f == Text 
 
 // Event is one notification to deliver.
 type Event struct {
+	ID        string         `json:"id"` // one per event, the same on retries
 	Kind      string         `json:"event"`
 	Title     string         `json:"title"` // one line, e.g. "Bob commented on Plan"
 	Excerpt   string         `json:"excerpt,omitempty"`
@@ -46,12 +48,13 @@ type Event struct {
 	CreatedAt string         `json:"created_at"`
 }
 
-// Target is where and how to send.
+// Target is where and how to send: a user's webhook, or a space's when SpaceID is set.
 type Target struct {
-	UserID string
-	URL    string
-	Format string
-	Secret string
+	UserID  string
+	SpaceID string
+	URL     string
+	Format  string
+	Secret  string
 }
 
 // Body renders an event in a format, with its content type.
@@ -122,7 +125,7 @@ type Sender struct {
 	private  bool
 	log      *slog.Logger
 	queue    chan job
-	OnResult func(userID, status string) // last delivery status, for the settings page
+	OnResult func(t Target, status string) // last delivery status, for the settings page
 	backoff  []time.Duration
 }
 
@@ -162,10 +165,13 @@ func (s *Sender) AllowsPrivate() bool { return s.private }
 
 // Send queues an event; it is dropped when the queue is full.
 func (s *Sender) Send(t Target, e Event) {
+	if e.ID == "" {
+		e.ID = rand.Text()
+	}
 	select {
 	case s.queue <- job{t, e}:
 	default:
-		s.log.Warn("webhook queue full, dropping event", "user", t.UserID)
+		s.log.Warn("webhook queue full, dropping event", "user", t.UserID, "space", t.SpaceID)
 	}
 }
 
@@ -182,7 +188,7 @@ func (s *Sender) run() {
 			time.Sleep(s.backoff[i])
 		}
 		if s.OnResult != nil {
-			s.OnResult(j.t.UserID, status)
+			s.OnResult(j.t, status)
 		}
 	}
 }
@@ -204,6 +210,9 @@ func (s *Sender) Deliver(ctx context.Context, t Target, e Event) (int, error) {
 	if err := CheckURL(t.URL, s.private); err != nil {
 		return 0, err
 	}
+	if e.ID == "" {
+		e.ID = rand.Text()
+	}
 	body, ctype, err := Body(t.Format, e)
 	if err != nil {
 		return 0, err
@@ -215,6 +224,7 @@ func (s *Sender) Deliver(ctx context.Context, t Target, e Event) (int, error) {
 	req.Header.Set("Content-Type", ctype)
 	req.Header.Set("User-Agent", "Vitrine-Webhook/1")
 	req.Header.Set("X-Vitrine-Event", e.Kind)
+	req.Header.Set("X-Vitrine-Delivery", e.ID)
 	if t.Secret != "" {
 		req.Header.Set("X-Vitrine-Signature", Sign(t.Secret, body))
 	}

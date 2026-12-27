@@ -66,8 +66,14 @@ type PrefsInput struct {
 
 // UseWebhooks enables notification webhooks and records each delivery's result.
 func (s *Service) UseWebhooks(h *webhook.Sender) {
-	h.OnResult = func(userID, status string) {
-		if err := s.Store.SetWebhookStatus(context.Background(), userID, status); err != nil {
+	h.OnResult = func(t webhook.Target, status string) {
+		var err error
+		if t.SpaceID != "" {
+			err = s.Store.SetSpaceWebhookStatus(context.Background(), t.SpaceID, status)
+		} else {
+			err = s.Store.SetWebhookStatus(context.Background(), t.UserID, status)
+		}
+		if err != nil {
 			s.Log.Warn("webhook status", "err", err)
 		}
 	}
@@ -154,16 +160,11 @@ func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, in PrefsInpu
 		if f == "" {
 			f = webhook.JSON
 		}
-		switch {
-		case u == "":
+		if u == "" {
 			p.WebhookURL, p.WebhookFormat, p.WebhookSecret, p.WebhookStatus, p.WebhookAt = "", "", "", "", 0
-		case len(u) > 2000:
-			return nil, BadRequest("the webhook URL is too long")
-		case !webhook.ValidFormat(f):
-			return nil, BadRequest("format must be chat, discord, text or json")
-		default:
-			if err := webhook.CheckURL(u, s.Hooks.AllowsPrivate()); err != nil {
-				return nil, BadRequest("%v", err)
+		} else {
+			if err := s.checkWebhook(u, f); err != nil {
+				return nil, err
 			}
 			if u != p.WebhookURL {
 				p.WebhookStatus, p.WebhookAt = "", 0
@@ -181,6 +182,20 @@ func (s *Service) SetNotifyPrefs(ctx context.Context, actor *Actor, in PrefsInpu
 		s.Audit(ctx, actor, "user.webhook", "user", actor.User.ID, actor.User.Email, map[string]any{"set": p.WebhookURL != ""})
 	}
 	return s.NotifyPrefs(ctx, actor)
+}
+
+// checkWebhook validates a webhook URL and format before they are saved.
+func (s *Service) checkWebhook(u, f string) error {
+	switch {
+	case len(u) > 2000:
+		return BadRequest("the webhook URL is too long")
+	case !webhook.ValidFormat(f):
+		return BadRequest("format must be chat, discord, text or json")
+	}
+	if err := webhook.CheckURL(u, s.Hooks.AllowsPrivate()); err != nil {
+		return BadRequest("%v", err)
+	}
+	return nil
 }
 
 // TestWebhook sends a sample event now and records how it went.
@@ -357,14 +372,19 @@ func (s *Service) notifyComment(ctx context.Context, actor *Actor, a *store.Arti
 			}
 		}
 	}
-	s.notify(ctx, actor, a, &store.Notification{Kind: kind, Ref: c.ID, Excerpt: excerpt(c.Body)}, participants, false)
+	n := &store.Notification{Kind: kind, Ref: c.ID, Excerpt: excerpt(c.Body)}
+	s.spaceHook(ctx, actor, a, a.SpaceID, n)
+	s.notify(ctx, actor, a, n, participants, false)
 }
 
 func (s *Service) notifyVersion(ctx context.Context, actor *Actor, a *store.Artifact, v *store.Version) {
+	n := &store.Notification{Kind: "version", Ref: strconv.Itoa(v.Number), Excerpt: excerpt(v.Message)}
+	// The space hears about a page's first version too: that is how it learns of a new page.
+	s.spaceHook(ctx, actor, a, a.SpaceID, n)
 	if v.Number <= 1 {
 		return
 	}
-	s.notify(ctx, actor, a, &store.Notification{Kind: "version", Ref: strconv.Itoa(v.Number), Excerpt: excerpt(v.Message)}, nil, true)
+	s.notify(ctx, actor, a, n, nil, true)
 }
 
 func (s *Service) notifyShare(ctx context.Context, actor *Actor, a *store.Artifact, userID string) {
@@ -497,6 +517,8 @@ func summary(actor *Actor, title string, n *store.Notification) mail.Notificatio
 		e.Verb, e.Suffix = "shared", "with you"
 	case "space":
 		e.Verb, e.Suffix = "added you to", "space"
+	case "removed":
+		e.Verb, e.Suffix = "removed", "from the space"
 	}
 	return e
 }

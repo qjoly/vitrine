@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { Boxes, Ellipsis, LogOut, Pencil, Trash, Users } from "lucide-react";
+import { Boxes, Ellipsis, LogOut, Pencil, Trash, Users, Webhook } from "lucide-react";
 import { api, errorMessage, type ListSort, type Space } from "../api";
 import { ArtifactGrid } from "../components/ArtifactGrid";
 import { confirm } from "../components/Confirm";
 import { EmptyState } from "../components/EmptyState";
 import { ListToolbar, useViewMode } from "../components/ListToolbar";
 import { Menu, MenuItem, MenuSeparator } from "../components/Menu";
-import { SpaceFormDialog, SpaceMembersDialog } from "../components/SpaceDialogs";
+import { SpaceFormDialog, SpaceMembersDialog, SpaceWebhookDialog } from "../components/SpaceDialogs";
 import { useUser } from "../lib/auth";
 import { useDebounced } from "../lib/hooks";
 import { useSpaces } from "../lib/spaces";
@@ -25,7 +25,7 @@ export default function SpacePage() {
   const { reload } = useSpaces();
   const [space, setSpace] = useState<Space | null>(null);
   const [missing, setMissing] = useState(false);
-  const [dialog, setDialog] = useState<"edit" | "members" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "members" | "webhook" | null>(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<ListSort>("updated");
   const [mode, setMode] = useViewMode();
@@ -107,6 +107,11 @@ export default function SpacePage() {
                 Edit space…
               </MenuItem>
             )}
+            {space.can_manage && (
+              <MenuItem icon={<Webhook />} onSelect={() => setDialog("webhook")}>
+                Webhook…
+              </MenuItem>
+            )}
             {space.role && (
               <MenuItem icon={<LogOut />} onSelect={leave}>
                 Leave space
@@ -157,6 +162,7 @@ export default function SpacePage() {
           }}
         />
       )}
+      {dialog === "webhook" && <SpaceWebhookDialog space={space} onClose={() => setDialog(null)} />}
       {dialog === "members" && <SpaceMembersDialog space={space} onClose={() => setDialog(null)} onChange={changed} />}
     </div>
   );

@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -360,6 +360,18 @@ CREATE TABLE db_leases (
   holder TEXT NOT NULL,
   expires_at BIGINT NOT NULL,
   PRIMARY KEY (artifact_id, path)
+)
+`
+
+// schemaV11 adds a webhook per space, managed by its managers.
+const schemaV11 = `
+CREATE TABLE space_webhooks (
+  space_id TEXT PRIMARY KEY REFERENCES spaces(id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  format TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT '',
+  at BIGINT NOT NULL DEFAULT 0
 )
 `
 

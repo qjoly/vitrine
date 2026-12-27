@@ -195,6 +195,8 @@ Spaces (shared containers of artifacts; an artifact is in zero or one space)
 - `PUT /api/spaces/{id}/members {type, principal, role}` (`principal` = email for users, name for groups; upsert) →
   `SpaceMember`; `DELETE /api/spaces/{id}/members/{type}/{principal}` → 204 (managers and admins; anyone may remove
   themselves). Removing or demoting the last manager → 409 `conflict`.
+- `GET|PUT /api/spaces/{id}/webhook {url, format?}` → `{webhook: {url, format, secret, status, at} | null, available}`
+  (managers and admins; an empty `url` removes it). `POST /api/spaces/{id}/webhook/test` → `{status}`
 
 Access: a member gets `viewer`/`editor`/`editor` (for `viewer`/`editor`/`manager`) on every artifact of the space.
 The role on an artifact is owner, else the best of explicit shares and space membership, else `viewer` for
@@ -350,8 +352,12 @@ REST: `GET /api/artifacts/{id}/db` (readable documents and usage), `GET|POST /ap
 
 Webhooks (members only): each new notification is POSTed to the user's https URL as `chat` (`{text}`, Slack,
 Mattermost, Google Chat), `discord` (`{content}`), `text` (ntfy: plain body, `Title` and `Click` headers) or `json`
-(`{event, title, excerpt, url, artifact, actor, version?, comment_id?, created_at}`). Every request carries
-`X-Vitrine-Event` and `X-Vitrine-Signature: sha256=<hex HMAC of the body with the user's secret>`. Private,
+(`{id, event, title, excerpt, url, artifact, space?, actor, version?, comment_id?, created_at}`). Every request carries
+`X-Vitrine-Event`, `X-Vitrine-Delivery` (the event's `id`, the same on retries) and
+`X-Vitrine-Signature: sha256=<hex HMAC of the body with the webhook's secret>`.
+A space can have a webhook too, set by its managers: it gets every `version` (the first one included, so new pages
+show up), `comment` and `reply` on the space's pages, whoever follows them and whoever acted, plus `removed` when a
+page goes to the trash or leaves the space. Its events carry both `artifact` and `space`. Private,
 loopback and link-local addresses are refused after DNS resolution, redirects are not followed, and failures
 (network, 5xx, 429) are retried twice; the last status shows in Settings.
 

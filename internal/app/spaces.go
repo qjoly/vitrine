@@ -434,6 +434,7 @@ func (s *Service) MoveToSpace(ctx context.Context, actor *Actor, artifactID, spa
 		details["space"] = to.Name
 	}
 	s.Audit(ctx, actor, "artifact.space", "artifact", a.ID, a.Title, details)
+	s.spaceHook(ctx, actor, a, a.SpaceID, &store.Notification{Kind: "removed"})
 	a.SpaceID = spaceID
 	d, err := s.View(ctx, actor, a)
 	if err == nil {

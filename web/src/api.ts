@@ -140,13 +140,15 @@ export type Notification = {
   read: boolean;
 };
 export type WebhookFormat = "chat" | "discord" | "text" | "json";
+export type Webhook = { url: string; format: WebhookFormat; secret: string; status: string; at: string | null };
+export type SpaceWebhook = { webhook: Webhook | null; available: boolean };
 export type NotifyPrefs = {
   email: boolean;
   email_available: boolean;
   digest: boolean;
   digest_available: boolean;
   digest_schedule: string;
-  webhook: { url: string; format: WebhookFormat; secret: string; status: string; at: string | null } | null;
+  webhook: Webhook | null;
   webhook_available: boolean;
 };
 export type Token = {
@@ -366,6 +368,10 @@ export const api = {
     request<SpaceMember>(`/api/spaces/${enc(id)}/members`, { method: "PUT", body: b }),
   removeSpaceMember: (id: string, type: string, principal: string) =>
     request<void>(`/api/spaces/${enc(id)}/members/${enc(type)}/${enc(principal)}`, { method: "DELETE" }),
+  spaceWebhook: (id: string) => request<SpaceWebhook>(`/api/spaces/${enc(id)}/webhook`),
+  saveSpaceWebhook: (id: string, b: { url: string; format?: WebhookFormat }) =>
+    request<SpaceWebhook>(`/api/spaces/${enc(id)}/webhook`, { method: "PUT", body: b }),
+  testSpaceWebhook: (id: string) => request<{ status: string }>(`/api/spaces/${enc(id)}/webhook/test`, { body: {} }).then((r) => r.status),
   comments: (id: string, resolved: boolean) => request<Comment[]>(`/api/artifacts/${enc(id)}/comments${qs({ resolved: resolved || undefined })}`),
   addComment: (id: string, b: { body: string; parent_id?: string; anchor?: Anchor; version?: number }) =>
     request<Comment>(`/api/artifacts/${enc(id)}/comments`, { body: b }),

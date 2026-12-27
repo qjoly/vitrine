@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Boxes, Check, Users, X } from "lucide-react";
-import { api, errorMessage, type Artifact, type Space, type SpaceMember, type SpaceRole } from "../api";
+import { Boxes, Check, Users, Webhook as WebhookIcon, X } from "lucide-react";
+import { api, errorMessage, type Artifact, type Space, type SpaceMember, type SpaceRole, type SpaceWebhook } from "../api";
 import { useUser } from "../lib/auth";
 import { useToast } from "../lib/toast";
 import { Avatar } from "./Avatar";
 import { EmojiPicker } from "./EmojiPicker";
 import { Modal } from "./Modal";
 import { PrincipalPicker, type Suggestion } from "./PrincipalPicker";
+import { WebhookForm } from "./WebhookForm";
 
 const SPACE_ROLES: { value: SpaceRole; label: string }[] = [
   { value: "viewer", label: "Can view" },
@@ -242,6 +243,52 @@ export function MoveToSpaceDialog({ artifact, onClose, onMoved }: { artifact: Ar
             </button>
           ))}
         {spaces?.length === 0 && <p className="faint">You can edit no space yet. Create one from the sidebar.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+// SpaceWebhookDialog lets a space's managers send every version, comment and reply of its pages to one URL.
+export function SpaceWebhookDialog({ space, onClose }: { space: Space; onClose: () => void }) {
+  const toast = useToast();
+  const [hook, setHook] = useState<SpaceWebhook | null>(null);
+
+  useEffect(() => {
+    api
+      .spaceWebhook(space.id)
+      .then(setHook)
+      .catch((e) => {
+        toast.error(errorMessage(e));
+        onClose();
+      });
+  }, [space.id]);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      icon={<WebhookIcon />}
+      title="Space webhook"
+      description="Posts every new version, comment and reply on this space's pages, whoever acted, and when a page goes to the trash or leaves the space."
+      footer={
+        <button className="btn btn-secondary" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <div className="modal-body">
+        {hook && !hook.available && <p className="muted">Webhooks are not available on this instance.</p>}
+        {hook?.available && (
+          <WebhookForm
+            saved={hook.webhook}
+            save={async (url, format) => setHook(await api.saveSpaceWebhook(space.id, { url, format }))}
+            test={async () => {
+              const status = await api.testSpaceWebhook(space.id);
+              setHook(await api.spaceWebhook(space.id));
+              return status;
+            }}
+          />
+        )}
       </div>
     </Modal>
   );
