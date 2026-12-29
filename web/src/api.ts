@@ -349,7 +349,7 @@ export const api = {
     request<void>(`/api/artifacts/${enc(id)}/live/cursor`, { body: b }),
   liveSave: (id: string, message?: string) =>
     request<{ saved: boolean; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/live/save`, { body: { message } }),
-  viewToken: (id: string, b: { version?: number | string; embed?: boolean; draft?: boolean; edit?: boolean } = {}) =>
+  viewToken: (id: string, b: { version?: number | string; embed?: boolean; draft?: boolean; edit?: boolean; preview?: boolean } = {}) =>
     request<{ url: string; expires_at: string; version?: { id: string; number: number } }>(`/api/artifacts/${enc(id)}/view-token`, { body: b }),
   favorite: (id: string, on: boolean) => request<void>(`/api/artifacts/${enc(id)}/favorite`, { method: on ? "PUT" : "DELETE" }),
   shares: (id: string) => request<Share[]>(`/api/artifacts/${enc(id)}/shares`),

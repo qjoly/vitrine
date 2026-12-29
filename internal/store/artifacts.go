@@ -229,9 +229,10 @@ func (s *Store) ListArtifacts(ctx context.Context, p ListParams) ([]*Artifact, b
 		where, args = append(where, access), append(args, accessArgs...)
 		order = "f.created_at DESC"
 	case "recent":
+		// Templates are started from, not returned to.
 		join = "JOIN artifact_views v ON v.artifact_id = a.id AND v.user_id = ?"
 		args = append(args, p.UserID)
-		where, args = append(where, access), append(args, accessArgs...)
+		where, args = append(where, "a.is_template = 0", access), append(args, accessArgs...)
 		order = "v.viewed_at DESC"
 	case "templates":
 		where, args = append(where, "a.is_template = 1", access), append(args, accessArgs...)

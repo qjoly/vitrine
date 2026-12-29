@@ -47,7 +47,7 @@ export function Thumbnail({ a, live = true }: { a: Artifact; live?: boolean }) {
     setLoaded(false);
     const canvas = a.kind === "canvas" && a.version?.entry;
     Promise.all([
-      viewUrl(a.id),
+      viewUrl(a.id, undefined, false, true),
       canvas ? api.fileBytes(a.id, a.version.number, canvas).then((b) => pagesOf(parseCanvas(JSON.parse(new TextDecoder().decode(b))))[0] ?? null) : null,
     ])
       .then(([u, page]) => {

@@ -389,6 +389,7 @@ func (s *Server) viewToken(w http.ResponseWriter, r *http.Request) error {
 		Embed   bool            `json:"embed"`
 		Draft   bool            `json:"draft"`
 		Edit    bool            `json:"edit"`
+		Preview bool            `json:"preview"`
 	}
 	if r.ContentLength != 0 {
 		if err := readJSON(r, &in, 64<<10); err != nil {
@@ -403,7 +404,14 @@ func (s *Server) viewToken(w http.ResponseWriter, r *http.Request) error {
 		writeJSON(w, 200, map[string]any{"url": u, "expires_at": exp.UTC().Format(time.RFC3339), "version": map[string]any{"id": v.ID, "number": v.Number}})
 		return nil
 	}
-	u, exp, err := s.svc.ViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version), in.Embed, in.Draft)
+	var u string
+	var exp time.Time
+	var err error
+	if in.Preview {
+		u, exp, err = s.svc.PreviewURL(r.Context(), actorOf(r), r.PathValue("id"))
+	} else {
+		u, exp, err = s.svc.ViewURL(r.Context(), actorOf(r), r.PathValue("id"), rawString(in.Version), in.Embed, in.Draft)
+	}
 	if err != nil {
 		return err
 	}

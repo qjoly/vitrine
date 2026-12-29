@@ -66,9 +66,18 @@ func (s *Service) ContentBase(tok string) string {
 	return s.Cfg.ContentURL.String() + "/c/" + tok + "/"
 }
 
-// ViewURL issues a signed iframe URL for a version (live version when ref is empty).
+// ViewURL issues a signed iframe URL for a version (live version when ref is empty) and counts the view.
 // draft adds unsaved live edits to the live version, for editors.
 func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, embed, draft bool) (string, time.Time, error) {
+	return s.viewURL(ctx, actor, id, ref, embed, draft, true)
+}
+
+// PreviewURL is ViewURL for card thumbnails: scrolling past a card is not a view.
+func (s *Service) PreviewURL(ctx context.Context, actor *Actor, id string) (string, time.Time, error) {
+	return s.viewURL(ctx, actor, id, "", false, false, false)
+}
+
+func (s *Service) viewURL(ctx context.Context, actor *Actor, id, ref string, embed, draft, record bool) (string, time.Time, error) {
 	a, v, err := s.ResolveVersion(ctx, actor, id, ref)
 	if err != nil {
 		return "", time.Time{}, err
@@ -82,7 +91,7 @@ func (s *Service) ViewURL(ctx context.Context, actor *Actor, id, ref string, emb
 	}
 	exp := time.Now().Add(s.Cfg.ViewTokenTTL)
 	tok := s.SignView(ViewClaims{A: a.ID, V: v.ID, U: actor.UserID(), E: exp.Unix(), M: embed, L: draft})
-	if actor.User != nil {
+	if record && actor.User != nil {
 		_ = s.Store.RecordView(ctx, actor.User.ID, a.ID)
 	}
 	return s.ContentBase(tok), exp, nil
