@@ -32,3 +32,19 @@ test("a space gives its members access to the artifacts moved into it", async ({
   await expect(bob.getByRole("link", { name: "Growth roadmap" }).first()).toBeVisible();
   expect((await api.get(a.id)).space).toMatchObject({ name: "Growth team" });
 });
+
+test("the space dialog's icon picker opens above it and takes Escape first", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New space" }).first().click();
+  const form = page.getByRole("dialog");
+  const choose = form.getByRole("button", { name: "Choose an icon" });
+
+  await choose.click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(form).toBeVisible();
+
+  await choose.click();
+  await page.getByRole("button", { name: "Use 🚀" }).click();
+  await expect(choose).toHaveText("🚀");
+});

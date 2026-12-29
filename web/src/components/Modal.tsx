@@ -23,7 +23,8 @@ export function Modal({ open, onClose, title, description, icon, footer, size = 
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // A menu opened from the dialog takes Escape first.
+      if (e.key === "Escape" && !document.querySelector(".menu")) {
         e.stopPropagation();
         closeRef.current();
       }

@@ -378,7 +378,8 @@
 /* Menu */
 .menu {
   position: fixed;
-  z-index: 80;
+  /* Above .modal-backdrop: dialogs open pickers too. */
+  z-index: 100;
   min-width: 200px;
   max-width: 320px;
   padding: 5px;
