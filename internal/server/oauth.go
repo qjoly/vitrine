@@ -331,7 +331,7 @@ func (s *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID")
+	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID")
 	h.Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 	h.Set("Access-Control-Expose-Headers", "Mcp-Session-Id, WWW-Authenticate")
 	if r.Method == http.MethodOptions {
@@ -353,7 +353,7 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	actor.Via = "mcp"
-	s.mcp.ServeHTTP(w, r, actor)
+	s.mcp.ServeHTTP(w, r, actor, func() (*app.Actor, error) { return s.resolveActor(r, "pat", "access") })
 }
 
 var _ = json.Marshal

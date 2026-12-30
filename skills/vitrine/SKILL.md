@@ -50,8 +50,10 @@ If these tools are missing, see **Fallback without MCP** below.
      `old_text` must match exactly once (copy it from `read_artifact`).
    - big change → `publish_artifact {id, base_version, content | files, mode: "patch", message}`.
    - always pass the latest `base_version`; on `conflict`, `read_artifact` again and redo the change.
-7. **Feedback loop**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, body: "Fixed in v5: …"}`
+7. **Feedback loop**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, session, body: "Fixed in v5: …"}`
    → `resolve_comment {comment_id}`. Comments may anchor to an element (`anchor.selector`, `anchor.text`).
+   If you can subscribe to MCP events, `comment.created {id, session}` wakes you on new comments
+   (`session`: 8+ random characters, the same as in `reply_comment`, so your own replies don't).
 8. **Collected data**: `data_list {id, scope: "shared"}` returns what a page stored (survey answers, votes…).
 
 ## Design essentials (details in `guide design` and `guide kit`)

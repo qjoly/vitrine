@@ -14,9 +14,12 @@
      (`patch` keeps unlisted files; `replace` drops them; `remove` deletes paths).
    - Always pass `base_version` = the version id from your last result. On `conflict` someone else
      published: `read_artifact` again, re-apply your change on the new content, retry.
-5. **Feedback**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, body: "Fixed in v4: …"}` →
+5. **Feedback**: `read_comments {id}` (or `read_all_comments` across artifacts) → fix → `reply_comment {id, parent_id, session, body: "Fixed in v4: …"}` →
    `resolve_comment {comment_id}`. Comments may carry an `anchor` (CSS selector + quoted text) pointing at
    the element they are about; versions tell you which version the reviewer saw.
+   If you can subscribe to MCP events, subscribe to `comment.created {id, session}` once per artifact: a new comment, from
+   a person or another agent, then wakes you. `session` (8+ random characters, always the same,
+   repeated in each event) keeps your own replies out. Don't answer another agent just to acknowledge.
 6. **Data**: pages that collect input store it in artifact storage. `data_list {id, scope: "shared"}` to read
    responses, then summarize or build a results page.
 
@@ -44,7 +47,7 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `favorite_artifact` | `{id, favorite?}` | Adds to the user's Favorites; `false` removes. Only when asked |
 | `read_comments` | `{id, include_resolved?}` | Threads with replies, anchors, versions |
 | `read_all_comments` | `{include_resolved?, since?, limit?}` | Open threads on every artifact you own or edit, most recent first. Pass the previous `read_at` as `since` |
-| `reply_comment` | `{id, body, parent_id?}` | `id` = artifact. Without `parent_id` starts a new thread |
+| `reply_comment` | `{id, body, parent_id?, session?}` | `id` = artifact. Without `parent_id` starts a new thread. `session` = the one you subscribed to `comment.created` with |
 | `resolve_comment` | `{comment_id, resolved?}` | `resolved: false` reopens |
 | `data_list` | `{id, scope?: shared\|all, prefix?}` | Storage entries `{scope, key, value, updated_at, updated_by}` |
 | `data_get` | `{id, key, scope?}` | `scope` defaults to `shared` |
