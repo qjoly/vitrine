@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A · One page</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    .claim { display: grid; gap: var(--vt-space-6); grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+    .pair { display: grid; gap: var(--vt-space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .receipt { display: grid; gap: var(--vt-space-2); font-size: var(--vt-text-sm); }
+    .receipt div { display: flex; justify-content: space-between; gap: var(--vt-space-4); }
+    .receipt .total { padding-top: var(--vt-space-3); border-top: 1px dashed var(--vt-border-strong); font-weight: 600; color: var(--vt-ink); }
+    @media (max-width: 760px) {
+      .claim { grid-template-columns: minmax(0, 1fr); }
+      .claim aside { order: -1; }
+    }
+  </style>
+</head>
+<body>
+  <header class="vt-topbar">
+    <span class="vt-topbar__brand">Expenses</span>
+    <span class="vt-spacer"></span>
+    <span class="vt-avatar vt-avatar--sm" aria-hidden="true">IM</span>
+  </header>
+  <main class="vt-page">
+    <div class="vt-container vt-stack vt-stack--lg">
+      <header class="vt-stack vt-stack--sm">
+        <h1 class="vt-h2">New claim</h1>
+        <p class="vt-muted">We read the receipt for you. Check the fields, then submit.</p>
+      </header>
+      <form class="claim" id="claim">
+        <section class="vt-card vt-stack">
+          <div class="vt-field">
+            <label class="vt-label" for="merchant">Merchant</label>
+            <input class="vt-input" id="merchant" value="Trattoria Lucia" required>
+          </div>
+          <div class="pair">
+            <div class="vt-field">
+              <label class="vt-label" for="amount">Amount (€)</label>
+              <input class="vt-input" id="amount" inputmode="decimal" value="64.50" required>
+            </div>
+            <div class="vt-field">
+              <label class="vt-label" for="date">Date</label>
+              <input class="vt-input" id="date" type="date" value="2026-11-18" required>
+            </div>
+          </div>
+          <div class="vt-field">
+            <label class="vt-label" for="category">Category</label>
+            <select class="vt-select" id="category"><option>Client meal</option><option>Travel</option><option>Equipment</option></select>
+          </div>
+          <div class="vt-field">
+            <label class="vt-label" for="note">Note <span class="vt-optional">optional</span></label>
+            <textarea class="vt-textarea" id="note" rows="3" placeholder="Who was there, and why"></textarea>
+          </div>
+          <div class="vt-cluster vt-cluster--end">
+            <button class="vt-btn vt-btn--primary" id="submit">Submit claim</button>
+          </div>
+        </section>
+        <aside class="vt-card vt-card--sunken vt-stack">
+          <div class="vt-cluster vt-cluster--between">
+            <h2 class="vt-title">Receipt</h2>
+            <span class="vt-badge vt-badge--success vt-badge--dot">Read</span>
+          </div>
+          <div class="receipt">
+            <div><span>Lunch menu × 2</span><span class="vt-num">€52.00</span></div>
+            <div><span>Water</span><span class="vt-num">€4.50</span></div>
+            <div><span>Coffee × 2</span><span class="vt-num">€8.00</span></div>
+            <div class="total"><span>Total</span><span class="vt-num">€64.50</span></div>
+          </div>
+        </aside>
+      </form>
+    </div>
+  </main>
+  <script type="module">
+    document.getElementById("claim").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const b = document.getElementById("submit");
+      b.textContent = "Submitted";
+      b.disabled = true;
+    });
+  </script>
+</body>
+</html>

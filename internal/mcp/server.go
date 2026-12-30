@@ -21,8 +21,9 @@ import (
 //go:embed guides/*.md
 var guides embed.FS
 
-const instructions = `Vitrine hosts web pages ("artifacts") for this organization: dashboards, documents, prototypes, small apps.
+const instructions = `Vitrine hosts web pages ("artifacts") for this organization: dashboards, documents, design canvases, prototypes, small apps.
 - Before your first publish in a session, call guide with topic "pages", then "design". Read "kit", "runtime", "react" or "markdown" when relevant.
+- Several screens, design options or variants, a user flow, or one screen at several sizes: publish a canvas (index.canvas + one HTML file per screen; guide topic "canvas"), not one page with tabs or a grid of mockups.
 - Create with publish_artifact (omit id). Iterate with edit_artifact (exact old_text) or publish_artifact (with id), always passing base_version from your last result. On a conflict, re-read and retry.
 - New artifacts are private to the user. Change visibility or share only when the user asks.
 - Always give the user the artifact URL from the result.

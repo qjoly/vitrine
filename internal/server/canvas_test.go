@@ -70,3 +70,24 @@ func TestCanvas(t *testing.T) {
 		t.Fatalf("comment anchor lost its file: %s", b)
 	}
 }
+
+// A root index.html wins over a canvas: agents adding one to a page are told how to show it.
+func TestMCPCanvasHiddenByIndex(t *testing.T) {
+	base := setup(t)
+	alice := newClient(t, base)
+	alice.do("POST", "/api/auth/signup", map[string]any{"email": "alice@example.com", "name": "Alice", "password": "correct horse battery"})
+	_, tok, _ := alice.do("POST", "/api/tokens", map[string]any{"name": "ci"})
+	m := &client{t: t, base: base, http: http.DefaultClient, token: str(tok, "secret")}
+
+	const hidden = "The canvas is not shown"
+	_, a, _ := mcpCall(t, m, "publish_artifact", map[string]any{"title": "Screens", "content": "<p>old</p>"})
+	files := []map[string]any{{"path": "index.canvas", "content": `{"nodes":[]}`}}
+	out, b, isErr := mcpCall(t, m, "publish_artifact", map[string]any{"id": str(a, "id"), "base_version": str(a, "version", "id"), "files": files})
+	if isErr || str(b, "kind") != "html" || !strings.Contains(str(out[0], "text"), hidden) {
+		t.Fatalf("a hidden canvas must be reported: %v", out)
+	}
+	out, b, isErr = mcpCall(t, m, "publish_artifact", map[string]any{"id": str(a, "id"), "base_version": str(b, "version", "id"), "remove": []string{"index.html"}})
+	if isErr || str(b, "kind") != "canvas" || strings.Contains(str(out[0], "text"), hidden) {
+		t.Fatalf("removing index.html must show the canvas: %v", out)
+	}
+}

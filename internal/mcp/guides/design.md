@@ -7,7 +7,8 @@ calm, confident, obvious hierarchy, nothing decorative that doesn't carry meanin
 
 1. **Reader and job**: who opens this, and what must they know or do after 10 seconds?
 2. **The one thing**: the headline number, decision or action. It goes first, biggest.
-3. **Shape**: dashboard (scan) · document (read) · deck (present) · tool (do). Pick one; don't mix.
+3. **Shape**: dashboard (scan) · document (read) · deck (present) · tool (do) ·
+   canvas (compare screens, options, a flow: see `canvas`). Pick one; don't mix.
 4. **Density**: executives → fewer, bigger numbers; operators → dense tables, compact cards.
 
 ## Hierarchy
