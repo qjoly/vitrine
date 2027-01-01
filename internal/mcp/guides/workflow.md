@@ -3,7 +3,7 @@
 ## The loop
 
 1. **Prepare** (once per session): `guide {topic: "pages"}`, `guide {topic: "design"}`, then the topic for
-   the shape you build (`kit`, `react`, `markdown`, `dataviz`, `slides`…). Consider `list_templates` for a head start.
+   the shape you build (`canvas`, `kit`, `react`, `markdown`, `dataviz`, `slides`…). Consider `list_templates` for a head start.
 2. **Publish**: `publish_artifact {title, content}` → returns `id`, `version {id, number}`, `url`.
    New artifacts are private to the user. Give the user the `url` every time.
 3. **Share** only when asked: `share_artifact {id, visibility: "org"}` or add people/groups.
@@ -29,7 +29,7 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 
 | Tool | Input | Notes |
 |---|---|---|
-| `guide` | `{topic?}` | No topic → index. Topics: pages, design, kit, runtime, react, markdown, dataviz, diagrams, editorial, slides, workflow |
+| `guide` | `{topic?}` | No topic → index. Topics: pages, design, canvas, kit, runtime, react, markdown, dataviz, diagrams, editorial, slides, workflow |
 | `whoami` | `{}` | Current user, instance URLs |
 | `list_artifacts` | `{query?, filter?: all\|mine\|shared\|org\|favorites\|recent\|templates, tag?, space?, limit?}` | Find existing work before creating duplicates. `space`: a space id, or `none` for personal ones |
 | `list_spaces` | `{}` | Team spaces the user belongs to, with their role. Space members get access to every artifact in it |
@@ -64,7 +64,7 @@ Prefer one artifact per deliverable and new versions over new artifacts: links s
 | `delete_asset` | `{id, asset_id}` | Deletes the file for every page using it. Only when asked |
 | `copy_asset` | `{id, from, ids? \| paths?}` | Copy 1-10 uploaded files (`ids`) or published pictures, fonts, media, JSON (`paths`) of `from` into `id`'s files. Returns each `path` |
 | `copy_file` | `{id, base_version, from, files: [{from_path, as?}], message?}` | Copy 1-6 published files of `from` into `id` as a new version. Not the entry document: fork for that |
-| `list_templates` | `{}` | Curated starting points (dashboard, poll, RFC, deck, React app, survey…) |
+| `list_templates` | `{}` | Curated starting points (dashboard, design canvas, poll, RFC, deck, React app, survey…) |
 | `create_from_template` | `{template_id, title?}` | Copies a template into a new private artifact you can edit |
 
 Results include `id`, `version` (`id` + `number`) and `url`.

@@ -1,6 +1,6 @@
 ---
 name: vitrine
-description: Create, update and share web pages on the company's Vitrine instance ({{PUBLIC_URL}}) — dashboards, reports, decision docs, slide decks, prototypes, forms and small team apps. Use when the user asks for a page, artifact, dashboard, report, one-pager, deck, visual explainer or interactive tool to view or share, or wants to update, share, or read comments/data on an existing Vitrine artifact.
+description: Create, update and share web pages on the company's Vitrine instance ({{PUBLIC_URL}}) — dashboards, reports, decision docs, slide decks, mockups, design options and user flows side by side, prototypes, forms and small team apps. Use when the user asks for a page, artifact, dashboard, report, one-pager, deck, mockup, wireframe, design variants, visual explainer or interactive tool to view or share, or wants to update, share, or read comments/data on an existing Vitrine artifact.
 ---
 
 # Vitrine
@@ -12,7 +12,7 @@ Every publish creates a version, people comment on pages, and pages can store da
 ## Use it when
 
 - The answer is better **seen or used** than read in chat: dashboard, report, comparison, timeline,
-  architecture diagram, deck, prototype, calculator, form.
+  architecture diagram, deck, mockups, design options, prototype, calculator, form.
 - The work is **for other people** (team, manager, meeting, channel): publish, give the link.
 - The user names Vitrine, an artifact, or pastes a `{{PUBLIC_URL}}/a/<id>` link.
 
@@ -34,13 +34,15 @@ If these tools are missing, see **Fallback without MCP** below.
 
 1. **Read the guide once per session** before the first publish:
    `guide {topic: "pages"}` and `guide {topic: "design"}`. Then the topic for what you build:
-   `kit` (CSS components), `dataviz`, `editorial`, `slides`, `react`, `markdown`, `diagrams`, `runtime` (storage/AI).
+   `canvas` (several screens side by side), `kit` (CSS components), `dataviz`, `editorial`, `slides`, `react`, `markdown`, `diagrams`, `runtime` (storage/AI).
 2. **Check for existing work** when the request sounds like an update: `list_artifacts {query}`.
    Templates: `list_templates`, then `create_from_template` and edit.
-3. **Build** one self-contained `index.html` that links `/_kit/kit.css` (or `App.jsx` for a React app,
-   or `index.md` for a plain document, or a `.canvas` file + one HTML file per screen to compare screens
-   side by side: see the `pages` guide).
-4. **Publish**: `publish_artifact {title, content, description, icon, tags, message}`.
+3. **Build** the shape that fits:
+   - one page, document or app → one self-contained `index.html` that links `/_kit/kit.css` (or `App.jsx` for
+     a React app, or `index.md` for a plain document);
+   - several screens, design options, a flow, or one screen at several sizes → a canvas: `index.canvas` + one
+     HTML file per screen, no root `index.html` (`guide {topic: "canvas"}`). Not tabs or a grid in one page.
+4. **Publish**: `publish_artifact {title, content | files, description, icon, tags, message}`.
    Keep the returned `id` and `version.id`.
 5. **Tell the user**: one line of what it shows + the `url`. New artifacts are private; offer sharing,
    don't do it unasked. For a team page, the user may name a space: `list_spaces`, then

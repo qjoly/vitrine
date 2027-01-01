@@ -1,0 +1,18 @@
+{
+  "nodes": [
+    {"id": "title", "type": "text", "text": "# New expense claim\nTwo options for the claim form, each at phone and desktop size. Sample data.", "x": 0, "y": 0, "width": 1200, "height": 160},
+
+    {"id": "a", "type": "group", "label": "A · One page", "x": 0, "y": 260, "width": 1910, "height": 980},
+    {"id": "a-phone", "type": "file", "file": "screens/one-page.html", "x": 80, "y": 360, "width": 390, "height": 800},
+    {"id": "a-desktop", "type": "file", "file": "screens/one-page.html", "x": 550, "y": 360, "width": 1280, "height": 800},
+    {"id": "a-note", "type": "text", "text": "**Fast for regulars.** Everything is visible at once, and the receipt stays next to the fields it fills.", "color": "4", "x": 1990, "y": 360, "width": 340, "height": 170},
+    {"id": "a-risk", "type": "text", "text": "**Long on a phone.** The submit button is below the fold.", "color": "2", "x": 1990, "y": 560, "width": 340, "height": 120},
+
+    {"id": "b", "type": "group", "label": "B · Step by step", "x": 0, "y": 1360, "width": 1910, "height": 980},
+    {"id": "b-phone", "type": "file", "file": "screens/steps.html", "x": 80, "y": 1460, "width": 390, "height": 800},
+    {"id": "b-desktop", "type": "file", "file": "screens/steps.html", "x": 550, "y": 1460, "width": 1280, "height": 800},
+    {"id": "b-note", "type": "text", "text": "**Clear for first-timers.** One question per step, and the button is always in reach.", "color": "4", "x": 1990, "y": 1460, "width": 340, "height": 150},
+    {"id": "b-risk", "type": "text", "text": "**Slower with many receipts.** Three taps per claim instead of one.", "color": "2", "x": 1990, "y": 1640, "width": 340, "height": 120}
+  ],
+  "edges": []
+}

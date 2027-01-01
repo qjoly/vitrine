@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B · Step by step</title>
+  <link rel="stylesheet" href="/_kit/kit.css">
+  <style>
+    main { padding-bottom: 120px; }
+    .bar { height: 4px; background: var(--vt-surface-3); }
+    .bar span { display: block; height: 100%; width: calc(var(--step) / 3 * 100%); background: var(--vt-accent); transition: width var(--vt-dur) var(--vt-ease); }
+    .amount { font-size: var(--vt-text-3xl); height: auto; padding-block: var(--vt-space-3); }
+    .choices { display: grid; gap: var(--vt-space-3); }
+    .choices label { display: flex; align-items: center; gap: var(--vt-space-3); padding: var(--vt-space-4); border: 1px solid var(--vt-border); border-radius: var(--vt-radius); background: var(--vt-surface); cursor: pointer; }
+    .choices label:has(:checked) { border-color: var(--vt-accent); background: var(--vt-accent-softer); }
+    .actions { position: fixed; inset: auto 0 0; padding-block: var(--vt-space-4); background: var(--vt-surface); border-top: 1px solid var(--vt-border); }
+  </style>
+</head>
+<body>
+  <header class="vt-topbar">
+    <span class="vt-topbar__brand">Expenses</span>
+    <span class="vt-spacer"></span>
+    <span class="vt-muted vt-text-sm" id="count" aria-live="polite">Step 1 of 3</span>
+  </header>
+  <div class="bar" id="bar" style="--step: 1"><span></span></div>
+  <form id="claim">
+    <main class="vt-page">
+      <div class="vt-container vt-container--narrow">
+        <section class="vt-stack vt-stack--lg" data-step>
+          <h1 class="vt-h2">How much was it?</h1>
+          <div class="vt-field">
+            <label class="vt-label" for="amount">Amount (€)</label>
+            <input class="vt-input amount" id="amount" inputmode="decimal" value="64.50" required>
+            <span class="vt-hint">Read from your receipt: Trattoria Lucia, 18 November.</span>
+          </div>
+        </section>
+        <section class="vt-stack vt-stack--lg" data-step hidden>
+          <h1 class="vt-h2">What was it for?</h1>
+          <div class="choices">
+            <label><input type="radio" name="category" value="Client meal" checked> Client meal</label>
+            <label><input type="radio" name="category" value="Travel"> Travel</label>
+            <label><input type="radio" name="category" value="Equipment"> Equipment</label>
+          </div>
+        </section>
+        <section class="vt-stack vt-stack--lg" data-step hidden>
+          <h1 class="vt-h2">Ready to submit?</h1>
+          <div class="vt-table-wrap">
+            <table class="vt-table">
+              <tbody>
+                <tr><td>Merchant</td><td class="vt-right">Trattoria Lucia</td></tr>
+                <tr><td>Amount</td><td class="vt-num" id="sum-amount"></td></tr>
+                <tr><td>Category</td><td class="vt-right" id="sum-category"></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div class="actions">
+      <div class="vt-container vt-container--narrow vt-cluster vt-cluster--between">
+        <button type="button" class="vt-btn vt-btn--ghost" id="back" disabled>Back</button>
+        <button class="vt-btn vt-btn--primary vt-btn--lg" id="next">Continue</button>
+      </div>
+    </div>
+  </form>
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const steps = [...document.querySelectorAll("[data-step]")];
+    let at = 0;
+    const show = (i) => {
+      at = i;
+      steps.forEach((s, j) => (s.hidden = j !== i));
+      $("count").textContent = `Step ${i + 1} of ${steps.length}`;
+      $("bar").style.setProperty("--step", i + 1);
+      $("back").disabled = i === 0;
+      $("next").textContent = i === steps.length - 1 ? "Submit claim" : "Continue";
+      $("sum-amount").textContent = `€${$("amount").value}`;
+      $("sum-category").textContent = new FormData($("claim")).get("category");
+    };
+    $("back").addEventListener("click", () => show(at - 1));
+    $("claim").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (at < steps.length - 1) return show(at + 1);
+      $("next").textContent = "Submitted";
+      $("next").disabled = $("back").disabled = true;
+    });
+  </script>
+</body>
+</html>

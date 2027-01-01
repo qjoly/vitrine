@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,6 +131,14 @@ func publishedHint(a *app.ArtifactDTO, created bool) string {
 		verb, a.Title, a.Version.Number, vis, a.URL, a.Version.ID)
 }
 
+// canvasHint warns when a root index.html, which wins as the entry, hides the canvas just published.
+func canvasHint(a *app.ArtifactDTO, files map[string][]byte) string {
+	if a.Kind == render.KindCanvas || len(render.CanvasFiles(slices.Collect(maps.Keys(files)))) == 0 {
+		return ""
+	}
+	return "\nThe canvas is not shown: index.html at the root wins over it. Publish again with remove [\"index.html\"] to show the canvas."
+}
+
 type fileArg struct {
 	Path     string `json:"path"`
 	Content  string `json:"content"`
@@ -175,7 +185,7 @@ func (s *Server) defineTools() []*tool {
 	return append([]*tool{
 		{
 			Name: "guide", Title: "Read authoring guide",
-			Description: "Read Vitrine's authoring guides. Call without topic for the index and golden rules. Read `pages` and `design` before your first publish in a session; `kit` before writing CSS; `runtime` for storage, live updates and AI; `react` or `markdown` for those formats; `workflow` for the full tool reference.",
+			Description: "Read Vitrine's authoring guides. Call without topic for the index and golden rules. Read `pages` and `design` before your first publish in a session; `kit` before writing CSS; `runtime` for storage, live updates and AI; `canvas` for several screens, options or a flow side by side; `react` or `markdown` for those formats; `workflow` for the full tool reference.",
 			Schema:      obj(props{"topic": enum("Guide topic; omit for the index.", topics...)}),
 			Annotations: readOnly,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct{ Topic string }) (*result, error) {
@@ -283,7 +293,7 @@ func (s *Server) defineTools() []*tool {
 		},
 		{
 			Name: "publish_artifact", Title: "Publish artifact",
-			Description: "Create an artifact (omit id) or publish a new version of one (id + base_version). `content` is a shortcut for a single file at `path` (default index.html); use `files` for several files or binaries (encoding base64). mode patch (default) keeps files you do not list; replace drops them. New artifacts are private unless visibility is given; only change visibility when the user asks. Read guide topics pages and design before your first publish. `space` (id from list_spaces) puts it in a team space whose members get access; \"none\" takes it out; only when the user asks. Returns the URL to give the user and the version id to use as the next base_version.",
+			Description: "Create an artifact (omit id) or publish a new version of one (id + base_version). `content` is a shortcut for a single file at `path` (default index.html); use `files` for several files or binaries (encoding base64). For several screens, design options or a flow, publish a canvas: `index.canvas` plus one HTML file per screen, no root index.html (guide topic canvas). mode patch (default) keeps files you do not list; replace drops them. New artifacts are private unless visibility is given; only change visibility when the user asks. Read guide topics pages and design before your first publish. `space` (id from list_spaces) puts it in a team space whose members get access; \"none\" takes it out; only when the user asks. Returns the URL to give the user and the version id to use as the next base_version.",
 			Schema: obj(props{
 				"id":           str("Artifact id to update; omit to create a new artifact."),
 				"base_version": str("Id of the live version you are replacing (from your last result). Required when id is given."),
@@ -295,7 +305,7 @@ func (s *Server) defineTools() []*tool {
 				"space":        str("Space id to put the artifact in (see list_spaces), or none to take it out of its space."),
 				"content":      str("Content of a single file (see path)."),
 				"path":         str("Path for content; default index.html (App.jsx for React, index.md for Markdown)."),
-				"files": map[string]any{"type": "array", "description": "Files to write.", "items": obj(props{
+				"files": map[string]any{"type": "array", "description": "Files to write; for a canvas, index.canvas and its screens/*.html.", "items": obj(props{
 					"path": str("Relative path, e.g. index.html or assets/logo.svg."), "content": str("File content."),
 					"encoding": enum("utf8 (default) or base64 for binaries.", "utf8", "base64"),
 				}, "path", "content")},
@@ -353,7 +363,7 @@ func (s *Server) defineTools() []*tool {
 					if err != nil {
 						return nil, err
 					}
-					return jsonResult(compact(d), publishedHint(d, true)), nil
+					return jsonResult(compact(d), publishedHint(d, true)+canvasHint(d, files)), nil
 				}
 				if in.Mode != "" && in.Mode != "patch" && in.Mode != "replace" {
 					return nil, app.BadRequest("mode must be patch or replace")
@@ -377,7 +387,7 @@ func (s *Server) defineTools() []*tool {
 						return nil, err
 					}
 				}
-				return jsonResult(compact(d), publishedHint(d, false)), nil
+				return jsonResult(compact(d), publishedHint(d, false)+canvasHint(d, files)), nil
 			}),
 		},
 		{
@@ -817,7 +827,7 @@ func (s *Server) defineTools() []*tool {
 		},
 		{
 			Name: "list_templates", Title: "List templates",
-			Description: "Curated starting points (dashboard, poll, decision doc, deck, React app, survey…). Use create_from_template to copy one.",
+			Description: "Curated starting points (dashboard, design canvas, poll, decision doc, deck, React app, survey…). Use create_from_template to copy one.",
 			Schema:      obj(props{}), Annotations: readOnly,
 			Handler: bind(func(ctx context.Context, a *app.Actor, _ struct{}) (*result, error) {
 				items, _, err := svc.List(ctx, a, app.ListInput{Filter: "templates", Limit: 100})

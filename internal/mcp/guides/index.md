@@ -7,6 +7,7 @@ prototypes, small apps. Each artifact is versioned, shareable, commentable, and 
 
 - `pages` — how a page is built, served and sandboxed. **Read before the first publish.**
 - `design` — what makes a page look crafted; anti-patterns to avoid. **Read before the first publish.**
+- `canvas` — several screens side by side: mockups, design options, flows, one screen at several sizes.
 - `kit` — the `/_kit/kit.css` design system: tokens, layout, components, snippets.
 - `runtime` — `window.vitrine`: storage (per-user and shared), database with access rules, live updates, AI, theme, user.
 - `react` — publishing a React component (`App.jsx`/`App.tsx`), imports, Tailwind.
@@ -20,7 +21,8 @@ prototypes, small apps. Each artifact is versioned, shareable, commentable, and 
 ## Golden rules
 
 1. Read `pages` and `design` once per session before the first publish; read `kit` before writing CSS.
-2. Default to one self-contained `index.html` that links `/_kit/kit.css`. Use `.vt-*` components and
+2. One page → one self-contained `index.html`. Several screens, options or a flow → a canvas (`canvas` topic),
+   never tabs or a grid of mockups in one page. Pages link `/_kit/kit.css`. Use `.vt-*` components and
    `var(--vt-*)` tokens before writing custom CSS. Never hardcode colors: pages must work in light and dark.
 3. One purpose per page. Put the answer first (headline number, decision, recommendation), details after.
 4. Restraint: warm neutrals + the single accent, the kit type scale only, a 4px spacing rhythm,
