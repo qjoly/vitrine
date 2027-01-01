@@ -368,7 +368,9 @@ The parent must check `event.source === iframe.contentWindow`.
 
 ## MCP
 
-`POST /mcp` (Streamable HTTP, stateless JSON responses). Auth: PAT or OAuth access token.
+`POST /mcp` (Streamable HTTP, stateless; JSON responses, SSE for `events/stream`). Auth: PAT or OAuth access token.
+Protocol `2026-07-28` (`server/discover`, version and client in `_meta`, headers checked against the body) and the
+earlier revisions that open with `initialize`.
 Unauthenticated calls get `401` + `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `publish_artifact`,
 `list_files`, `read_file`, `follow_artifact`, `favorite_artifact`, `list_spaces`,
@@ -376,6 +378,14 @@ Tools: `guide`, `whoami`, `list_artifacts`, `get_artifact`, `read_artifact`, `pu
 `reply_comment`, `resolve_comment`, `data_list`, `data_get`, `data_set`, `list_assets`, `upload_asset`,
 `read_asset`, `delete_asset`, `copy_asset`, `copy_file`, `list_templates`, `create_from_template`, `db_whoami`,
 `db_get`, `db_list`, `db_query`, `db_write`, `db_str_replace`, `db_usage`, `db_rules_get`, `db_rules_set`, `db_profiles`.
+
+Events ([`io.modelcontextprotocol/events`](https://github.com/modelcontextprotocol/ext-events), push only, `2026-07-28` only):
+`comment.created {id, session}` (artifact id) → `{session, comment_id, thread_id, artifact_id, artifact_title, author, agent?, excerpt,
+url, created_at}`; `agent` is the MCP or API client that posted it, if one did.
+Comments are read from the database, the broker only wakes the stream, so a reconnection with its cursor
+(`<ms>.<comment id>`) gets what it missed. An agent comments as its user, so it names its `session` to
+subscribe and in `reply_comment`, and each event repeats it: its own comments do not wake it. One made over MCP
+without a session counts as the subscriber's when the author is the same user. Access and token are checked before each delivery and heartbeat.
 
 ## Visual identity (shared by app and kit)
 

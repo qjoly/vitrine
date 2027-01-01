@@ -7,7 +7,7 @@ import (
 )
 
 // migrations are applied in order; never edit a released entry, append a new one.
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7, schemaV8, schemaV9, schemaV10, schemaV11, schemaV12}
 
 const schemaV1 = `
 CREATE TABLE users (
@@ -373,6 +373,13 @@ CREATE TABLE space_webhooks (
   status TEXT NOT NULL DEFAULT '',
   at BIGINT NOT NULL DEFAULT 0
 )
+`
+
+// schemaV12 records what posted a comment, so an agent session is not woken by its own.
+const schemaV12 = `
+ALTER TABLE comments ADD COLUMN via TEXT NOT NULL DEFAULT '';
+ALTER TABLE comments ADD COLUMN client TEXT NOT NULL DEFAULT '';
+ALTER TABLE comments ADD COLUMN session TEXT NOT NULL DEFAULT ''
 `
 
 func (d *DB) Migrate(ctx context.Context) error {

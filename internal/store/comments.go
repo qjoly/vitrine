@@ -18,13 +18,16 @@ type Comment struct {
 	ResolvedBy string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Via        string // web | mcp | api | cli, empty before it was recorded
+	Client     string // e.g. "Claude Code"
+	Session    string // the agent session that posted it, when it said so
 }
 
-const commentCols = `id, artifact_id, parent_id, version_id, author_id, body, anchor_json, resolved_at, resolved_by, created_at, updated_at`
+const commentCols = `id, artifact_id, parent_id, version_id, author_id, body, anchor_json, resolved_at, resolved_by, created_at, updated_at, via, client, session`
 
 func scanComment(r scanner) (*Comment, error) {
 	var c Comment
-	err := r.Scan(&c.ID, &c.ArtifactID, &c.ParentID, &c.VersionID, &c.AuthorID, &c.Body, &c.AnchorJSON, &c.ResolvedAt, &c.ResolvedBy, &c.CreatedAt, &c.UpdatedAt)
+	err := r.Scan(&c.ID, &c.ArtifactID, &c.ParentID, &c.VersionID, &c.AuthorID, &c.Body, &c.AnchorJSON, &c.ResolvedAt, &c.ResolvedBy, &c.CreatedAt, &c.UpdatedAt, &c.Via, &c.Client, &c.Session)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -35,8 +38,8 @@ func (s *Store) CreateComment(ctx context.Context, c *Comment) error {
 	c.ID = NewID(14)
 	c.CreatedAt = Now()
 	c.UpdatedAt = c.CreatedAt
-	_, err := s.q().Exec(ctx, `INSERT INTO comments (`+commentCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.ArtifactID, c.ParentID, c.VersionID, c.AuthorID, c.Body, c.AnchorJSON, c.ResolvedAt, c.ResolvedBy, c.CreatedAt, c.UpdatedAt)
+	_, err := s.q().Exec(ctx, `INSERT INTO comments (`+commentCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.ArtifactID, c.ParentID, c.VersionID, c.AuthorID, c.Body, c.AnchorJSON, c.ResolvedAt, c.ResolvedBy, c.CreatedAt, c.UpdatedAt, c.Via, c.Client, c.Session)
 	return err
 }
 
@@ -45,7 +48,12 @@ func (s *Store) Comment(ctx context.Context, id string) (*Comment, error) {
 }
 
 func (s *Store) Comments(ctx context.Context, artifactID string) ([]*Comment, error) {
-	rows, err := s.q().Query(ctx, `SELECT `+commentCols+` FROM comments WHERE artifact_id = ? ORDER BY created_at`, artifactID)
+	return s.CommentsSince(ctx, artifactID, 0)
+}
+
+// CommentsSince returns the comments created at or after since (ms), oldest first.
+func (s *Store) CommentsSince(ctx context.Context, artifactID string, since int64) ([]*Comment, error) {
+	rows, err := s.q().Query(ctx, `SELECT `+commentCols+` FROM comments WHERE artifact_id = ? AND created_at >= ? ORDER BY created_at, id`, artifactID, since)
 	if err != nil {
 		return nil, err
 	}

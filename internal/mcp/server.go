@@ -1,5 +1,6 @@
-// Package mcp implements a stateless MCP server (Streamable HTTP, JSON responses)
-// exposing Vitrine to LLM clients.
+// Package mcp implements a stateless MCP server (Streamable HTTP) exposing Vitrine to LLM clients.
+// Responses are JSON, except events/stream. It speaks the 2026-07-28 revision, where every request
+// describes itself in _meta, and the earlier ones that open with initialize.
 package mcp
 
 import (
@@ -55,6 +56,7 @@ type rpcRequest struct {
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
 }
 
 type rpcResponse struct {
@@ -66,8 +68,9 @@ type rpcResponse struct {
 
 var dateVersion = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-// ServeHTTP handles one POST carrying a JSON-RPC message or batch.
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request, actor *app.Actor) {
+// ServeHTTP handles one POST carrying a JSON-RPC message or batch. reauth resolves the caller again, for
+// the event streams that outlive their token.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request, actor *app.Actor, reauth func() (*app.Actor, error)) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "this server does not offer an SSE stream", http.StatusMethodNotAllowed)
@@ -95,8 +98,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request, actor *app.Ac
 		reqs = []rpcRequest{one}
 	}
 	if err != nil {
-		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32700, "parse error"}})
+		writeRPC(w, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}})
 		return
+	}
+	if !batch && reqs[0].Method != "initialize" {
+		var p struct {
+			Meta map[string]json.RawMessage `json:"_meta"`
+		}
+		_ = json.Unmarshal(reqs[0].Params, &p)
+		if p.Meta[metaVersion] != nil || r.Header.Get("Mcp-Protocol-Version") >= modernVersion {
+			s.serveModern(w, r, actor, reauth, reqs[0], p.Meta)
+			return
+		}
 	}
 	var out []rpcResponse
 	for _, req := range reqs {
@@ -117,7 +130,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request, actor *app.Ac
 			w.Header().Set("Mcp-Session-Id", s.sessionID(name))
 			version := "2025-06-18"
 			if dateVersion.MatchString(p.ProtocolVersion) && p.ProtocolVersion >= "2024-11-05" {
-				version = p.ProtocolVersion
+				version = min(p.ProtocolVersion, "2025-11-25") // later revisions have no initialize
 			}
 			resp.Result = map[string]any{
 				"protocolVersion": version,
@@ -163,11 +176,11 @@ func (s *Server) dispatch(ctx context.Context, actor *app.Actor, req rpcRequest)
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(req.Params, &p); err != nil {
-			return nil, &rpcError{-32602, "invalid params"}
+			return nil, &rpcError{Code: -32602, Message: "invalid params"}
 		}
 		t := s.byName[p.Name]
 		if t == nil {
-			return nil, &rpcError{-32602, "unknown tool: " + p.Name}
+			return nil, &rpcError{Code: -32602, Message: "unknown tool: " + p.Name}
 		}
 		if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
 			p.Arguments = json.RawMessage("{}")
@@ -199,7 +212,7 @@ func (s *Server) dispatch(ctx context.Context, actor *app.Actor, req rpcRequest)
 	case "prompts/list":
 		return map[string]any{"prompts": []any{}}, nil
 	}
-	return nil, &rpcError{-32601, "method not found: " + req.Method}
+	return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
 }
 
 // Session ids are self-contained (signed client name), so the server stays stateless.

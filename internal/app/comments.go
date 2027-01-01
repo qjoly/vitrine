@@ -14,6 +14,7 @@ type CommentInput struct {
 	ParentID string
 	Anchor   *Anchor
 	Version  string // number or id; defaults to the live version
+	Session  string // names the agent session posting it, see CommentEvents
 }
 
 func (s *Service) commentViews(ctx context.Context, actor *Actor, list []*store.Comment) ([]*CommentDTO, error) {
@@ -111,7 +112,8 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	if body == "" || len(body) > 10000 {
 		return nil, BadRequest("body must be 1-10000 characters")
 	}
-	c := &store.Comment{ArtifactID: a.ID, AuthorID: actor.User.ID, Body: body, VersionID: a.CurrentVersionID}
+	c := &store.Comment{ArtifactID: a.ID, AuthorID: actor.User.ID, Body: body, VersionID: a.CurrentVersionID,
+		Via: actor.Via, Client: actor.Client, Session: in.Session}
 	if in.ParentID != "" {
 		p, err := s.Store.Comment(ctx, in.ParentID)
 		if err != nil || p.ArtifactID != a.ID {
@@ -148,6 +150,61 @@ func (s *Service) AddComment(ctx context.Context, actor *Actor, id string, in Co
 	s.publish(a.ID, "comment", views[0])
 	s.notifyComment(ctx, actor, a, c)
 	return views[0], nil
+}
+
+// CommentEvent is a new comment as told to a subscribed agent: enough to triage, the thread is read apart.
+type CommentEvent struct {
+	Session       string `json:"session"` // the subscriber's, not the author's
+	ID            string `json:"comment_id"`
+	ThreadID      string `json:"thread_id"`
+	ArtifactID    string `json:"artifact_id"`
+	ArtifactTitle string `json:"artifact_title"`
+	Author        string `json:"author"`
+	Agent         string `json:"agent,omitempty"` // the MCP or API client that posted it for its author
+	Excerpt       string `json:"excerpt"`
+	URL           string `json:"url"`
+	CreatedAt     string `json:"created_at"`
+	At            int64  `json:"-"`
+}
+
+// CommentEvents returns the comments created at or after since (ms), oldest first, without
+// those the actor posted from session: an agent would be woken by its own replies.
+func (s *Service) CommentEvents(ctx context.Context, actor *Actor, id, session string, since int64) ([]CommentEvent, error) {
+	a, _, err := s.Load(ctx, actor, id, "viewer")
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.Store.CommentsSince(ctx, a.ID, since)
+	if err != nil {
+		return nil, err
+	}
+	uids := make([]string, 0, len(list))
+	for _, c := range list {
+		uids = append(uids, c.AuthorID)
+	}
+	users, err := s.Store.UsersByIDs(ctx, uids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CommentEvent, 0, len(list))
+	for _, c := range list {
+		// Over MCP without a session it may be the subscriber: better miss it than have an agent wake itself.
+		if c.AuthorID == actor.UserID() && c.Via == "mcp" && (c.Session == session || c.Session == "") {
+			continue
+		}
+		e := CommentEvent{Session: session, ID: c.ID, ThreadID: c.ID, ArtifactID: a.ID, ArtifactTitle: a.Title, Author: refFor(actor, users[c.AuthorID]).Name,
+			Excerpt: excerpt(c.Body), URL: s.ArtifactURL(a.ID) + "?panel=comments", CreatedAt: ts(c.CreatedAt), At: c.CreatedAt}
+		if c.ParentID != "" {
+			e.ThreadID = c.ParentID
+		}
+		if c.Via == "mcp" || c.Via == "api" {
+			if e.Agent = c.Client; e.Agent == "" {
+				e.Agent = strings.ToUpper(c.Via) + " client"
+			}
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 func (s *Service) UpdateComment(ctx context.Context, actor *Actor, cid string, body *string, resolved *bool) (*CommentDTO, error) {

@@ -566,14 +566,19 @@ func (s *Server) defineTools() []*tool {
 		{
 			Name: "reply_comment", Title: "Comment",
 			Description: "Reply to a thread (parent_id) or start a new thread on an artifact. Mention the version that addresses the feedback.",
-			Schema:      obj(props{"id": str("Artifact id."), "body": str("Comment text (Markdown)."), "parent_id": str("Thread to reply to.")}, "id", "body"),
+			Schema: obj(props{"id": str("Artifact id."), "body": str("Comment text (Markdown)."), "parent_id": str("Thread to reply to."),
+				"session": sessionProp}, "id", "body"),
 			Annotations: writes,
 			Handler: bind(func(ctx context.Context, a *app.Actor, in struct {
 				ID       string `json:"id"`
 				Body     string `json:"body"`
 				ParentID string `json:"parent_id"`
+				Session  string `json:"session"`
 			}) (*result, error) {
-				c, err := svc.AddComment(ctx, a, in.ID, app.CommentInput{Body: in.Body, ParentID: in.ParentID})
+				if in.Session != "" && !validSession(in.Session) {
+					return nil, app.BadRequest("session must be 8-100 characters: the one of your comment.created subscription, which its events carry")
+				}
+				c, err := svc.AddComment(ctx, a, in.ID, app.CommentInput{Body: in.Body, ParentID: in.ParentID, Session: in.Session})
 				if err != nil {
 					return nil, err
 				}
